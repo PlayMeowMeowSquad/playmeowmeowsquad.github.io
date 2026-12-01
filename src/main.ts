@@ -18,6 +18,7 @@ import { ch2Cuts, story } from './story';
 import { adLeft, adUse, showRewarded } from './ads';
 import { cloud, cloudEnabled, cloudFlush, cloudInit, cloudPush, track, sendInvite, claimInvites } from './cloud';
 import * as gacha from './meta/gacha';
+import * as baseMeta from './meta/base';
 import * as items from './meta/items';
 import * as progression from './meta/progression';
 import { playerLevel } from './meta/items';
@@ -663,6 +664,6 @@ Object.assign(window as object, {
       return (performance.now() - t0) / n;
     },
     cloud,
-    meta: { gacha, items, progression, rewards, save: saveMod, stages: stagesMod, cats: CAT_BY_ID },
+    meta: { gacha, items, progression, rewards, save: saveMod, stages: stagesMod, cats: CAT_BY_ID, base: baseMeta },
   },
 });
