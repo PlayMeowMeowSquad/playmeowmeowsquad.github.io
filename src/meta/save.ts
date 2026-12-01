@@ -2,7 +2,7 @@
 import { CAT_BY_ID, HERO_ID, STARTER_IDS, type Rarity } from '../data/cats';
 import { SLOTS, type Slot } from '../data/items';
 
-export interface OwnedCat { level: number; stars: number; shards: number; }
+export interface OwnedCat { level: number; stars: number; shards: number; /** 친밀도 경험치 (출전할수록 쌓임) */ bond?: number; }
 
 export interface Item {
   uid: number;

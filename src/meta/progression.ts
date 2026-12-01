@@ -18,8 +18,21 @@ export function levelUpCost(def: CatDef, level: number): number {
   return Math.round(25 * level);
 }
 
+/** 친밀도: 함께 출전할수록 쌓이고, 단계마다 공격력·체력 +3% 와 참치 선물 */
+export const BOND_NEED = [0, 30, 80, 160, 280, 450, 700];
+export const BOND_MAX = BOND_NEED.length;
+export const BOND_STAT = 0.03;
+export const BOND_TUNA = 25;
+export function bondLevel(exp = 0): { level: number; cur: number; need: number } {
+  let lv = 1;
+  while (lv < BOND_MAX && exp >= BOND_NEED[lv]) lv++;
+  const base = BOND_NEED[lv - 1];
+  const next = lv < BOND_MAX ? BOND_NEED[lv] : base;
+  return { level: lv, cur: exp - base, need: next - base };
+}
+
 export function statMul(o: OwnedCat): number {
-  return (1 + 0.12 * (o.level - 1)) * (1 + 0.1 * (o.stars - 1));
+  return (1 + 0.12 * (o.level - 1)) * (1 + 0.1 * (o.stars - 1)) * (1 + BOND_STAT * (bondLevel(o.bond).level - 1));
 }
 
 export function catStats(def: CatDef, o: OwnedCat): { hp: number; atk: number } {

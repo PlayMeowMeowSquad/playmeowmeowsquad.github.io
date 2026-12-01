@@ -9,6 +9,7 @@ import { powerSave, setPowerSave } from './perf';
 import { lobbyAdvice } from './meta/advice';
 import { synergiesOf } from './data/synergy';
 import { STRENGTHS } from './data/strengths';
+import { BOND_STAT, bondLevel } from './meta/progression';
 
 /** 역할별 아이콘과 전투에서 하는 일 */
 const ROLE_INFO: Record<string, [string, string]> = {
@@ -912,6 +913,7 @@ export class Menu {
           <div>${rarityBadge(def.rarity)} <span class="breed">${esc(def.breed)}</span></div>
           <h2>${esc(def.name)}${def.hero ? ' <button class="rename-btn" data-act="rename">✏️ 이름</button>' : ''}</h2>
           <div class="lv">Lv.${o.level}<small>/${cap}</small> ${stars(o.stars)}</div>
+          ${((b) => `<div class="bond" title="함께 출전할수록 올라요">💞 친밀도 Lv.${b.level}${b.need ? `<span class="bond-bar"><i style="width:${Math.round((b.cur / b.need) * 100)}%"></i></span>` : ' <small>MAX</small>'}<small>공·체 +${Math.round((b.level - 1) * BOND_STAT * 100)}%</small></div>`)(bondLevel(o.bond))}
           <button class="role-chip" data-act="role-info" data-arg="${def.id}">${ROLE_INFO[def.role]?.[0] ?? '🐾'} ${esc(def.role)} <small>${synergiesOf(def.id).map((x) => x.icon).join('')} ⓘ</small></button>
           ${STRENGTHS[def.id] ? `<div class="str-tags">${STRENGTHS[def.id].good.map((g) => `<span>👍 ${g}</span>`).join('')}</div>` : ''}
         </div>

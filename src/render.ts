@@ -2433,7 +2433,7 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
   }
   text(ctx, `처치 ${res.kills} · 레벨 ${game.level} · ${Math.round(res.progress * 100)}% 진행`, W / 2, 400, 16, '#ffd6e4');
   if (reward) {
-    roundRect(ctx, 50, 425, W - 100, 118, 18);
+    roundRect(ctx, 50, 425, W - 100, 132, 18);
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.fill();
     text(ctx, reward.firstClear ? '첫 클리어 보상' : '보상', W / 2, 452, 15, '#ffe98a');
@@ -2453,11 +2453,13 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
     if (reward.items.length) extra.push(`장비 ${reward.items.length}개 획득!`);
     if (reward.discovered > 0) extra.push(`첫 발견 ${reward.discovered}종 🥫+${reward.discovered * 10}`);
     text(ctx, extra.join(' · '), W / 2, 527, 13, '#ffe0ec');
+    const bu = (reward as { bondUps?: [string, number][] }).bondUps;
+    text(ctx, bu?.length ? `💞 ${bu.map(([n, l]) => `${n} 친밀도 Lv.${l}`).join(' · ')}` : '💞 출전한 고양이들 친밀도 +8~18', W / 2, 546, 12, '#ff9ac0');
   }
   // 고양이별 피해 통계
   const rows = game.squad.filter((m) => m.dealt > 0).sort((a, b) => b.dealt - a.dealt);
   if (rows.length) {
-    const top = 562;
+    const top = 572;
     roundRect(ctx, 40, top, W - 80, 30 + rows.length * 30, 12);
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.fill();

@@ -2,7 +2,8 @@ import { HERO_ID } from '../data/cats';
 import { STAGES, type StageDef } from '../data/stages';
 import type { BattleResult } from '../game';
 import { bonuses, playerLevel, randomItem } from './items';
-import { HERO_SHARDS_PER_CLEAR } from './progression';
+import { BOND_TUNA, HERO_SHARDS_PER_CLEAR, bondLevel } from './progression';
+import { CAT_BY_ID } from '../data/cats';
 import type { Item, SaveData } from './save';
 
 export interface Reward {
@@ -15,6 +16,9 @@ export interface Reward {
   /** 무한 모드: 이번 웨이브와 최고 기록 갱신 여부 */
   wave?: number;
   newBest?: boolean;
+  /** 친밀도 단계가 오른 고양이 [이름, 새 단계] */
+  bondUps?: [string, number][];
+  bondTuna?: number;
 }
 
 export const DISCOVER_TUNA = 10;
@@ -31,6 +35,22 @@ export function isUnlocked(save: SaveData, stage: StageDef): boolean {
   return (save.stages[prev.id] ?? 0) > 0;
 }
 
+/** 출전한 고양이에게 친밀도: 합류 +8, 이기면 +4, 가장 많이 때린 고양이 +6 */
+function grantBond(save: SaveData, res: BattleResult): { bondUps: [string, number][]; bondTuna: number } {
+  const ups: [string, number][] = [];
+  let tuna = 0;
+  for (const id of res.joined ?? []) {
+    const o = save.cats[id];
+    if (!o) continue;
+    const before = bondLevel(o.bond).level;
+    o.bond = (o.bond ?? 0) + 8 + (res.victory ? 4 : 0) + (id === res.mvp ? 6 : 0);
+    const after = bondLevel(o.bond).level;
+    if (after > before) { ups.push([CAT_BY_ID[id]?.name ?? id, after]); tuna += BOND_TUNA * (after - before); }
+  }
+  save.tuna += tuna;
+  return { bondUps: ups, bondTuna: tuna };
+}
+
 export function applyResult(save: SaveData, stage: StageDef, res: BattleResult): Reward {
   const coinMul = 1 + bonuses(save).coin;
   const exp = Math.round(10 + res.kills * 0.3 + (res.victory ? 20 + stage.no * 5 : 0));
@@ -44,7 +64,8 @@ export function applyResult(save: SaveData, stage: StageDef, res: BattleResult):
   const newSeen = res.discovered.filter((k) => !save.seen.includes(k));
   save.seen.push(...newSeen);
   save.tuna += newSeen.length * DISCOVER_TUNA;
-  const extra = { discovered: newSeen.length, levelUp, levelTuna };
+  const bond = grantBond(save, res);
+  const extra = { discovered: newSeen.length, levelUp, levelTuna, ...bond };
   if (stage.endless) {
     // 무한 모드: 버틴 웨이브만큼 보상, 최고 기록을 넘으면 참치 보너스
     const wave = res.wave ?? 1;

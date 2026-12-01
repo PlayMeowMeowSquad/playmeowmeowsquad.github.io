@@ -177,6 +177,7 @@ function endBattle(): void {
   clearSnap();
   const lv = reward && (reward as { levelUp?: [number, number] | null }).levelUp;
   const lt = reward ? (reward as { levelTuna?: number }).levelTuna ?? 0 : 0;
+  const bu = (reward as { bondUps?: [string, number][]; bondTuna?: number } | null);
   game = null;
   canvas.hidden = true;
   menu.show(save);
@@ -184,6 +185,7 @@ function endBattle(): void {
   // 로비로 돌아오는 터치가 모달 바깥 클릭으로 이어져 바로 닫히지 않게 조금 뒤에 띄운다
   const won = Object.keys(save.stages).length > 0;
   if (won) menu.startGuide();
+  if (bu?.bondUps?.length) setTimeout(() => menu.toastMsg(`💞 ${bu.bondUps!.map(([n, l]) => `${n} 친밀도 Lv.${l}`).join(', ')}! 참치 +${bu.bondTuna}`), 1200);
   if (lv) setTimeout(() => menu.celebrateLevel(lv[1], lt), 400);
   else if (won) setTimeout(() => menu.askCloudAfterWin(), 400);
 }
