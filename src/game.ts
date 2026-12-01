@@ -85,6 +85,8 @@ export interface Shot {
   dmg: number; radius: number; pierce: number;
   color: string; crit: boolean;
   hit: Set<number>;
+  /** 캣휠: 적별로 맞힌 횟수 (같은 적을 무한히 갈지 않게) */
+  hitN?: Map<number, number>;
   tick: number;
   done: boolean;
   spin: number;
@@ -1052,10 +1054,12 @@ export class Game {
    * 고양이별 피해 보정 (등급마다 비슷한 세기가 되도록 시뮬레이션으로 맞춘 값)
    * 목표: N 650 · R 950 · SR 1350 · SSR 2100 (St.18, Lv.15 기준 초당 피해). 지원형은 낮게 대신 효과가 있다.
    */
+  static readonly ROLL_HITS = 3;
+
   static readonly DMG_TUNE: Record<string, number> = {
-    huindungi: 1.28, chaos: 1.15, godeungeo: 0.64,
+    huindungi: 1.28, chaos: 0.95, godeungeo: 0.64, cheesetabby: 0.68,
     tuxedo: 1.9, cow: 1.4, americanshort: 0.78, abyssinian: 5.63, samsaek: 17.25,
-    russianblue: 1.45, scottish: 1.04, munchkin: 2.6, norwegian: 2.37, persian: 4.02, ragdoll: 11.19,
+    russianblue: 1.45, scottish: 1.35, munchkin: 2.6, norwegian: 2.37, persian: 4.02, ragdoll: 11.19,
     mainecoon: 0.41, siamese: 0.65, bengal: 1.01, sphynx: 3.79,
   };
 
@@ -1339,7 +1343,15 @@ export class Game {
         if (s.tick <= 0) {
           s.tick = 0.2;
           const mul = 1 + 2 * charge;
-          for (const e of list) if (!e.dead && Math.hypot(e.x - s.x, e.y - s.y) <= s.radius + e.def.size * 0.5) this.damageEnemy(e, s.dmg * mul, { quiet: charge < 0.6, src: s.src, knock: 10 + 18 * charge, crit: charge >= 1 && Math.random() < 0.15 });
+          const hn = (s.hitN ??= new Map());
+          for (const e of list) {
+            if (e.dead || Math.hypot(e.x - s.x, e.y - s.y) > s.radius + e.def.size * 0.5) continue;
+            // 한 바퀴가 같은 적을 때리는 건 최대 ROLL_HITS번 (넉백으로 밀어 올린 적을 계속 갈아 버리지 않게)
+            const k = hn.get(e.uid) ?? 0;
+            if (k >= Game.ROLL_HITS) continue;
+            hn.set(e.uid, k + 1);
+            this.damageEnemy(e, s.dmg * mul, { quiet: charge < 0.6, src: s.src, knock: 10 + 18 * charge, crit: charge >= 1 && Math.random() < 0.15 });
+          }
         }
         continue;
       }
