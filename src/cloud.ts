@@ -109,10 +109,11 @@ export async function cloudInit(local: SaveData): Promise<SaveData | null> {
 function friendly(e: unknown): string {
   const m = (e as Error)?.message ?? String(e);
   if (/fetch|network|load failed/i.test(m)) return '이 링크에서는 외부 서버 연결이 막혀 있어요. 정식 배포 주소에서는 돼요.';
+  if (/already (been )?registered|email_exists|already exists/i.test(m)) return '이미 저장을 지켜 둔 이메일이에요. 「다른 기기 저장 불러오기」로 그 이메일에 들어가 주세요.';
   return m;
 }
 
-async function pushNow(s: SaveData): Promise<void> {
+export async function pushNow(s: SaveData): Promise<void> {
   if (!uid) return;
   const { error } = await client().from('saves').upsert({ user_id: uid, data: s, updated_at: new Date().toISOString() });
   if (error) { cloud.status = 'error'; cloud.error = error.message; return; }

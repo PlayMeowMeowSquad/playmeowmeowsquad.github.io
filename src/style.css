@@ -720,3 +720,5 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 @container (max-height: 190px) {
   .diorama .side-btn small { display: none; }
 }
+.save-pick { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 6px 0; }
+.save-pick small { font-weight: 400; opacity: .85; }

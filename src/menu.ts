@@ -28,7 +28,7 @@ const ROLE_INFO: Record<string, [string, string]> = {
   물대포: ['💦', '물을 뿌려 적을 밀어내고 느리게 만들어요. 바리케이드에 붙은 적을 떼어 내요.'],
 };
 import { ATTEND, ALL_CLEAR_TUNA, MISSION_BY_ID, attend, bump, canAttend, canClaimBonus, canClaimMission, claimBonus, claimMission, daily, dailyPending } from './meta/daily';
-import { cloudReset } from './cloud';
+import { cloudReset, pushNow } from './cloud';
 import { cloud, cloudEnabled, linkEmailStart, linkEmailVerify, loginEmailStart, loginEmailVerify } from './cloud';
 import { drawCatLookToon, drawCatPortrait, IDLE_POSE } from './catdraw';
 import { CATS, CAT_BY_ID, HERO_ID, RARITY_COLOR, originalName, setHero, type CatDef, type CatLook } from './data/cats';
@@ -114,6 +114,8 @@ export class Menu {
   private bagFilter: 'all' | Slot = 'all';
   private bagTab: 'equip' | 'mat' = 'equip';
   private resetArmed = false;
+  /** 이메일 로그인으로 받아 온, 아직 적용하지 않은 저장 */
+  private pendingRemote: SaveData | null = null;
   private root: HTMLElement;
   private modal: HTMLElement;
   private toastTimer = 0;
@@ -478,10 +480,31 @@ export class Menu {
         const code = (this.modal.querySelector('.cloud-otp') as HTMLInputElement).value.replace(/\D/g, '');
         const r = await loginEmailVerify(email, code);
         if (r.error) { this.toast(`불러오지 못했어요: ${r.error}`); break; }
-        if (!r.save) { this.toast('그 계정에 저장된 진행이 없어요'); break; }
-        replaceLocalSave(r.save);
+        // 이메일 계정 저장과 이 기기 저장 중 무엇을 쓸지 고르게 한다 (실수로 최신 진행을 덮어쓰지 않게)
+        this.pendingRemote = r.save;
+        if (!r.save) { await pushNow(s); this.toast('이 이메일로 지금 진행을 지켰어요!'); this.openSettings(); break; }
+        const sum = (v: SaveData) => `집사 Lv.${playerLevel(v.exp).level} · 깬 스테이지 ${Object.keys(v.stages ?? {}).filter((k) => !k.endsWith('h')).length}개 · 고양이 ${Object.keys(v.cats ?? {}).length}마리`;
+        const remoteNewer = (r.save.savedAt ?? 0) > (s.savedAt ?? 0);
+        this.openModal(`
+          <h2>📥 어떤 저장을 쓸까요?</h2>
+          <p class="muted">이 이메일 계정에 저장된 진행과 지금 이 기기의 진행이 달라요.</p>
+          <button class="btn ${remoteNewer ? 'gold' : ''} save-pick" data-act="cloud-use-remote"><b>☁️ 이메일 계정 저장</b><small>${sum(r.save)}</small></button>
+          <button class="btn ${remoteNewer ? '' : 'gold'} save-pick" data-act="cloud-use-local"><b>📱 이 기기 저장</b><small>${sum(s)}</small></button>
+          <p class="muted">고르지 않은 쪽은 사라져요. 어느 쪽이든 앞으로 이 이메일에 저장돼요.</p>`);
+        break;
+      }
+      case 'cloud-use-remote': {
+        if (!this.pendingRemote) break;
+        replaceLocalSave(this.pendingRemote);
         this.toast('불러왔어요! 다시 시작합니다');
         setTimeout(() => location.reload(), 600);
+        break;
+      }
+      case 'cloud-use-local': {
+        await pushNow(s);
+        this.pendingRemote = null;
+        this.toast('이 기기 진행을 이메일 계정에 저장했어요!');
+        this.openSettings();
         break;
       }
       case 'save-import-go': {
