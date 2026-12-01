@@ -1,5 +1,5 @@
 // 레벨업 / 성급(별) 성장 규칙
-import { CAT_BY_ID, LEADER_BASE, RARITY_ORDER, type CatDef } from '../data/cats';
+import { CAT_BY_ID, LEADER_BASE, type CatDef } from '../data/cats';
 import { MAX_WEAPON_LV } from '../data/weapons';
 import type { OwnedCat, SaveData } from './save';
 
@@ -14,8 +14,8 @@ export function levelCap(stars: number): number {
 }
 
 export function levelUpCost(def: CatDef, level: number): number {
-  const rarityMul = 1 + RARITY_ORDER.indexOf(def.rarity) * 0.3;
-  return Math.round(25 * level * rarityMul);
+  void def; // 등급과 상관없이 같은 비용 (등급은 '희귀함'이지 '강함'이 아니다)
+  return Math.round(25 * level);
 }
 
 export function statMul(o: OwnedCat): number {
@@ -24,8 +24,9 @@ export function statMul(o: OwnedCat): number {
 
 export function catStats(def: CatDef, o: OwnedCat): { hp: number; atk: number } {
   const m = statMul(o);
-  const hp = def.hero ? Math.max(def.hp, LEADER_BASE.hp) : def.hp;
-  const atk = def.hero ? Math.max(def.atk, LEADER_BASE.atk) : def.atk;
+  // 대장은 누구를 골라도 같은 기본 능력치 (개성은 공격 방식과 발도장으로)
+  const hp = def.hero ? LEADER_BASE.hp : def.hp;
+  const atk = def.hero ? LEADER_BASE.atk : def.atk;
   return { hp: Math.round(hp * m), atk: Math.round(atk * m) };
 }
 

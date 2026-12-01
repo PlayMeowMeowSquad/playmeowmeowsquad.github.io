@@ -1021,6 +1021,7 @@ export class Menu {
         <b class="sc-title">골판지 상자 뽑기</b>
         <small class="muted">새 고양이를 만나요. 이미 있는 고양이는 성급 조각 +10</small>
         <div class="rates">${rates}</div>
+        <p class="muted rate-note">등급은 얼마나 귀한지일 뿐! 모든 고양이가 비슷하게 세고, 싸우는 방식이 달라요</p>
         <div class="pull-buttons">
           <button class="btn" data-act="pull" data-arg="1">1회<br><small>${TUNA()} ${PULL_COST}</small></button>
           <button class="btn gold" data-act="pull" data-arg="10">10회<br><small>${TUNA()} ${PULL10_COST} · SR 이상 확정</small></button>

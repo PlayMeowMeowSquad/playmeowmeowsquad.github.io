@@ -722,3 +722,4 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 }
 .save-pick { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 6px 0; }
 .save-pick small { font-weight: 400; opacity: .85; }
+.rate-note { font-size: 12px; text-align: center; margin: 4px 0 0; }

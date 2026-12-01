@@ -127,6 +127,13 @@ const ULT_DMG = 1.3;
 
 /** 혼자서는 약한 고양이(지원·느린 공격형)가 대장이 되면 발도장을 더 세게 (대장끼리 비슷한 힘이 되게) */
 /** [피해 배율, 빈도 배율] */
+/** 대장으로 세웠을 때 화력 보정: 누구를 대장으로 골라도 비슷하게 (지원형·방어형 대장은 조금 낮게) */
+export const LEADER_K: Partial<Record<string, number>> = {
+  cheese: 0.75, cheesetabby: 0.83, russianblue: 0.89, siamese: 0.9, cow: 0.94, tuxedo: 0.95, mainecoon: 0.97,
+  norwegian: 1.18, chaos: 1.19, abyssinian: 1.4, sphynx: 1.5, scottish: 1.25, huindungi: 1.25, americanshort: 1.8,
+  persian: 1.35, samsaek: 1.36, godeungeo: 1.38, ragdoll: 1.39,
+};
+
 export const LEADER_STAMP: Partial<Record<string, [number, number]>> = {
   sphynx: [1.6, 3], abyssinian: [1.6, 3], tuxedo: [1.6, 3],
   bengal: [1.5, 2.5], russianblue: [1.5, 2.5], scottish: [1.5, 2.5],
@@ -241,7 +248,7 @@ export class Game {
       if (i === 0) hp += s.hp; // 다른 고양이는 합류할 때 바리케이드 체력에 더해진다
       return {
         slot: i, def: e.def, owned: e.owned, weapon: e.def.weapon,
-        level: i === 0 ? 1 : 0, picks: {}, joinOrder: i === 0 ? 0 : -1, targetX: W / 2, enterT: 0, power: s.atk, timer: 0, ultCd: i === 0 ? ULT_CD * 0.6 : ULT_CD, ultT: 0,
+        level: i === 0 ? 1 : 0, picks: {}, joinOrder: i === 0 ? 0 : -1, targetX: W / 2, enterT: 0, power: s.atk * (i === 0 ? LEADER_K[e.def.id] ?? 1 : 1), timer: 0, ultCd: i === 0 ? ULT_CD * 0.6 : ULT_CD, ultT: 0,
         x: W / 2, y: CONFIG.squadY + 6, swing: 0, wakeFx: 0, dealt: 0, speech: null,
       };
     });
@@ -1085,11 +1092,12 @@ export class Game {
    */
   static readonly ROLL_HITS = 3;
 
+  /** 고양이별 피해 보정: 등급과 상관없이 공격형은 비슷한 화력이 나오게 맞춘 값 (지원형은 효과로 승부) */
   static readonly DMG_TUNE: Record<string, number> = {
-    huindungi: 1.28, chaos: 0.95, godeungeo: 0.64, cheesetabby: 0.68,
-    tuxedo: 1.9, cow: 1.4, americanshort: 0.78, abyssinian: 5.63, samsaek: 17.25,
-    russianblue: 1.45, scottish: 1.35, munchkin: 2.6, norwegian: 2.37, persian: 4.02, ragdoll: 11.19,
-    mainecoon: 0.41, siamese: 0.65, bengal: 1.01, sphynx: 3.79,
+    huindungi: 1.08, chaos: 0.77, godeungeo: 0.96, cheesetabby: 0.68,
+    tuxedo: 1.81, cow: 1.28, americanshort: 1.27, abyssinian: 5.46, samsaek: 17.25,
+    russianblue: 1.43, scottish: 1.65, munchkin: 2.69, norwegian: 2.09, persian: 4.02, ragdoll: 11.19,
+    mainecoon: 0.385, siamese: 0.71, bengal: 1.24, sphynx: 4.95,
   };
 
   private fireInner(m: Member, p: WeaponParams): boolean {
