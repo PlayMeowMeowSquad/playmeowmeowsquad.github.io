@@ -35,6 +35,12 @@ async function ensureUser(): Promise<string> {
     // 메일 속 링크로 이메일 연결을 끝낸 경우 등: 서버에서 최신 정보를 다시 받아 온다
     const fresh = await c.auth.getUser();
     if (fresh.data.user) user = fresh.data.user;
+    else if (fresh.error && isGoneUser(fresh.error.message)) {
+      // 브라우저에 남은 로그인 정보의 계정이 서버에서 사라졌다 (프로젝트 일시정지·정리 등)
+      // → 낡은 로그인 정보를 지우고 새 게스트 계정으로 다시 시작 (진행은 이 기기 저장에서 다시 올린다)
+      await c.auth.signOut({ scope: 'local' }).catch(() => {});
+      user = null;
+    }
   }
   if (!user) {
     const r = await c.auth.signInAnonymously();
@@ -44,6 +50,11 @@ async function ensureUser(): Promise<string> {
   if (!user) throw new Error('no user');
   cloud.email = user.email ?? '';
   return user.id;
+}
+
+/** '그런 사용자가 없다'는 오류인지 (낡은 로그인 정보) */
+function isGoneUser(msg: string): boolean {
+  return /sub claim|does not exist|user not found|invalid jwt|jwt expired|refresh token/i.test(msg);
 }
 
 /** 서버에 있는 내 저장 (없으면 null) */
@@ -64,6 +75,7 @@ function progress(s: SaveData): number {
  */
 export async function cloudInit(local: SaveData): Promise<SaveData | null> {
   if (!cloudEnabled()) return null;
+  lastLocal = local;
   cloud.status = 'connecting';
   try {
     uid = await ensureUser();
@@ -98,7 +110,9 @@ async function pushNow(s: SaveData): Promise<void> {
 }
 
 /** 저장할 때마다 불림: 3초 모아서 한 번에 올린다 */
+let lastLocal: SaveData | null = null;
 export function cloudPush(s: SaveData): void {
+  lastLocal = s;
   if (!cloudEnabled() || !uid) return;
   pending = s;
   window.clearTimeout(pushTimer);
@@ -131,7 +145,15 @@ async function reconnect(): Promise<string | null> {
 export async function linkEmailStart(email: string): Promise<string | null> {
   const bad = await reconnect();
   if (bad) return bad;
-  const { error } = await client().auth.updateUser({ email });
+  let { error } = await client().auth.updateUser({ email });
+  if (error && isGoneUser(error.message)) {
+    // 낡은 계정이면 새 게스트로 다시 로그인하고, 지금 진행을 올린 뒤 한 번 더 시도
+    await client().auth.signOut({ scope: 'local' }).catch(() => {});
+    const again = await reconnect();
+    if (again) return again;
+    if (lastLocal) await pushNow(lastLocal);
+    ({ error } = await client().auth.updateUser({ email }));
+  }
   return error ? friendly(error) : null;
 }
 
