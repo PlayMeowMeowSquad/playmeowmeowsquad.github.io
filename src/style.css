@@ -723,3 +723,7 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 .save-pick { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 6px 0; }
 .save-pick small { font-weight: 400; opacity: .85; }
 .rate-note { font-size: 12px; text-align: center; margin: 4px 0 0; }
+.str-tags { display: flex; gap: 4px; justify-content: flex-start; flex-wrap: wrap; margin-top: 4px; }
+.str-tags span { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,0.82); color: #5a3340; font-weight: 700; }
+.str-box { background: rgba(255,214,228,0.18); border-radius: 12px; padding: 8px 12px; margin: 8px 0; text-align: left; }
+.str-box p { margin: 4px 0; font-size: 14px; }

@@ -8,6 +8,7 @@ import { track } from './cloud';
 import { powerSave, setPowerSave } from './perf';
 import { lobbyAdvice } from './meta/advice';
 import { synergiesOf } from './data/synergy';
+import { STRENGTHS } from './data/strengths';
 
 /** 역할별 아이콘과 전투에서 하는 일 */
 const ROLE_INFO: Record<string, [string, string]> = {
@@ -560,6 +561,7 @@ export class Menu {
           <h2>${ri?.[0] ?? '🐾'} ${esc(d.name)} · ${esc(d.role)}</h2>
           <p>${ri?.[1] ?? ''}</p>
           <p class="muted">스킬 「${esc(d.skillName)}」: ${esc(d.weapon.intro)}</p>
+          ${STRENGTHS[d.id] ? `<div class="str-box"><p>👍 <b>잘해요</b> ${STRENGTHS[d.id].good.join(' · ')}</p><p>🤔 <b>아쉬워요</b> ${STRENGTHS[d.id].weak}</p><p>💡 ${STRENGTHS[d.id].tip}</p></div>` : ''}
           <h3>함께 출전하면 좋은 조합</h3>
           ${syn || '<p class="muted">특별한 조합은 없지만 어떤 팀과도 잘 어울려요.</p>'}
           <p class="muted">조합은 전투 중 같은 무리 고양이가 함께 합류하면 켜져요. 레벨업 카드의 NEW 고양이 아래에 표시돼요.</p>`);
@@ -910,6 +912,7 @@ export class Menu {
           <h2>${esc(def.name)}${def.hero ? ' <button class="rename-btn" data-act="rename">✏️ 이름</button>' : ''}</h2>
           <div class="lv">Lv.${o.level}<small>/${cap}</small> ${stars(o.stars)}</div>
           <button class="role-chip" data-act="role-info" data-arg="${def.id}">${ROLE_INFO[def.role]?.[0] ?? '🐾'} ${esc(def.role)} <small>${synergiesOf(def.id).map((x) => x.icon).join('')} ⓘ</small></button>
+          ${STRENGTHS[def.id] ? `<div class="str-tags">${STRENGTHS[def.id].good.map((g) => `<span>👍 ${g}</span>`).join('')}</div>` : ''}
         </div>
         <canvas class="bigcat" data-anim="cat" data-id="${def.id}"></canvas>
         <div class="side left">
