@@ -7,7 +7,7 @@ import { ENEMIES, type EnemyDef, type EnemyKind } from './data/enemies';
 import { WAVE_BOSSES, WAVE_GROWTH, WAVE_MIX, WAVE_SEC, type Mix, type StageDef } from './data/stages';
 import { GENERIC, applyMods, rally, type GenericCard, type WeaponDef, type WeaponFx, type WeaponParams } from './data/weapons';
 import type { Bonus } from './meta/items';
-import { catStats } from './meta/progression';
+import { bondLevel, catStats } from './meta/progression';
 import type { OwnedCat } from './meta/save';
 
 const W = CONFIG.width;
@@ -74,6 +74,8 @@ export interface Member {
   /** 이번 전투에서 준 피해 */
   dealt: number;
   speech: { text: string; t: number } | null;
+  /** 돌발 상황: 나비 쫓기·졸음·간식 냄새 (그동안 공격을 쉰다. 톡 누르면 정신 차림) */
+  mishap?: { kind: MishapKind; t: number; dur: number } | null;
 }
 
 export interface Shot {
@@ -151,6 +153,13 @@ const KNOCK_BY_KIND: Partial<Record<string, number>> = {
 export function fmtDmg(v: number): string {
   return v >= 10000 ? `${(v / 1000).toFixed(0)}K` : v >= 1000 ? `${(v / 1000).toFixed(1)}K` : `${Math.round(v)}`;
 }
+
+export type MishapKind = 'butterfly' | 'sleep' | 'snack';
+export const MISHAP: Record<MishapKind, { dur: number; line: string; icon: string; back: string }> = {
+  butterfly: { dur: 6, line: '앗 나비다냥!', icon: '🦋', back: '앗! 다시 싸울게냥!' },
+  sleep: { dur: 7, line: '졸려냥… zZ', icon: '💤', back: '헉! 안 잤다냥!' },
+  snack: { dur: 6, line: '츄르 냄새다냥?!', icon: '🐟', back: '츄르는 이따가냥!' },
+};
 
 export interface SquadEntry { def: CatDef; owned: OwnedCat; }
 
@@ -991,6 +1000,7 @@ export class Game {
         this.sfx('vacuum');
       }
     }
+    this.updateMishaps(dt);
     for (const m of this.squad) {
       m.x += (m.targetX - m.x) * Math.min(1, dt * 6);
       m.enterT = Math.max(0, m.enterT - dt);
@@ -1000,6 +1010,11 @@ export class Game {
       if (m.level <= 0) continue;
       m.ultCd = Math.max(0, m.ultCd - dt / (1 - this.syn('rush')));
       m.ultT = Math.max(0, m.ultT - dt);
+      if (m.mishap) {
+        m.mishap.t += dt;
+        if (m.mishap.t >= m.mishap.dur) { m.mishap = null; this.say(m, '다시 집중!'); }
+        continue;
+      }
       const frenzy = m.ultT > 0 ? ULT_RATE : 1;
       this.sideAttack(m, dt * frenzy);
       if (m.slot === 0) this.leaderStamp(m, dt * frenzy);
@@ -1015,6 +1030,45 @@ export class Game {
       }
     }
   }
+
+  /** 돌발 상황: 18~30초마다 합류한 고양이(대장 제외) 하나가 딴짓을 한다. 친밀도가 높을수록 덜, 짧게 */
+  mishapT = 20;
+  mishapSeen = false;
+  private updateMishaps(dt: number): void {
+    if (this.tutorial || this.stage.no < 2 || this.bossIntro && this.time - this.bossIntro.at < 3) return;
+    this.mishapT -= dt;
+    if (this.mishapT > 0) return;
+    this.mishapT = 18 + Math.random() * 12;
+    const cand = this.squad.filter((m) => m.slot !== 0 && m.level > 0 && !m.mishap && m.ultT <= 0);
+    if (!cand.length || this.squad.some((m) => m.mishap)) return;
+    const m = cand[Math.floor(Math.random() * cand.length)];
+    const bond = m.owned.bond ? bondLevel(m.owned.bond).level : 1;
+    if (Math.random() < (bond - 1) * 0.08) return; // 친한 고양이는 집사 말을 잘 듣는다
+    const kinds: MishapKind[] = ['butterfly', 'sleep', 'snack'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    m.mishap = { kind, t: 0, dur: MISHAP[kind].dur * (1 - (bond - 1) * 0.07) };
+    this.say(m, MISHAP[kind].line);
+    this.sfx('discover');
+    if (!this.mishapSeen) { this.mishapSeen = true; this.banner = { text: `${MISHAP[kind].icon} 딴짓하는 고양이를 톡 눌러 깨워요!`, t: 2.4 }; }
+  }
+
+  /** 딴짓하는 고양이를 눌렀으면 정신 차리게 하고 true (바로 한 방 + 필살기 3초 단축) */
+  tapCat(x: number, y: number): boolean {
+    for (const m of this.squad) {
+      if (!m.mishap) continue;
+      if (Math.abs(x - m.x) > 46 || y < m.y - 110 || y > m.y + 30) continue;
+      this.say(m, MISHAP[m.mishap.kind].back);
+      m.mishap = null;
+      m.timer = 1e9;
+      m.ultCd = Math.max(0, m.ultCd - 3);
+      m.wakeFx = 0.8;
+      this.sfx('levelup');
+      this.mishapSaves++;
+      return true;
+    }
+    return false;
+  }
+  mishapSaves = 0;
 
   /** 지원·수비형 고양이도 직접 싸우게 하는 보조 공격 (기본 스킬과 따로 돈다) */
   private static SIDE: Partial<Record<string, { every: number; dmg: number; style: 'bash' | WeaponFx; pierce?: number }>> = {

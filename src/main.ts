@@ -301,6 +301,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   // 왼쪽 고양이 얼굴 = 필살기
   if (!g.choice && !g.paused) {
+    if (g.tapCat(x, y)) return; // 딴짓하는 고양이 깨우기
     const slot = chipAt(g, x, y);
     if (slot !== null) { g.useUlt(slot); return; }
     // 그 밖의 전장 = 대장 조준 (누르고 끌면 따라온다)

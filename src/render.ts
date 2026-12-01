@@ -1054,8 +1054,13 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
   const order = game.squad.filter((m) => m.level > 0).sort((a, b) => a.y - b.y);
   const crowd = order.length >= 6 ? 0.88 : 1;
   for (const m of order) {
-    const sleeping = false;
+    const mh = m.mishap;
+    const sleeping = mh?.kind === 'sleep';
     const s = (m.slot === 0 ? 40 : 33) * crowd;
+    // 딴짓 연출: 나비를 따라 좌우로 · 간식 냄새에 뒤로 빠짐
+    const mk = mh ? Math.min(1, mh.t / 0.6) * Math.min(1, (mh.dur - mh.t) / 0.5) : 0;
+    const mox = mh?.kind === 'butterfly' ? Math.sin(mh.t * 2.6) * 26 * mk : 0;
+    const moy = mh?.kind === 'snack' ? 46 * mk : 0;
     const enter = m.enterT / 0.8;
     if (enter > 0) {
       // 합류: 아래에서 폴짝 뛰어 들어오며 반짝
@@ -1090,7 +1095,9 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
       ctx.restore();
     }
     ctx.save();
-    ctx.translate(m.x, m.y + (enter > 0 ? -Math.sin((1 - enter) * Math.PI) * 60 + enter * enter * 70 : 0));
+    if (mh?.kind === 'snack') ctx.globalAlpha = 1 - 0.45 * mk;
+    ctx.translate(m.x + mox, m.y + moy + (enter > 0 ? -Math.sin((1 - enter) * Math.PI) * 60 + enter * enter * 70 : 0));
+    if (sleeping) { ctx.rotate(-0.25 * mk); ctx.scale(1 + 0.08 * mk, 1 - 0.12 * mk); }
     if (enter > 0) ctx.scale(1 - enter * 0.3, 1 + enter * 0.2);
     const atkArt = m.swing > 0.35 || m.ultT > 0 && m.swing > 0.1 ? getWorld(`atk-${m.def.id}`) : null;
     const art = getArt(m.def.id, 'back');
@@ -1131,15 +1138,47 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
         ctx.restore();
       }
     }
-    if (sleeping) {
+    if (sleeping && !mh) {
       const k = (t * 0.6 + m.slot * 0.3) % 1;
       ctx.save();
       ctx.globalAlpha = 1 - k;
       text(ctx, 'z', m.x + 14 + k * 10, m.y - s * 2.2 - k * 22, 12 + k * 6, '#ffffff');
       ctx.restore();
-    } else if (m.slot !== 0) {
+    } else if (m.slot !== 0 && !mh) {
       text(ctx, `Lv.${m.level}`, m.x, m.y + 12, 12, '#fff7d0');
     }
+  }
+  // 딴짓 표시: 머리 위 아이콘 + '톡!' 링
+  for (const m of game.squad) {
+    const mh = m.mishap;
+    if (!mh) continue;
+    const s = m.slot === 0 ? 40 : 33;
+    const cx = m.x + (mh.kind === 'butterfly' ? Math.sin(mh.t * 2.6) * 26 : 0);
+    const cy = m.y + (mh.kind === 'snack' ? 46 : 0);
+    if (mh.kind === 'butterfly') {
+      const a = t * 3.2;
+      text(ctx, '🦋', cx + Math.cos(a) * 30, cy - s * 2.4 + Math.sin(a * 2) * 12, 20, '#fff');
+    } else if (mh.kind === 'sleep') {
+      for (let i = 0; i < 3; i++) {
+        const k = (t * 0.7 + i / 3) % 1;
+        ctx.save(); ctx.globalAlpha = 1 - k;
+        text(ctx, 'Z', cx + 16 + k * 16, cy - s * 1.8 - k * 34, 12 + k * 10, '#d8e6ff');
+        ctx.restore();
+      }
+    } else text(ctx, '🐟', cx + 26 + Math.sin(t * 6) * 4, cy - s * 1.6, 20, '#fff');
+    const pulse = (t * 1.6) % 1;
+    ctx.save();
+    ctx.globalAlpha = 0.9 - pulse * 0.8;
+    ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(cx, cy - s * 0.9, s * (0.9 + pulse * 0.5), s * (1.1 + pulse * 0.5), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    const ly = cy - s * 2.15;
+    roundRect(ctx, cx - 20, ly - 10, 40, 20, 10); ctx.fillStyle = '#ffd84d'; ctx.fill();
+    ctx.strokeStyle = '#3b2228'; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, '톡!', cx, ly, 13, '#3b2228');
+    // 남은 시간 바
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(cx - 18, ly + 13, 36, 4);
+    ctx.fillStyle = '#ffd84d'; ctx.fillRect(cx - 18, ly + 13, 36 * (1 - mh.t / mh.dur), 4);
   }
   for (const m of game.squad) {
     if (!m.speech) continue;
