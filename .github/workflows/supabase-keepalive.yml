@@ -1,0 +1,27 @@
+name: Keep Supabase awake
+
+# Supabase 무료 플랜은 일주일 동안 사용이 없으면 프로젝트를 멈춘다.
+# 하루 한 번 데이터베이스에 가벼운 조회를 보내서 멈추지 않게 한다.
+# (아래 키는 게임 코드에도 들어 있는 공개용 publishable 키라 비밀이 아님)
+on:
+  schedule:
+    - cron: '23 18 * * *' # 매일 한국 시간 새벽 3시 23분
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        env:
+          URL: https://azmclvweawpjxhgvinpv.supabase.co
+          KEY: sb_publishable_z6DXq-948JvILK-_Pb2m6Q_yIrjCdsc
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $KEY" "$URL/rest/v1/saves?select=user_id&limit=1")
+            echo "attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "Supabase did not answer. 대시보드에서 프로젝트가 멈췄는지 확인하세요."
+          exit 1
