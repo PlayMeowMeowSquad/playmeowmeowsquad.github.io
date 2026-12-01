@@ -10,6 +10,16 @@ import { lobbyAdvice } from './meta/advice';
 import { synergiesOf } from './data/synergy';
 import { STRENGTHS } from './data/strengths';
 import { INVITE } from './meta/invite';
+import { TURRETS, WALL, turretMul, type TurretId } from './data/base';
+import { baseOf, turretCost, upTurret, upWall, wallNext } from './meta/base';
+
+/** 방어선이나 포탑을 지금 올릴 수 있는지 (로비 버튼 빨간 점) */
+function baseUpReady(s: SaveData): boolean {
+  const nx = wallNext(s);
+  if (nx && s.coins >= nx.coins && s.yarn >= nx.yarn) return true;
+  const b = baseOf(s);
+  return TURRETS.some((td) => { const c = turretCost(s, td.id); return b.wall >= td.needWall && !!c && s.coins >= c.coins && s.yarn >= c.yarn; });
+}
 import { BOND_STAT, bondLevel } from './meta/progression';
 
 /** 역할별 아이콘과 전투에서 하는 일 */
@@ -319,6 +329,26 @@ export class Menu {
       }
       case 'skills': this.openSkills(arg); break;
       case 'cat-stats': this.openCatStats(arg); break;
+      case 'base': this.openBase(); break;
+      case 'base-wall': {
+        const err = upWall(s);
+        if (err) { this.toast(err); break; }
+        sound.play('levelup');
+        this.toast(`🏰 ${WALL[baseOf(s).wall].name}(으)로 업그레이드!`);
+        track('base', { wall: baseOf(s).wall });
+        this.commit();
+        this.openBase();
+        break;
+      }
+      case 'base-turret': {
+        const err = upTurret(s, arg as TurretId);
+        if (err) { this.toast(err); break; }
+        sound.play('levelup');
+        track('base', { turret: arg, lv: baseOf(s)[arg as TurretId] });
+        this.commit();
+        this.openBase();
+        break;
+      }
       case 'album': this.openAlbum(arg); break;
       case 'rename':
         this.openModal(`
@@ -853,7 +883,6 @@ export class Menu {
     const unlocked = isUnlocked(s, st);
     const best = s.stages[st.id] ?? 0;
     const nap = napPending(s);
-    const freeReady = s.freeDay !== today();
     const isBoss = !!st.boss;
     const chest = (n: number, label: string) => `
       <div class="chest ${best >= n ? 'got' : ''}">
@@ -888,7 +917,7 @@ export class Menu {
         ${unlocked || inf ? '' : `<div class="lock-cover">🔒<small>${st.hard ? '보통을 깨고 이전 판 어려움도 깨면 열려요' : '이전 스테이지를 클리어하면 열려요'}</small></div>`}
         <div class="side left">
           <button class="side-btn" data-act="nap"><span>${iconHtml('btn-nap', '💤')}</span><small>낮잠 보상</small>${nap.coins > 0 ? `<em>${fmt(nap.coins)}</em>` : ''}</button>
-          <button class="side-btn" data-act="tab" data-arg="shop"><span>${iconHtml('btn-gift', '🎁')}</span><small>무료 상자</small>${freeReady ? '<i class="dot"></i>' : ''}</button>
+          <button class="side-btn" data-act="base"><span class="emo">🏰</span><small>우리집</small>${baseUpReady(s) ? '<i class="dot"></i>' : ''}</button>
           <button class="side-btn" data-act="daily"><span class="emo">📋</span><small>출석·미션</small>${dailyPending(s) ? '<i class="dot"></i>' : ''}</button>
         </div>
         <div class="side right">
@@ -1194,6 +1223,42 @@ export class Menu {
       <h2>📷 ${def.name}의 앨범</h2>
       ${getArt(id, 'full') ? `<img class="album-full" src="${getArt(id, 'full')!.src}" alt="${def.name} 일러스트">` : `<canvas class="album-photo" data-look="${id}"></canvas>`}
       <p class="muted center">${esc(def.bio)}</p>`, 'album');
+  }
+
+  /** 우리집 방어선: 바리케이드 단계 + 장난감 포탑 */
+  private openBase(): void {
+    const s = this.save;
+    const b = baseOf(s);
+    const cur = WALL[b.wall];
+    const nx = wallNext(s);
+    const pips = WALL.map((_, i) => `<i class="${i <= b.wall ? 'on' : ''}"></i>`).join('');
+    const turrets = TURRETS.map((td) => {
+      const lv = b[td.id];
+      const locked = b.wall < td.needWall;
+      const c = turretCost(s, td.id);
+      const ok = !locked && c && s.coins >= c.coins && s.yarn >= c.yarn;
+      return `<div class="bt-card ${locked ? 'locked' : ''}">
+        <span class="bt-ic">${td.icon}</span>
+        <div class="bt-info"><b>${td.name} ${lv ? `<em>Lv.${lv}</em>` : ''}</b><small>${td.desc}</small>
+          ${lv ? `<small class="bt-num">피해: 대장 공격력의 ${Math.round(td.dmgK * turretMul(lv) * 100)}% · ${td.every}초마다</small>` : ''}</div>
+        ${locked ? `<small class="bt-lock">🔒 방어선 ${td.needWall}단계</small>`
+          : c ? `<button class="btn small ${ok ? 'gold' : 'off'}" data-act="base-turret" data-arg="${td.id}">${lv ? '강화' : '설치'}<small>${COIN()}${fmt(c.coins)} 🧶${c.yarn}</small></button>`
+          : '<small class="bt-lock">MAX</small>'}
+      </div>`;
+    }).join('');
+    this.openModal(`
+      <button class="x" data-act="close">✕</button>
+      <h2>🏰 우리집 방어선</h2>
+      <div class="base-hero">
+        <b>${cur.name}</b>
+        <div class="base-pips">${pips}</div>
+        <small>${cur.desc}</small>
+        <small>바리케이드 체력 <b>+${Math.round(cur.hp * 100)}%</b></small>
+      </div>
+      ${nx ? `<div class="row center"><button class="btn ${s.coins >= nx.coins && s.yarn >= nx.yarn ? 'gold' : 'off'}" data-act="base-wall">⬆ ${nx.name}<small>체력 +${Math.round(nx.hp * 100)}% · ${COIN()}${fmt(nx.coins)} 🧶${nx.yarn}</small></button></div>` : '<p class="muted center">최고 단계! 냥냥 왕궁이 완성됐어요 👑</p>'}
+      <h3>🧸 장난감 포탑</h3>
+      ${turrets}
+      <p class="muted">포탑은 전투 중 바리케이드 위에서 알아서 쏴요. 방어선을 올리면 새 포탑 자리가 열려요.</p>`);
   }
 
   /** 고양이 출전 기록: 이 고양이 기록 + 전체 고양이 순위 */

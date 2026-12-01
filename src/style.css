@@ -744,3 +744,17 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 .st-row.me { outline: 2px solid #ffd84d; }
 .st-head { background: none; font-size: 11px; color: #ffe98a; padding: 0 8px; }
 .sr-name { text-align: left; font-weight: 700; padding: 2px 6px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(90deg, rgba(255,154,192,0.35) var(--w), transparent var(--w)); }
+.base-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; background: linear-gradient(180deg, rgba(255,216,77,0.18), rgba(255,154,192,0.12)); border-radius: 14px; padding: 10px; margin-bottom: 8px; }
+.base-hero > b { font-size: 18px; color: #ffe98a; }
+.base-pips { display: flex; gap: 5px; }
+.base-pips i { width: 22px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.18); }
+.base-pips i.on { background: #ffd84d; }
+.bt-card { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; margin: 6px 0; text-align: left; }
+.bt-card.locked { opacity: 0.55; }
+.bt-ic { font-size: 30px; width: 40px; text-align: center; }
+.bt-info { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.bt-info em { font-style: normal; color: #ffd84d; font-size: 12px; }
+.bt-info small { font-size: 12px; opacity: 0.85; }
+.bt-num { color: #bfe8ff; }
+.bt-lock { font-size: 12px; white-space: nowrap; }
+.bt-card .btn small { display: block; font-size: 11px; }

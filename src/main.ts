@@ -59,7 +59,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   applyLayout(window.innerWidth, window.innerHeight);
   layoutButtons(CONFIG.height);
   if (!stage.endless) save.selectedStage = stage.id.replace(/h$/, '');
-  game = new Game(stage, buildSquad(save.cats), bonuses(save), save.seen);
+  game = new Game(stage, buildSquad(save.cats), bonuses(save), save.seen, save.base);
   game.tutorial = !save.tutorialDone;
   // 첫 튜토리얼 판은 천천히(1배), 그다음부터는 기본 2배
   game.speed = game.tutorial ? 1 : savedSpeed();

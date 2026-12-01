@@ -1,4 +1,5 @@
 // 세로형 전투 화면 렌더링 — 모든 그래픽은 코드로 그린다 (외부 에셋 없음)
+import { TURRETS } from './data/base';
 import { drawCatBackToon, drawCatFaceToon, drawCatLookToon, drawToon, ellipse as vellipse, heart, IDLE_POSE, shadeHex } from './catdraw';
 import { drawBustArt, drawFaceArtCircle, getArt, getWorld } from './art';
 import { sound } from './audio';
@@ -608,6 +609,85 @@ function drawDecals(ctx: Ctx, decals: Decal[]): void {
     ctx.drawImage(c, d.x - R, d.y - R, R * 2, R * 2);
   }
   ctx.globalAlpha = 1;
+}
+
+/** 우리집 방어선 꾸미기(단계별) + 장난감 포탑. 그림 파일(base-tier-N, turret-ID)이 있으면 그걸 쓴다 */
+function drawBase(ctx: Ctx, game: Game, t: number): void {
+  const tier = game.base.wall;
+  const y = CONFIG.barricadeY - 6;
+  const tierArt = tier > 0 ? getWorld(`base-tier-${tier}`) : null;
+  if (tierArt) {
+    const bw = W + 16;
+    const bh = (bw * tierArt.naturalHeight) / tierArt.naturalWidth;
+    ctx.drawImage(tierArt, -8, y + 54 - bh, bw, bh);
+  } else if (tier > 0) {
+    // 1+: 양 끝 골판지 상자 더미
+    const box = (x: number, by: number, w: number, h: number): void => {
+      roundRect(ctx, x, by, w, h, 3); ctx.fillStyle = '#c8955a'; ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#e0b47c'; ctx.fillRect(x + 3, by + 3, w - 6, 7);
+      ctx.strokeStyle = 'rgba(90,50,20,0.5)'; ctx.beginPath(); ctx.moveTo(x + w / 2, by + 3); ctx.lineTo(x + w / 2, by + h - 3); ctx.stroke();
+    };
+    if (tier < 3) { box(2, y - 30, 46, 40); box(10, y - 62, 34, 32); box(W - 48, y - 30, 46, 40); box(W - 44, y - 62, 34, 32); }
+    // 2+: 스크래처 기둥
+    if (tier >= 2) {
+      for (const x of [W * 0.3, W * 0.7]) {
+        roundRect(ctx, x - 9, y - 40, 18, 56, 4); ctx.fillStyle = '#d9b57c'; ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = 'rgba(120,80,30,0.6)'; ctx.lineWidth = 1.5;
+        for (let k = 0; k < 7; k++) { ctx.beginPath(); ctx.moveTo(x - 9, y - 36 + k * 7); ctx.lineTo(x + 9, y - 33 + k * 7); ctx.stroke(); }
+        ellipse(ctx, x, y - 42, 14, 5, '#8fd0ff');
+      }
+    }
+    // 3+: 양쪽 캣타워 망루 (4+는 2층, 5는 깃발)
+    if (tier >= 3) {
+      const tower = (x: number, dir: number): void => {
+        const top = y - (tier >= 4 ? 150 : 105);
+        ctx.fillStyle = '#e3c493'; ctx.strokeStyle = OUT; ctx.lineWidth = 2;
+        roundRect(ctx, x - 7, top + 10, 14, y + 20 - top - 10, 3); ctx.fill(); ctx.stroke();
+        const plat = (py: number, w: number): void => { roundRect(ctx, x - w / 2, py, w, 10, 5); ctx.fillStyle = '#9b7bd0'; ctx.fill(); ctx.stroke(); };
+        plat(y - 40, 62);
+        plat(top + 6, 56);
+        if (tier >= 4) plat(y - 92, 50);
+        // 꼭대기 집
+        roundRect(ctx, x - 20, top - 22, 40, 30, 8); ctx.fillStyle = '#f2a5c0'; ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#3b2228'; ctx.beginPath(); ctx.ellipse(x, top - 4, 8, 9, 0, Math.PI, 0); ctx.fill();
+        if (tier >= 5) {
+          ctx.strokeStyle = OUT; ctx.beginPath(); ctx.moveTo(x, top - 22); ctx.lineTo(x, top - 52); ctx.stroke();
+          ctx.fillStyle = '#ffd84d'; ctx.beginPath(); ctx.moveTo(x, top - 52); ctx.lineTo(x + dir * (22 + Math.sin(t * 4) * 3), top - 45); ctx.lineTo(x, top - 38); ctx.closePath(); ctx.fill(); ctx.stroke();
+          text(ctx, '🐾', x + dir * 9, top - 45, 9, '#3b2228', 'center', false);
+        }
+      };
+      tower(26, 1);
+      tower(W - 26, -1);
+      if (tier >= 4) {
+        // 해먹 다리
+        ctx.strokeStyle = '#c98a5a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(50, y - 96); ctx.quadraticCurveTo(W / 2, y - 60, W - 50, y - 96); ctx.stroke();
+        ctx.setLineDash([3, 6]); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(50, y - 90); ctx.quadraticCurveTo(W / 2, y - 54, W - 50, y - 90); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+  // 장난감 포탑
+  for (const td of TURRETS) {
+    const lv = game.base[td.id];
+    if (lv <= 0) continue;
+    const x = W * td.x;
+    const by = CONFIG.barricadeY - 50;
+    const art = getWorld(`turret-${td.id}`);
+    const fl = game.turretFlash[td.id];
+    const sc = 1 + fl * 0.6;
+    if (art) {
+      const h = 58 * sc;
+      const w = (art.naturalWidth / art.naturalHeight) * h;
+      ctx.drawImage(art, x - w / 2, by + 10 - h, w, h);
+    } else {
+      roundRect(ctx, x - 20, by - 6, 40, 18, 7); ctx.fillStyle = '#7b5ab8'; ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, by - 18, 17 * sc, 0, Math.PI * 2); ctx.fillStyle = '#fff3fa'; ctx.fill(); ctx.stroke();
+      text(ctx, td.icon, x, by - 18, 20 * sc, '#fff', 'center', false);
+    }
+    text(ctx, `Lv${lv}`, x, by + 4, 10, '#fff7d0');
+  }
 }
 
 function drawBarricade(ctx: Ctx, game: Game, t: number): void {
@@ -2595,6 +2675,7 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
   const sorted = [...game.enemies].sort((a, b) => (a.def.flying ? 1 : 0) - (b.def.flying ? 1 : 0) || a.y - b.y);
   for (const e of sorted) drawEnemy(ctx, e);
   drawBarricade(ctx, game, t);
+  drawBase(ctx, game, t);
   drawShield(ctx, game, t);
   drawSquad(ctx, game, t);
   drawShots(ctx, game);

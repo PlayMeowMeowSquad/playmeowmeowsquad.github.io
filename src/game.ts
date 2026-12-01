@@ -8,6 +8,7 @@ import { WAVE_BOSSES, WAVE_GROWTH, WAVE_MIX, WAVE_SEC, type Mix, type StageDef }
 import { GENERIC, applyMods, rally, type GenericCard, type WeaponDef, type WeaponFx, type WeaponParams } from './data/weapons';
 import type { Bonus } from './meta/items';
 import { bondLevel, catStats } from './meta/progression';
+import { BUGS, TURRETS, WALL, emptyBase, turretMul, type BaseState, type TurretId } from './data/base';
 import type { OwnedCat } from './meta/save';
 
 const W = CONFIG.width;
@@ -248,7 +249,14 @@ export class Game {
   discovered: string[] = [];
   private seen: Set<string>;
 
-  constructor(readonly stage: StageDef, entries: SquadEntry[], bonus?: Bonus, seen: string[] = []) {
+  readonly base: BaseState;
+  /** 포탑 타이머 / 포탑이 준 피해 */
+  turretT: Record<TurretId, number> = { spray: 1, ball: 1, feather: 2 };
+  turretDealt = 0;
+  turretFlash: Record<TurretId, number> = { spray: 0, ball: 0, feather: 0 };
+
+  constructor(readonly stage: StageDef, entries: SquadEntry[], bonus?: Bonus, seen: string[] = [], base?: BaseState) {
+    this.base = base ?? emptyBase();
     this.seen = new Set(seen);
     this.bonus = bonus ?? { atk: 0, hp: 0, speed: 0, reduce: 0, xp: 0, coin: 0, collection: 0 };
     let hp = stage.baseHp;
@@ -261,7 +269,7 @@ export class Game {
         x: W / 2, y: CONFIG.squadY + 6, swing: 0, wakeFx: 0, dealt: 0, speech: null,
       };
     });
-    this.maxHp = Math.round(hp * (1 + this.bonus.hp));
+    this.maxHp = Math.round(hp * (1 + this.bonus.hp) * (1 + (WALL[this.base.wall]?.hp ?? 0)));
     this.hp = this.maxHp;
     this.banner = { text: stage.endless ? '♾️ 무한 모드 · 얼마나 버틸 수 있을까?' : `${stage.hard ? "🔥 어려움 · " : ""}STAGE ${stage.no} · ${stage.name}`, t: 2.5 };
     this.layout(true);
@@ -577,6 +585,7 @@ export class Game {
     this.updateSpawns(dt);
     this.updateEnemies(dt);
     this.updateSquad(dt);
+    this.updateTurrets(dt);
     this.updateShots(dt);
     this.updateFields(dt);
     this.updateFx(dt);
@@ -874,6 +883,7 @@ export class Game {
     if (e.dead || e.burrowed) return;
     if (e.def.armor) dmg *= 1 - e.def.armor;
     if (o.src !== undefined && o.src >= 0) this.squad[o.src].dealt += Math.min(dmg, e.hp);
+    else if (o.src === -2) this.turretDealt += Math.min(dmg, e.hp);
     e.hp -= dmg;
     if (o.crit) this.stop(0.035, 0.06);
     else if (!o.quiet && dmg > e.maxHp * 0.3) this.stop(0.03);
@@ -1028,6 +1038,53 @@ export class Game {
       } else {
         m.timer = p.interval; // 대상이 생길 때까지 대기
       }
+    }
+  }
+
+  /** 장난감 포탑: 바리케이드 위에서 알아서 쏜다 (피해는 대장 공격력에 비례) */
+  private updateTurrets(dt: number): void {
+    for (const td of TURRETS) {
+      const lv = this.base[td.id];
+      this.turretFlash[td.id] = Math.max(0, this.turretFlash[td.id] - dt);
+      if (lv <= 0) continue;
+      this.turretT[td.id] -= dt;
+      if (this.turretT[td.id] > 0) continue;
+      const list = this.alive().filter((e) => e.y > CONFIG.fieldTop);
+      if (!list.length) { this.turretT[td.id] = 0.3; continue; }
+      const dmg = this.hero.power * td.dmgK * turretMul(lv) * this.dmgMul;
+      const ox = W * td.x;
+      const oy = CONFIG.barricadeY - 70;
+      let fired = false;
+      if (td.id === 'spray') {
+        const range = 240;
+        const near = list.filter((e) => e.y > CONFIG.barricadeY - range);
+        if (near.length) {
+          const tx = this.bestColumn(near, 90) ?? W / 2;
+          const ang = Math.atan2(-range, tx - ox);
+          const cone = 0.5;
+          for (const e of near) {
+            const da = Math.atan2(e.y - oy, e.x - ox) - ang;
+            if (Math.hypot(e.x - ox, e.y - oy) <= range && Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) <= cone) this.damageEnemy(e, dmg * (BUGS.has(e.def.id) ? 2 : 1), { quiet: true, src: -2, color: '#c8f0ff', knock: 8 });
+          }
+          this.fx.push({ kind: 'spray', x: ox, y: oy, r: range, t: 0, life: 0.45, color: '#d8f4ff', ang, x2: cone });
+          fired = true;
+        }
+      } else if (td.id === 'ball') {
+        const t = list.reduce((a, b) => (b.hp > a.hp ? b : a));
+        const a = Math.atan2(t.y - oy, t.x - ox);
+        const sp = 640;
+        this.shots.push({ kind: 'bolt', x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg, radius: 9, pierce: 0, color: '#d7f04a', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, style: 'bell', src: -2 });
+        fired = true;
+      } else {
+        const c = this.densest(list, 90);
+        if (c) {
+          for (const e of list) if (Math.hypot(e.x - c.x, e.y - c.y) <= 95 + e.def.size * 0.5) this.damageEnemy(e, dmg, { quiet: true, src: -2, slow: 0.4, slowDur: 2.2, color: '#ffd1e6' });
+          this.fx.push({ kind: 'feather', x: c.x, y: c.y, r: 95, t: 0, life: 0.6, color: '#ffd1e6' });
+          fired = true;
+        }
+      }
+      this.turretT[td.id] = fired ? td.every : 0.3;
+      if (fired) { this.turretFlash[td.id] = 0.25; this.sfx(td.id === 'spray' ? 'splash' : td.id === 'ball' ? 'pop' : 'yarn'); }
     }
   }
 

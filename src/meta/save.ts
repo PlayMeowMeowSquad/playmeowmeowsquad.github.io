@@ -27,6 +27,8 @@ export interface SaveData {
   version: 1;
   /** 친구 초대: 나를 초대한 친구 / 초대 보상 받았는지 / 내가 초대해서 받은 보상 수 */
   invitedBy?: string;
+  /** 우리집 방어선 (바리케이드 단계·포탑 레벨) */
+  base?: import('../data/base').BaseState;
   inviteSent?: boolean;
   inviteRewards?: number;
   coins: number;   // 🪙 레벨업 재화
