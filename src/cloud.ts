@@ -166,7 +166,14 @@ export async function linkEmailStart(email: string): Promise<string | null> {
     if (lastLocal) await pushNow(lastLocal);
     ({ error } = await client().auth.updateUser({ email }));
   }
+  if (error && isTaken(error)) return EMAIL_TAKEN;
   return error ? friendly(error) : null;
+}
+
+/** 이미 다른 계정(예전 저장)에 연결된 이메일일 때 linkEmailStart 가 돌려주는 값 */
+export const EMAIL_TAKEN = '__email_taken__';
+function isTaken(e: { message?: string; code?: string }): boolean {
+  return e.code === 'email_exists' || /already (been )?registered|email_exists|already exists/i.test(e.message ?? '');
 }
 
 export async function linkEmailVerify(email: string, code: string): Promise<string | null> {

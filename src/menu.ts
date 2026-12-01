@@ -29,7 +29,7 @@ const ROLE_INFO: Record<string, [string, string]> = {
 };
 import { ATTEND, ALL_CLEAR_TUNA, MISSION_BY_ID, attend, bump, canAttend, canClaimBonus, canClaimMission, claimBonus, claimMission, daily, dailyPending } from './meta/daily';
 import { cloudReset, pushNow } from './cloud';
-import { cloud, cloudEnabled, linkEmailStart, linkEmailVerify, loginEmailStart, loginEmailVerify } from './cloud';
+import { EMAIL_TAKEN, cloud, cloudEnabled, linkEmailStart, linkEmailVerify, loginEmailStart, loginEmailVerify } from './cloud';
 import { drawCatLookToon, drawCatPortrait, IDLE_POSE } from './catdraw';
 import { CATS, CAT_BY_ID, HERO_ID, RARITY_COLOR, originalName, setHero, type CatDef, type CatLook } from './data/cats';
 import { SLOTS, SLOT_INFO, ITEM_MAX_LV, type Slot } from './data/items';
@@ -116,6 +116,7 @@ export class Menu {
   private resetArmed = false;
   /** 이메일 로그인으로 받아 온, 아직 적용하지 않은 저장 */
   private pendingRemote: SaveData | null = null;
+  private takenEmail = '';
   private root: HTMLElement;
   private modal: HTMLElement;
   private toastTimer = 0;
@@ -233,6 +234,19 @@ export class Menu {
   private get stage(): StageDef {
     const base = STAGES.find((s) => s.id === this.save.selectedStage) ?? STAGES[0];
     return (this.save.hardMode && getStage(`${base.id}h`)) || base;
+  }
+
+  private cloudModal(login: boolean): void {
+    this.openModal(`
+      <button class="x" data-act="settings">✕</button>
+      <h2>${login ? '📥 다른 기기 저장 불러오기' : '📧 이메일로 저장 지키기'}</h2>
+      <p class="muted">${login ? '저장을 지켜 둔 이메일을 넣으면 숫자 코드를 보내 드려요. 지금 이 기기의 진행은 그 저장으로 바뀌어요.' : '이메일을 연결해 두면 브라우저 기록을 지워도, 다른 기기에서도 이어 할 수 있어요. 메일로 온 숫자 코드를 넣거나, 메일 속 링크를 누른 뒤 게임을 다시 열어 주세요.'}</p>
+      <input class="hp-name cloud-email" type="email" placeholder="이메일 주소" autocomplete="email">
+      <div class="row center"><button class="btn gold" data-act="${login ? 'cloud-login-send' : 'cloud-link-send'}">코드 받기</button></div>
+      <div class="cloud-code" hidden>
+        <input class="hp-name cloud-otp" inputmode="numeric" maxlength="10" placeholder="메일로 온 숫자 코드">
+        <div class="row center"><button class="btn gold" data-act="${login ? 'cloud-login-ok' : 'cloud-link-ok'}">확인</button></div>
+      </div>`);
   }
 
   // ───────────── 이벤트 ─────────────
@@ -435,17 +449,18 @@ export class Menu {
         break;
       case 'cloud-link':
       case 'cloud-login': {
-        const login = act === 'cloud-login';
-        this.openModal(`
-          <button class="x" data-act="settings">✕</button>
-          <h2>${login ? '📥 다른 기기 저장 불러오기' : '📧 이메일로 저장 지키기'}</h2>
-          <p class="muted">${login ? '저장을 지켜 둔 이메일을 넣으면 숫자 코드를 보내 드려요. 지금 이 기기의 진행은 그 저장으로 바뀌어요.' : '이메일을 연결해 두면 브라우저 기록을 지워도, 다른 기기에서도 이어 할 수 있어요. 메일로 온 숫자 코드를 넣거나, 메일 속 링크를 누른 뒤 게임을 다시 열어 주세요.'}</p>
-          <input class="hp-name cloud-email" type="email" placeholder="이메일 주소" autocomplete="email">
-          <div class="row center"><button class="btn gold" data-act="${login ? 'cloud-login-send' : 'cloud-link-send'}">코드 받기</button></div>
-          <div class="cloud-code" hidden>
-            <input class="hp-name cloud-otp" inputmode="numeric" maxlength="10" placeholder="메일로 온 숫자 코드">
-            <div class="row center"><button class="btn gold" data-act="${login ? 'cloud-login-ok' : 'cloud-link-ok'}">확인</button></div>
-          </div>`);
+        this.cloudModal(act === 'cloud-login');
+        break;
+      }
+      case 'cloud-login-taken': {
+        // 이메일을 채운 불러오기 화면을 열고 바로 코드를 보낸다
+        const email = this.takenEmail;
+        this.cloudModal(true);
+        (this.modal.querySelector('.cloud-email') as HTMLInputElement).value = email;
+        const err = await loginEmailStart(email);
+        if (err) { this.toast(`보내지 못했어요: ${err}`); break; }
+        (this.modal.querySelector('.cloud-code') as HTMLElement).hidden = false;
+        this.toast('메일로 코드를 보냈어요 (스팸함도 확인해 주세요)');
         break;
       }
       case 'cloud-reset': {
@@ -459,6 +474,17 @@ export class Menu {
         const email = (this.modal.querySelector('.cloud-email') as HTMLInputElement).value.trim();
         if (!/^\S+@\S+\.\S+$/.test(email)) { this.toast('이메일 주소를 확인해 주세요'); break; }
         const err = act === 'cloud-link-send' ? await linkEmailStart(email) : await loginEmailStart(email);
+        if (err === EMAIL_TAKEN) {
+          // 이미 예전 저장이 있는 이메일 → 연결 대신 '다른 기기 저장 불러오기'로 안내
+          this.takenEmail = email;
+          this.openModal(`
+            <button class="x" data-act="settings">✕</button>
+            <h2>📧 이미 등록된 이메일이에요</h2>
+            <p class="muted"><b>${email.replace(/[<>&"]/g, '')}</b> 에는 예전에 지켜 둔 저장이 있어요.<br>
+            「📥 다른 기기 저장 불러오기」로 그 이메일에 들어가면, 예전 저장과 지금 진행 중 남길 쪽을 고를 수 있어요.</p>
+            <div class="row center"><button class="btn gold" data-act="cloud-login-taken">📥 다른 기기 저장 불러오기</button></div>`);
+          break;
+        }
         if (err) { this.toast(`보내지 못했어요: ${err}`); break; }
         (this.modal.querySelector('.cloud-code') as HTMLElement).hidden = false;
         this.toast('메일로 코드를 보냈어요 (스팸함도 확인해 주세요)');
