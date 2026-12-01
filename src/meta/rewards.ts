@@ -42,6 +42,13 @@ function grantBond(save: SaveData, res: BattleResult): { bondUps: [string, numbe
   for (const id of res.joined ?? []) {
     const o = save.cats[id];
     if (!o) continue;
+    const r = (o.rec ??= { n: 0, w: 0, dmg: 0, best: 0, mvp: 0 });
+    const d = res.dealt?.[id] ?? 0;
+    r.n++;
+    if (res.victory) r.w++;
+    r.dmg += d;
+    r.best = Math.max(r.best, d);
+    if (id === res.mvp) r.mvp++;
     const before = bondLevel(o.bond).level;
     o.bond = (o.bond ?? 0) + 8 + (res.victory ? 4 : 0) + (id === res.mvp ? 6 : 0);
     const after = bondLevel(o.bond).level;

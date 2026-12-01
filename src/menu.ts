@@ -318,6 +318,7 @@ export class Menu {
         break;
       }
       case 'skills': this.openSkills(arg); break;
+      case 'cat-stats': this.openCatStats(arg); break;
       case 'album': this.openAlbum(arg); break;
       case 'rename':
         this.openModal(`
@@ -955,6 +956,7 @@ export class Menu {
         </div>
         <div class="side right">
           <button class="side-btn" data-act="skills" data-arg="${def.id}"><span>${wIcon(def)}</span><small>스킬</small></button>
+          <button class="side-btn" data-act="cat-stats" data-arg="${def.id}"><span class="emo">📊</span><small>기록</small></button>
         </div>
         <div class="skill-badge"><span class="ic">${wIcon(def)}</span>${esc(def.skillName)}<small>${iconHtml('atk', '⚔️')} ${st.atk} · ${iconHtml('def', '🛡')} +${st.hp}</small></div>
         <div class="cat-actions">
@@ -1192,6 +1194,45 @@ export class Menu {
       <h2>📷 ${def.name}의 앨범</h2>
       ${getArt(id, 'full') ? `<img class="album-full" src="${getArt(id, 'full')!.src}" alt="${def.name} 일러스트">` : `<canvas class="album-photo" data-look="${id}"></canvas>`}
       <p class="muted center">${esc(def.bio)}</p>`, 'album');
+  }
+
+  /** 고양이 출전 기록: 이 고양이 기록 + 전체 고양이 순위 */
+  private openCatStats(id: string): void {
+    const s = this.save;
+    const def = CAT_BY_ID[id];
+    const big = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : fmt(Math.round(n)));
+    const r = s.cats[id]?.rec ?? { n: 0, w: 0, dmg: 0, best: 0, mvp: 0 };
+    const b = bondLevel(s.cats[id]?.bond);
+    const rate = r.n ? Math.round((r.w / r.n) * 100) : 0;
+    const card = (ic: string, label: string, v: string): string => `<div class="st-card"><span>${ic}</span><b>${v}</b><small>${label}</small></div>`;
+    const owned = CATS.filter((c) => s.cats[c.id]);
+    const rows = owned.map((c) => ({ c, r: s.cats[c.id].rec ?? { n: 0, w: 0, dmg: 0, best: 0, mvp: 0 } })).sort((a, b2) => b2.r.n - a.r.n || b2.r.dmg - a.r.dmg);
+    const maxN = Math.max(1, ...rows.map((x) => x.r.n));
+    const tot = rows.reduce((a, x) => ({ n: a.n + x.r.n, dmg: a.dmg + x.r.dmg }), { n: 0, dmg: 0 });
+    const fav = rows[0]?.r.n ? rows[0].c : null;
+    const mvpKing = [...rows].sort((a, b2) => b2.r.mvp - a.r.mvp)[0];
+    this.openModal(`
+      <button class="x" data-act="close">✕</button>
+      <h2>📊 ${esc(def.name)}의 기록</h2>
+      <div class="st-grid">
+        ${card('⚔️', '출전', `${r.n}회`)}
+        ${card('🏆', '승률', r.n ? `${rate}%` : '-')}
+        ${card('👑', 'MVP', `${r.mvp}회`)}
+        ${card('💥', '총 피해', big(r.dmg))}
+        ${card('🔥', '한 판 최고', big(r.best))}
+        ${card('💞', '친밀도', `Lv.${b.level}`)}
+      </div>
+      ${r.n ? '' : '<p class="muted">아직 출전 기록이 없어요. 전투 중 NEW 카드로 합류시키면 기록이 쌓여요.</p>'}
+      <h3>🐾 우리 팀 출전 기록</h3>
+      <p class="muted st-sum">총 ${tot.n}회 출전 · 총 피해 ${big(tot.dmg)}${fav ? ` · 단골 출전 <b>${esc(fav.name)}</b>` : ''}${mvpKing?.r.mvp ? ` · MVP왕 <b>${esc(mvpKing.c.name)}</b>` : ''}</p>
+      <div class="st-table">
+        <div class="st-row st-head"><span>고양이</span><span>출전</span><span>승률</span><span>MVP</span><span>최고</span></div>
+        ${rows.map(({ c, r: x }) => `<button class="st-row ${c.id === id ? 'me' : ''}" data-act="goto-cat" data-arg="${c.id}">
+          <span class="sr-name" style="--w:${Math.round((x.n / maxN) * 100)}%">${esc(c.name)}</span>
+          <span>${x.n}</span><span>${x.n ? Math.round((x.w / x.n) * 100) + '%' : '-'}</span><span>${x.mvp}</span><span>${x.best ? big(x.best) : '-'}</span>
+        </button>`).join('')}
+      </div>
+      <p class="muted">기록은 이 업데이트 이후 전투부터 쌓여요.</p>`);
   }
 
   private openSettings(): void {

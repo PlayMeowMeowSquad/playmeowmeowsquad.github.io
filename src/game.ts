@@ -117,7 +117,7 @@ export type Card =
   | { type: 'generic'; id: GenericCard };
 
 export type Phase = 'playing' | 'victory' | 'defeat';
-export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; heat?: number; wave?: number; joined?: string[]; mvp?: string; }
+export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; heat?: number; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
 
 /** 필살기: 쿨타임(초), 폭주 지속(초), 공격 속도 배율, 피해 배율 */
 export const ULT_CD = 32;
@@ -606,7 +606,7 @@ export class Game {
     if (victory && this.heatMax > 0) this.bonusCoins += Math.round(this.stage.reward.coins * 0.15 * this.heatMax);
     const ratio = this.hp / this.maxHp;
     const stars = !victory ? 0 : ratio >= 0.7 ? 3 : ratio >= 0.35 ? 2 : 1;
-    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, heat: this.heatMax, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, wave: this.stage.endless ? this.wave : undefined };
+    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, heat: this.heatMax, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
   }
 
   // ───────────── 출현 ─────────────

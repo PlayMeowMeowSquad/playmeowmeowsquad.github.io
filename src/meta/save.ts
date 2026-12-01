@@ -2,7 +2,10 @@
 import { CAT_BY_ID, HERO_ID, STARTER_IDS, type Rarity } from '../data/cats';
 import { SLOTS, type Slot } from '../data/items';
 
-export interface OwnedCat { level: number; stars: number; shards: number; /** 친밀도 경험치 (출전할수록 쌓임) */ bond?: number; }
+export interface OwnedCat { level: number; stars: number; shards: number; /** 친밀도 경험치 (출전할수록 쌓임) */ bond?: number; /** 출전 기록 */ rec?: CatRecord; }
+
+/** 고양이별 출전 기록: 출전·승리·총 피해·한 판 최고 피해·MVP 횟수 */
+export interface CatRecord { n: number; w: number; dmg: number; best: number; mvp: number; }
 
 export interface Item {
   uid: number;
