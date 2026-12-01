@@ -28,6 +28,7 @@ const ROLE_INFO: Record<string, [string, string]> = {
   물대포: ['💦', '물을 뿌려 적을 밀어내고 느리게 만들어요. 바리케이드에 붙은 적을 떼어 내요.'],
 };
 import { ATTEND, ALL_CLEAR_TUNA, MISSION_BY_ID, attend, bump, canAttend, canClaimBonus, canClaimMission, claimBonus, claimMission, daily, dailyPending } from './meta/daily';
+import { cloudReset } from './cloud';
 import { cloud, cloudEnabled, linkEmailStart, linkEmailVerify, loginEmailStart, loginEmailVerify } from './cloud';
 import { drawCatLookToon, drawCatPortrait, IDLE_POSE } from './catdraw';
 import { CATS, CAT_BY_ID, HERO_ID, RARITY_COLOR, originalName, setHero, type CatDef, type CatLook } from './data/cats';
@@ -443,6 +444,12 @@ export class Menu {
             <input class="hp-name cloud-otp" inputmode="numeric" maxlength="10" placeholder="메일로 온 숫자 코드">
             <div class="row center"><button class="btn gold" data-act="${login ? 'cloud-login-ok' : 'cloud-link-ok'}">확인</button></div>
           </div>`);
+        break;
+      }
+      case 'cloud-reset': {
+        const err = await cloudReset(s);
+        this.toast(err ? `연결하지 못했어요: ${err}` : '클라우드에 다시 연결했어요! 이제 이메일을 연결해 보세요');
+        this.openSettings();
         break;
       }
       case 'cloud-link-send':
@@ -1117,6 +1124,7 @@ export class Menu {
         <div class="row center gap">
           ${cloud.email ? '' : '<button class="btn small gold" data-act="cloud-link">📧 이메일로 저장 지키기</button>'}
           <button class="btn small" data-act="cloud-login">📥 다른 기기 저장 불러오기</button>
+          ${cloud.email ? '' : '<button class="btn small off" data-act="cloud-reset">🔄 다시 연결</button>'}
         </div>
       </div>` : ''}
       <div class="row center gap"><button class="btn small" data-act="save-export">💾 저장 코드 복사</button><button class="btn small" data-act="save-import">📥 저장 코드 불러오기</button></div>
