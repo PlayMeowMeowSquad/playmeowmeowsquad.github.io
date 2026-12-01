@@ -22,6 +22,10 @@ export interface DailyState {
 
 export interface SaveData {
   version: 1;
+  /** 친구 초대: 나를 초대한 친구 / 초대 보상 받았는지 / 내가 초대해서 받은 보상 수 */
+  invitedBy?: string;
+  inviteSent?: boolean;
+  inviteRewards?: number;
   coins: number;   // 🪙 레벨업 재화
   tuna: number;    // 🥫 참치캔: 뽑기 재화
   yarn: number;    // 🧶 털실: 장비 강화 재료

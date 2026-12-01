@@ -4,11 +4,12 @@ import { sound } from './audio';
 import { story } from './story';
 import { openHeroPicker } from './heroPick';
 import { adLeft, adUse, showRewarded } from './ads';
-import { track } from './cloud';
+import { inviteLink, track } from './cloud';
 import { powerSave, setPowerSave } from './perf';
 import { lobbyAdvice } from './meta/advice';
 import { synergiesOf } from './data/synergy';
 import { STRENGTHS } from './data/strengths';
+import { INVITE } from './meta/invite';
 import { BOND_STAT, bondLevel } from './meta/progression';
 
 /** 역할별 아이콘과 전투에서 하는 일 */
@@ -189,7 +190,8 @@ export class Menu {
       <h2>📋 오늘의 미션</h2>
       ${ms}
       <div class="row center"><button class="btn ${canClaimBonus(s) ? 'gold' : 'off'}" data-act="mission-bonus" ${canClaimBonus(s) ? '' : 'disabled'}>${st.bonusDone ? '올클리어 보상 받음 ✓' : `3개 모두 완료하면 🐟${ALL_CLEAR_TUNA}`}</button></div>
-      <p class="muted">미션은 매일 자정에 바뀌어요.</p>`, 'daily');
+      <p class="muted">미션은 매일 자정에 바뀌어요.</p>
+      <button class="btn invite-cta" data-act="invite">💌 친구 초대하고 참치 ${INVITE.inviterTuna}개 받기</button>`, 'daily');
   }
 
   /** 로비에 들어올 때: 오늘 출석을 아직 안 받았으면 창을 띄운다 (첫날 안내가 끝난 뒤부터) */
@@ -554,6 +556,36 @@ export class Menu {
       case 'close': this.closeModal(); break;
       case 'daily': this.openDaily(); break;
       case 'toggle-power': setPowerSave(!powerSave()); window.dispatchEvent(new Event('resize')); this.openSettings(); break;
+      case 'invite': {
+        const link = inviteLink();
+        const got = s.inviteRewards ?? 0;
+        this.openModal(`
+          <button class="x" data-act="close">✕</button>
+          <h2>💌 친구 초대</h2>
+          <div class="str-box">
+            <p>🎁 <b>친구</b>가 내 링크로 시작해서 ${INVITE.inviteeStage}스테이지를 깨면 → 친구에게 참치 <b>${INVITE.inviteeTuna}</b></p>
+            <p>🐟 그러면 <b>나</b>에게도 참치 <b>${INVITE.inviterTuna}</b> (최대 ${INVITE.maxRewards}명)</p>
+          </div>
+          <p class="invite-count">지금까지 초대 보상 <b>${got}</b> / ${INVITE.maxRewards}명</p>
+          ${link ? `<div class="row center gap"><button class="btn gold" data-act="invite-share">📤 초대 링크 보내기</button><button class="btn" data-act="invite-copy">🔗 링크 복사</button></div>
+            <p class="muted">카톡·인스타 DM 등으로 보내 주세요. 친구가 게임을 다시 열면 보상이 자동으로 들어와요.</p>`
+            : '<p class="muted">초대 링크를 만들려면 클라우드 저장에 연결돼 있어야 해요. 인터넷 연결을 확인하고 잠시 뒤 다시 열어 주세요.</p>'}`);
+        break;
+      }
+      case 'invite-share':
+      case 'invite-copy': {
+        const link = inviteLink();
+        if (!link) break;
+        const text = '고양이들과 우리 집을 지키는 디펜스 게임 「냥냥 방위대」! 내 링크로 시작하면 참치캔을 선물로 받아요 🐟';
+        track('invite', { via: act });
+        if (act === 'invite-share' && navigator.share) {
+          try { await navigator.share({ title: '냥냥 방위대', text, url: link }); } catch { /* 취소 */ }
+          break;
+        }
+        try { await navigator.clipboard.writeText(`${text}\n${link}`); this.toast('초대 링크를 복사했어요!'); }
+        catch { prompt('이 링크를 복사해 친구에게 보내 주세요', link); }
+        break;
+      }
       case 'role-info': {
         const d = CAT_BY_ID[arg];
         const ri = ROLE_INFO[d.role];
@@ -1172,6 +1204,7 @@ export class Menu {
       </div>
       <div class="row center gap"><button class="btn ${powerSave() ? 'gold' : 'off'}" data-act="toggle-power">${powerSave() ? '🔋 절전 모드 켜짐' : '🔋 절전 모드 꺼짐'}</button></div>
       <p class="muted" style="margin-top:-4px">폰이 뜨겁거나 배터리가 빨리 닳으면 켜 주세요. 화면 움직임이 조금 덜 부드러워져요.</p>
+      <div class="row center gap"><button class="btn gold" data-act="invite">💌 친구 초대</button></div>
       <div class="row center gap"><button class="btn" data-act="story">📖 스토리 다시 보기</button><button class="btn" data-act="hero">👑 대장 바꾸기·이름</button></div>
       ${cloudEnabled() ? `<div class="cloud-box">
         <b>☁️ 클라우드 저장 ${cloud.status === 'on' ? '<em class="ok">켜짐</em>' : cloud.status === 'connecting' ? '<em>연결 중…</em>' : '<em class="bad">연결 안 됨</em>'}</b>

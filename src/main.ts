@@ -7,6 +7,7 @@ import { Game, buildSquad } from './game';
 import { Menu } from './menu';
 import { bonuses } from './meta/items';
 import { applyResult, isUnlocked } from './meta/rewards';
+import { INVITE, UUID_RE } from './meta/invite';
 import { applySnap, clearSnap, loadSnap, snapBattle, type BattleSnap } from './resume';
 import { loadSave, writeSave, type SaveData } from './meta/save';
 import { chipAt, prewarmEnemies, render, setSpriteScale, type RewardView } from './render';
@@ -15,7 +16,7 @@ import { ART_V } from './art';
 import { powerSave } from './perf';
 import { ch2Cuts, story } from './story';
 import { adLeft, adUse, showRewarded } from './ads';
-import { cloud, cloudEnabled, cloudFlush, cloudInit, cloudPush, track } from './cloud';
+import { cloud, cloudEnabled, cloudFlush, cloudInit, cloudPush, track, sendInvite, claimInvites } from './cloud';
 import * as gacha from './meta/gacha';
 import * as items from './meta/items';
 import * as progression from './meta/progression';
@@ -411,6 +412,17 @@ function frameBody(now: number): void {
     if (g.phase !== 'playing' && !reward && !adPending) {
       clearSnap();
       reward = applyResult(save, g.stage, g.result!);
+      // 초대받은 친구: 3스테이지를 깨면 초대한 친구에게 알리고 참치 선물
+      if (g.result!.victory && !g.stage.endless && g.stage.no >= INVITE.inviteeStage && save.invitedBy && !save.inviteSent) {
+        const from = save.invitedBy;
+        void sendInvite(from).then((ok) => {
+          if (!ok || save.inviteSent) return;
+          save.inviteSent = true;
+          save.tuna += INVITE.inviteeTuna;
+          writeSave(save);
+          menu.toastMsg(`💌 친구 초대 보상! 참치 +${INVITE.inviteeTuna}`);
+        });
+      }
       if (g.aimUsed) save.aimLearned = true;
       // 졌을 때 다음에 해 볼 것 (결과 화면에 표시)
       if (!g.result!.victory && !g.stage.endless) (reward as { tips?: string[] }).tips = defeatAdvice(save, { ultUses: g.ultUses, rallyUses: g.rallyUses, aimUsed: g.aimUsed, progress: g.result!.progress });
@@ -595,6 +607,28 @@ const cloudReady = Promise.race([
   }),
   new Promise<void>((ok) => setTimeout(ok, 5000)),
 ]);
+// 초대 링크로 처음 들어온 사람 (이미 진행한 기록이 있으면 초대로 치지 않는다)
+{
+  const from = new URLSearchParams(location.search).get('from');
+  if (from) {
+    if (UUID_RE.test(from) && !save.invitedBy && !save.inviteSent && !Object.keys(save.stages).length) { save.invitedBy = from; writeSave(save); }
+    history.replaceState(null, '', location.pathname);
+  }
+}
+// 내가 초대한 친구가 들어왔으면 보상
+void cloudReady.then(() => checkInvites());
+function checkInvites(): void {
+  void claimInvites().then((n) => {
+    const left = INVITE.maxRewards - (save.inviteRewards ?? 0);
+    const k = Math.min(n, Math.max(0, left));
+    if (k <= 0) return;
+    save.inviteRewards = (save.inviteRewards ?? 0) + k;
+    save.tuna += INVITE.inviterTuna * k;
+    writeSave(save);
+    menu.show(save);
+    setTimeout(() => menu.toastMsg(`💌 초대한 친구 ${k}명이 왔어요! 참치 +${INVITE.inviterTuna * k}`), 1500);
+  });
+}
 
 void Promise.all([loadArt(), loadWorldArt(), cloudReady]).then(() => {
   loaded = true;

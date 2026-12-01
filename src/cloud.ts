@@ -241,3 +241,36 @@ export async function cloudReset(local: SaveData): Promise<string | null> {
   await pushNow(local);
   return cloud.status === 'on' ? null : cloud.error || '연결 실패';
 }
+
+// ───────────── 친구 초대 ─────────────
+
+/** 내 초대 링크 (클라우드에 연결돼 있어야 만들 수 있음) */
+export function inviteLink(): string | null {
+  if (!uid) return null;
+  return `${location.origin}${location.pathname}?from=${uid}`;
+}
+
+/** 초대받은 사람: 초대한 친구에게 '내가 왔어요'를 남긴다 (한 번만) */
+export async function sendInvite(from: string): Promise<boolean> {
+  try {
+    await ensureUser();
+    if (!uid || uid === from) return false;
+    const { error } = await client().from('invites').insert({ inviter: from });
+    // 이미 남긴 적 있으면(중복) 성공으로 본다
+    return !error || /duplicate|unique/i.test(error.message);
+  } catch { return false; }
+}
+
+/** 초대한 사람: 아직 보상을 안 받은 초대 수를 가져오고 '받음'으로 표시 */
+export async function claimInvites(): Promise<number> {
+  try {
+    await ensureUser();
+    if (!uid) return 0;
+    const { data, error } = await client().from('invites').select('id').eq('inviter', uid).eq('claimed', false).limit(20);
+    if (error || !data?.length) return 0;
+    const ids = data.map((r: { id: number }) => r.id);
+    const { data: up, error: e2 } = await client().from('invites').update({ claimed: true }).in('id', ids).eq('claimed', false).select('id');
+    if (e2) return 0;
+    return up?.length ?? 0;
+  } catch { return 0; }
+}
