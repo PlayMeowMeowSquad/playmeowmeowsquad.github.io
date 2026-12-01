@@ -54,6 +54,8 @@ function startBattle(stageId: string): void {
   if (!stage.endless) save.selectedStage = stage.id.replace(/h$/, '');
   game = new Game(stage, buildSquad(save.cats), bonuses(save), save.seen);
   game.tutorial = !save.tutorialDone;
+  // 첫 튜토리얼 판은 천천히(1배), 그다음부터는 기본 2배
+  game.speed = game.tutorial ? 1 : savedSpeed();
   game.aimHint = !!save.tutorialDone && !save.aimLearned;
   track('stage_start', { stage: stage.id, lv: playerLevel(save.exp).level });
   reward = null;
@@ -229,8 +231,13 @@ function toLogical(e: PointerEvent): { x: number; y: number } {
 // ───────────── 입력 ─────────────
 let pressed: string | null = null;
 
+/** 배속: 기본 2배, 바꾼 값은 기억한다 */
+function savedSpeed(): number {
+  try { const v = Number(localStorage.getItem('catwar.speed')); return v === 1 || v === 1.5 || v === 2 ? v : 2; } catch { return 2; }
+}
 function cycleSpeed(g: Game): void {
   g.speed = g.speed === 1 ? 1.5 : g.speed === 1.5 ? 2 : 1;
+  try { localStorage.setItem('catwar.speed', String(g.speed)); } catch { /* noop */ }
 }
 
 function press(g: Game, b: Button): void {

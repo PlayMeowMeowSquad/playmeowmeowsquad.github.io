@@ -530,7 +530,16 @@ export class Game {
     }
     if (!this.active) return;
     if (this.hitStop > 0) { this.hitStop -= Math.min(rawDt, 0.05); return; }
-    const dt = Math.min(rawDt, 0.05) * this.speed;
+    // 배속일 때도 한 번에 너무 많이 움직이지 않게 잘게 나눠 계산 (빠른 투사체가 적을 뚫고 지나가지 않게)
+    const total = Math.min(rawDt, 0.05) * this.speed;
+    const n = Math.max(1, Math.ceil(total / 0.034));
+    for (let i = 0; i < n; i++) {
+      if (!this.active || this.hitStop > 0) break;
+      this.step(total / n);
+    }
+  }
+
+  private step(dt: number): void {
     this.time += dt;
     if (this.aim && !this.aim.down) { this.aim.hold -= dt; if (this.aim.hold <= 0) this.aim = null; }
     this.rallyCd = Math.max(0, this.rallyCd - dt);
