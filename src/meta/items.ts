@@ -1,3 +1,4 @@
+import { napDecorBonus } from '../data/decor';
 // 장비 규칙: 획득, 장착, 강화, 합성, 분해, 전투 보너스, 도감 보너스, 집사 레벨, 낮잠 보상
 import { CATS, RARITY_ORDER, type Rarity } from '../data/cats';
 import { BASE_STAT, ITEM_MAX_LV, LV_GROWTH, NEXT_RARITY, SLOTS, SLOT_INFO, type Slot, type StatKey } from '../data/items';
@@ -152,7 +153,7 @@ const NAP_MAX_H = 8;
 
 export function napRate(save: SaveData): number {
   const cleared = STAGES.filter((s) => (save.stages[s.id] ?? 0) > 0).length;
-  return 40 + cleared * 25; // 시간당 코인
+  return Math.round((40 + cleared * 25) * (1 + napDecorBonus(save.decor))); // 시간당 코인 (꾸미기 점수만큼 조금 더)
 }
 
 export function napPending(save: SaveData, now = Date.now()): { coins: number; yarn: number; hours: number } {

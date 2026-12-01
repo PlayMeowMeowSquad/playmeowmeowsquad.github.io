@@ -8,6 +8,7 @@ import { WAVE_BOSSES, WAVE_GROWTH, WAVE_MIX, WAVE_SEC, type Mix, type StageDef }
 import { GENERIC, applyMods, rally, type GenericCard, type WeaponDef, type WeaponFx, type WeaponParams } from './data/weapons';
 import type { Bonus } from './meta/items';
 import { bondLevel, catStats } from './meta/progression';
+import type { DecorState } from './data/decor';
 import { BUGS, TURRETS, WALL, emptyBase, turretMul, type BaseState, type TurretId } from './data/base';
 import type { OwnedCat } from './meta/save';
 
@@ -250,6 +251,8 @@ export class Game {
   private seen: Set<string>;
 
   readonly base: BaseState;
+  /** 우리집 꾸미기 (그림만, 능력치 없음) */
+  decor?: DecorState;
   /** 포탑 타이머 / 포탑이 준 피해 */
   turretT: Record<TurretId, number> = { spray: 1, ball: 1, feather: 2 };
   turretDealt = 0;

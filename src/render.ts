@@ -1,5 +1,6 @@
 // 세로형 전투 화면 렌더링 — 모든 그래픽은 코드로 그린다 (외부 에셋 없음)
 import { TURRETS } from './data/base';
+import { DECOR, DECOR_SLOTS, GARLANDS, THEMES } from './data/decor';
 import { drawCatBackToon, drawCatFaceToon, drawCatLookToon, drawToon, ellipse as vellipse, heart, IDLE_POSE, shadeHex } from './catdraw';
 import { drawBustArt, drawFaceArtCircle, getArt, getWorld } from './art';
 import { sound } from './audio';
@@ -611,6 +612,76 @@ function drawDecals(ctx: Ctx, decals: Decal[]): void {
   ctx.globalAlpha = 1;
 }
 
+/** 우리집 꾸미기: 테마 색·전구줄·소품·문패 (능력치 없음, 예쁘게!) */
+function drawDecor(ctx: Ctx, game: Game, t: number): void {
+  const d = game.decor;
+  if (!d) return;
+  const y = CONFIG.barricadeY - 6;
+  const th = THEMES.find((x) => x.id === d.theme);
+  if (th && th.id !== 'wood') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = th.wall;
+    ctx.fillRect(0, y - 34, W, 88);
+    ctx.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = th.glow;
+    ctx.fillRect(0, y - 34, W, 88);
+    ctx.restore();
+    ctx.fillStyle = th.trim;
+    ctx.fillRect(0, y - 36, W, 4);
+  }
+  // 전구줄 / 깃발 / 하트 줄
+  const gl = GARLANDS.find((x) => x.id === d.garland);
+  if (gl && gl.colors.length) {
+    const sag = (x: number): number => y - 44 + Math.sin((x / W) * Math.PI * 3) ** 2 * 16;
+    ctx.strokeStyle = 'rgba(60,40,40,0.7)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 6) (x ? ctx.lineTo(x, sag(x)) : ctx.moveTo(x, sag(x)));
+    ctx.stroke();
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n) * W;
+      const yy = sag(x);
+      const col = gl.colors[i % gl.colors.length];
+      if (gl.id === 'lights') {
+        const on = 0.6 + 0.4 * Math.sin(t * 3 + i * 1.7);
+        ctx.save(); ctx.globalAlpha = on * 0.5; ellipse(ctx, x, yy + 6, 9, 9, col); ctx.restore();
+        ellipse(ctx, x, yy + 6, 4, 5.5, col);
+      } else if (gl.id === 'flags') {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - 8, yy); ctx.lineTo(x + 8, yy); ctx.lineTo(x, yy + 14); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = OUT; ctx.lineWidth = 1; ctx.stroke();
+      } else {
+        text(ctx, '♥', x, yy + 6 + Math.sin(t * 2 + i) * 1.5, 13, col, 'center', false);
+      }
+    }
+  }
+  // 소품
+  d.slots.forEach((id, i) => {
+    if (!id) return;
+    const it = DECOR.find((x) => x.id === id);
+    if (!it) return;
+    const x = W * DECOR_SLOTS[i];
+    const art = getWorld(`decor-${id}`);
+    const bob = Math.sin(t * 2 + i) * 1.5;
+    if (art) { const h = 34; const w = (art.naturalWidth / art.naturalHeight) * h; ctx.drawImage(art, x - w / 2, y - 30 - h + bob, w, h); }
+    else text(ctx, it.icon, x, y - 46 + bob, 26, '#fff', 'center', false);
+  });
+  // 문패
+  if (d.plate) {
+    ctx.font = `bold 12px ${FONT}`;
+    const tw = ctx.measureText(d.plate).width + 22;
+    const px = W / 2 - tw / 2;
+    const py = y - 2;
+    roundRect(ctx, px, py, tw, 20, 6);
+    ctx.fillStyle = th?.trim ?? '#b98a55'; ctx.fill();
+    ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, d.plate, W / 2, py + 10, 12, '#fffaf0', 'center', false);
+  }
+}
+
 /** 우리집 방어선 꾸미기(단계별) + 장난감 포탑. 그림 파일(base-tier-N, turret-ID)이 있으면 그걸 쓴다 */
 function drawBase(ctx: Ctx, game: Game, t: number): void {
   const tier = game.base.wall;
@@ -668,6 +739,7 @@ function drawBase(ctx: Ctx, game: Game, t: number): void {
       }
     }
   }
+  drawDecor(ctx, game, t);
   // 장난감 포탑
   for (const td of TURRETS) {
     const lv = game.base[td.id];

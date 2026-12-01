@@ -29,6 +29,8 @@ export interface SaveData {
   invitedBy?: string;
   /** 우리집 방어선 (바리케이드 단계·포탑 레벨) */
   base?: import('../data/base').BaseState;
+  /** 우리집 꾸미기 (테마·소품·장식·문패) */
+  decor?: import('../data/decor').DecorState;
   inviteSent?: boolean;
   inviteRewards?: number;
   coins: number;   // 🪙 레벨업 재화

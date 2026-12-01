@@ -65,6 +65,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   // 첫 튜토리얼 판은 천천히(1배), 그다음부터는 기본 2배
   game.speed = game.tutorial ? 1 : savedSpeed();
   game.aimHint = !!save.tutorialDone && !save.aimLearned;
+  game.decor = save.decor;
   battleArg = stageId;
   battleBest = best;
   snapT = 0;

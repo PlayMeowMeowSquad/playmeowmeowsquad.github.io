@@ -12,6 +12,8 @@ import { STRENGTHS } from './data/strengths';
 import { INVITE } from './meta/invite';
 import { TURRETS, WALL, turretMul, type TurretId } from './data/base';
 import { baseOf, turretCost, upTurret, upWall, wallNext } from './meta/base';
+import { DECOR, DECOR_SLOTS, GARLANDS, THEMES, decorScore, napDecorBonus } from './data/decor';
+import { buyGarland, buyTheme, decorOf, placeDecor } from './meta/decor';
 
 /** 방어선이나 포탑을 지금 올릴 수 있는지 (로비 버튼 빨간 점) */
 function baseUpReady(s: SaveData): boolean {
@@ -330,6 +332,27 @@ export class Menu {
       case 'skills': this.openSkills(arg); break;
       case 'cat-stats': this.openCatStats(arg); break;
       case 'base': this.openBase(); break;
+      case 'decor': this.openDecor(); break;
+      case 'decor-slot': this.decorSlot = Number(arg); this.openDecor(); break;
+      case 'decor-clear': decorOf(s).slots[this.decorSlot] = null; this.commit(); this.openDecor(); break;
+      case 'decor-item': {
+        const err = placeDecor(s, arg, this.decorSlot);
+        if (err) { this.toast(err); break; }
+        sound.play('gacha');
+        // 다음 빈 자리로 자동 이동
+        const d = decorOf(s);
+        const next = d.slots.findIndex((x, i) => !x && i !== this.decorSlot);
+        if (next >= 0) this.decorSlot = next;
+        this.commit(); this.openDecor(); break;
+      }
+      case 'decor-theme': { const err = buyTheme(s, arg); if (err) { this.toast(err); break; } sound.play('levelup'); this.commit(); this.openDecor(); break; }
+      case 'decor-garland': { const err = buyGarland(s, arg); if (err) { this.toast(err); break; } sound.play('click'); this.commit(); this.openDecor(); break; }
+      case 'decor-plate': {
+        const v = (this.modal.querySelector('.decor-plate') as HTMLInputElement).value.trim().slice(0, 14);
+        decorOf(s).plate = v;
+        this.toast(v ? `문패를 달았어요: ${v}` : '문패를 뗐어요');
+        this.commit(); this.openDecor(); break;
+      }
       case 'base-wall': {
         const err = upWall(s);
         if (err) { this.toast(err); break; }
@@ -1225,6 +1248,48 @@ export class Menu {
       <p class="muted center">${esc(def.bio)}</p>`, 'album');
   }
 
+  private decorSlot = 0;
+  /** 우리집 꾸미기: 미리보기 띠 + 테마 · 장식 줄 · 소품 · 문패 */
+  private openDecor(): void {
+    const s = this.save;
+    const d = decorOf(s);
+    const th = THEMES.find((x) => x.id === d.theme) ?? THEMES[0];
+    const gl = GARLANDS.find((x) => x.id === d.garland);
+    const cur = (c: string): string => (c === 'coins' ? COIN() : c === 'yarn' ? '🧶' : TUNA());
+    const slots = DECOR_SLOTS.map((x, i) => {
+      const it = DECOR.find((k) => k.id === d.slots[i]);
+      return `<button class="dc-slot ${i === this.decorSlot ? 'sel' : ''}" style="left:${x * 100}%" data-act="decor-slot" data-arg="${i}">${it ? it.icon : '＋'}</button>`;
+    }).join('');
+    const garlandDots = gl && gl.colors.length ? `<div class="dc-garland">${Array.from({ length: 14 }, (_, i) => `<i style="--c:${gl.colors[i % gl.colors.length]}" class="g-${gl.id}"></i>`).join('')}</div>` : '';
+    const score = decorScore(d);
+    this.openModal(`
+      <button class="x" data-act="base">✕</button>
+      <h2>🎀 우리집 꾸미기</h2>
+      <div class="dc-preview" style="--wall:${th.wall};--trim:${th.trim}">
+        ${garlandDots}
+        ${slots}
+        <div class="dc-wall"></div>
+        ${[HERO_ID, ...Object.keys(s.cats).filter((id) => id !== HERO_ID).sort((a, b) => (s.cats[b].bond ?? 0) - (s.cats[a].bond ?? 0)).slice(0, 3)].map((id, i) => {
+          const src = getWorld(`front-${id}`)?.src;
+          return src ? `<img class="dc-cat" src="${src}" style="left:${[50, 22, 78, 36][i]}%;animation-delay:${i * 0.4}s" alt="">` : '';
+        }).join('')}
+        ${d.plate ? `<div class="dc-plate">${esc(d.plate)}</div>` : ''}
+      </div>
+      <p class="muted center">자리(＋)를 고르고 아래 소품을 누르면 놓여요 · 꾸미기 점수 <b>${score}</b> → 낮잠 보상 +${Math.round(napDecorBonus(d) * 100)}%</p>
+      <h3>🧸 소품 <small class="muted">${this.decorSlot + 1}번 자리에 놓기</small> ${d.slots[this.decorSlot] ? '<button class="btn small off" data-act="decor-clear">비우기</button>' : ''}</h3>
+      <div class="dc-grid">${DECOR.map((it) => {
+        const own = d.owned.includes(it.id);
+        return `<button class="dc-item ${own ? 'own' : ''} ${d.slots.includes(it.id) ? 'on' : ''}" data-act="decor-item" data-arg="${it.id}"><span>${it.icon}</span><small>${it.name}</small><em>${own ? (d.slots.includes(it.id) ? '놓음' : '보유') : `${cur(it.cur)}${fmt(it.cost)}`}</em></button>`;
+      }).join('')}</div>
+      <h3>🎨 테마</h3>
+      <div class="dc-row">${THEMES.map((x) => `<button class="dc-theme ${x.id === d.theme ? 'on' : ''}" style="--wall:${x.wall};--trim:${x.trim}" data-act="decor-theme" data-arg="${x.id}"><i></i><small>${x.name}</small><em>${d.themes.includes(x.id) ? (x.id === d.theme ? '사용 중' : '보유') : `${COIN()}${fmt(x.cost)}`}</em></button>`).join('')}</div>
+      <h3>✨ 걸이 장식</h3>
+      <div class="dc-row">${GARLANDS.map((x) => `<button class="dc-theme ${x.id === d.garland ? 'on' : ''}" data-act="decor-garland" data-arg="${x.id}"><span>${x.icon}</span><small>${x.name}</small><em>${d.garlands.includes(x.id) ? (x.id === d.garland ? '사용 중' : '보유') : `${cur(x.cur)}${fmt(x.cost)}`}</em></button>`).join('')}</div>
+      <h3>🪧 문패</h3>
+      <div class="row center gap"><input class="hp-name decor-plate" maxlength="14" placeholder="${esc(CAT_BY_ID[HERO_ID].name)}네 냥냥 왕궁" value="${esc(d.plate)}"><button class="btn small gold" data-act="decor-plate">달기</button></div>
+      <p class="muted">꾸민 모습은 전투 중 바리케이드에 그대로 보여요.</p>`);
+  }
+
   /** 우리집 방어선: 바리케이드 단계 + 장난감 포탑 */
   private openBase(): void {
     const s = this.save;
@@ -1249,6 +1314,7 @@ export class Menu {
     this.openModal(`
       <button class="x" data-act="close">✕</button>
       <h2>🏰 우리집 방어선</h2>
+      <div class="row center"><button class="btn gold decor-cta" data-act="decor">🎀 우리집 꾸미기${decorScore(s.decor) ? ` <small>점수 ${decorScore(s.decor)}</small>` : ' <small>NEW</small>'}</button></div>
       <div class="base-hero">
         <b>${cur.name}</b>
         <div class="base-pips">${pips}</div>
