@@ -1813,6 +1813,10 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   if (game.stage.endless) text(ctx, `🌊 ${game.wave}`, 99, 30, 17, '#9fe3ff');
   else text(ctx, game.time >= game.stage.duration ? 'BOSS' : fmtTime(game.timeLeft), 99, 30, 17, game.timeLeft < 15 ? '#ff8a8a' : '#fff');
   text(ctx, game.stage.endless ? '♾️ 무한 모드' : `${game.stage.hard ? "🔥" : ""}St.${game.stage.no} · ${game.stage.name}`, 306, 30, 17, game.stage.hard ? "#ffb3a8" : game.stage.endless ? '#9fe3ff' : "#fff");
+  if (game.heatLv > 0) {
+    roundRect(ctx, 10, 70, 112, 24, 12); ctx.fillStyle = 'rgba(120,30,0,0.55)'; ctx.fill();
+    text(ctx, `🔥 경보 ${game.heatLv}단계`, 66, 82, 13, '#ffc27a');
+  }
   // 진행 바
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.fillRect(10, 56, W - 20, 6);
@@ -2414,6 +2418,7 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
       const on = i < res.stars;
       text(ctx, '★', W / 2 - 80 + i * 80, 330, on ? 60 : 48, on ? '#ffd84d' : '#6b5a66');
     }
+    if (res.heat) text(ctx, `🔥 경보 ${res.heat}단계 돌파 · 코인 보너스!`, W / 2, 372, 15, '#ffc27a');
   } else if (game.stage.endless) {
     const rv = reward as (RewardView & { wave?: number; newBest?: boolean }) | null;
     text(ctx, `🌊 WAVE ${res.wave ?? game.wave}`, W / 2, 270, 52, '#9fe3ff');

@@ -117,7 +117,7 @@ export type Card =
   | { type: 'generic'; id: GenericCard };
 
 export type Phase = 'playing' | 'victory' | 'defeat';
-export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; wave?: number; }
+export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; heat?: number; wave?: number; }
 
 /** 필살기: 쿨타임(초), 폭주 지속(초), 공격 속도 배율, 피해 배율 */
 export const ULT_CD = 32;
@@ -195,6 +195,12 @@ export class Game {
   private lastStopAt = -9;
   /** 이번 전투에서 바리케이드 체력이 가장 낮았던 비율 (밸런스 측정용) */
   minHpRatio = 1;
+  /** 냥냥 경보: 여유 있게 막고 있으면 오르고(적 강화·증가, 보상 증가), 밀리면 내려간다. 0~HEAT_MAX */
+  heat = 0;
+  heatMax = 0;
+  private lastHurtT = -99;
+  static readonly HEAT_MAX = 3;
+  get heatLv(): number { return Math.floor(this.heat); }
   /** 대장 발도장이 준 피해 (밸런스 측정용) */
   stampDealt = 0;
   /** 황금쥐로 번 코인 */
@@ -551,6 +557,7 @@ export class Game {
     if (regen > 0 && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * regen * dt);
     this.shake = Math.max(0, this.shake - dt);
 
+    this.updateHeat(dt);
     this.updateSpawns(dt);
     this.updateEnemies(dt);
     this.updateSquad(dt);
@@ -566,13 +573,33 @@ export class Game {
     }
   }
 
+  private updateHeat(dt: number): void {
+    const st = this.stage;
+    if (this.tutorial || st.endless || st.no < 3) return;
+    const ratio = this.hp / this.maxHp;
+    const before = this.heatLv;
+    // 초반(20%)이 지난 뒤, 체력 80% 이상이고 6초 동안 안 맞았으면 여유 → 20초마다 한 단계
+    // 맞기 시작하면 바로 식고, 절반 아래로 밀리면 빠르게 식는다 (못하는 사람을 더 괴롭히지 않게)
+    if (ratio < 0.5) this.heat -= dt / 3;
+    else if (ratio < 0.8 || this.time - this.lastHurtT < 3) this.heat -= dt / 8;
+    else if (this.progress > 0.2 && this.time - this.lastHurtT > 6) this.heat += dt / 20;
+    this.heat = Math.max(0, Math.min(Game.HEAT_MAX, this.heat));
+    const lv = this.heatLv;
+    if (lv > before) {
+      this.banner = { text: `🔥 냥냥 경보 ${lv}단계! 적 강화 · 코인 +${lv * 15}%`, t: 2.2 };
+      this.sfx('boss');
+    }
+    if (lv > this.heatMax) this.heatMax = lv;
+  }
+
   private finish(victory: boolean): void {
     this.phase = victory ? 'victory' : 'defeat';
     this.sfx(victory ? 'win' : 'lose');
     this.choice = null;
+    if (victory && this.heatMax > 0) this.bonusCoins += Math.round(this.stage.reward.coins * 0.15 * this.heatMax);
     const ratio = this.hp / this.maxHp;
     const stars = !victory ? 0 : ratio >= 0.7 ? 3 : ratio >= 0.35 ? 2 : 1;
-    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, wave: this.stage.endless ? this.wave : undefined };
+    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, heat: this.heatMax, wave: this.stage.endless ? this.wave : undefined };
   }
 
   // ───────────── 출현 ─────────────
@@ -598,11 +625,12 @@ export class Game {
 
   private spawn(kind: EnemyKind, x = 30 + Math.random() * (W - 60), y = CONFIG.fieldTop - 20, worth = this.pack): Enemy {
     const def = ENEMIES[kind];
-    const mul = this.stage.mul * (1 + this.progress * 1.1) * this.waveMul; // 시간이 갈수록 조금씩 강해짐
+    const hk = this.heatLv;
+    const mul = this.stage.mul * (1 + this.progress * 1.1) * this.waveMul * (1 + (def.boss ? 0 : 0.12) * hk); // 시간이 갈수록, 경보가 오를수록 강해짐
     const w = def.boss ? 1 : worth;
     const e: Enemy = {
       uid: this.nextUid++, def, x, y, baseX: x,
-      hp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), maxHp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), atk: def.atk * this.stage.mul * this.waveMul * HORDE.atk * Math.pow(w, 0.7),
+      hp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), maxHp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), atk: def.atk * this.stage.mul * this.waveMul * (1 + 0.04 * hk) * HORDE.atk * Math.pow(w, 0.7),
       atkTimer: 0, attacking: false, slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0,
       animT: Math.random() * 10, dead: false, deathT: 0,
     };
@@ -661,7 +689,7 @@ export class Game {
     if (this.time < st.duration) {
       const k = this.progress;
       // 레퍼런스처럼: 처음엔 한두 마리씩, 후반엔 폭발적으로
-      const rate = st.rate[1] * (0.05 + Math.pow(k, 1.8) * 1.35) + st.rate[0] * 0.15;
+      const rate = (st.rate[1] * (0.05 + Math.pow(k, 1.8) * 1.35) + st.rate[0] * 0.15) * (1 + 0.08 * this.heatLv);
       this.spawnAcc += (rate / this.pack) * dt;
       while (this.spawnAcc >= 1) {
         this.spawnAcc -= 1;
@@ -810,6 +838,7 @@ export class Game {
       if (real <= 0) return;
     }
     this.hp -= real;
+    this.lastHurtT = this.time;
     this.minHpRatio = Math.min(this.minHpRatio, Math.max(0, this.hp / this.maxHp));
     this.hitFlash = 0.12;
     if (Math.random() < 0.35) this.addFloat(x, CONFIG.barricadeY + 18, `-${Math.round(real)}`, '#ff6b6b', 13);
