@@ -109,6 +109,8 @@ export async function cloudInit(local: SaveData): Promise<SaveData | null> {
 function friendly(e: unknown): string {
   const m = (e as Error)?.message ?? String(e);
   if (/fetch|network|load failed/i.test(m)) return '이 링크에서는 외부 서버 연결이 막혀 있어요. 정식 배포 주소에서는 돼요.';
+  if (/signups not allowed|otp_disabled/i.test(m)) return '이 이메일에는 아직 지켜 둔 저장이 없어요. 「📧 이메일로 저장 지키기」로 먼저 연결해 주세요.';
+  if (/rate limit|security purposes|only request this after/i.test(m)) return '메일을 너무 자주 보냈어요. 1분쯤 뒤 다시 해 주세요.';
   if (/already (been )?registered|email_exists|already exists/i.test(m)) return '이미 저장을 지켜 둔 이메일이에요. 「다른 기기 저장 불러오기」로 그 이메일에 들어가 주세요.';
   return m;
 }
