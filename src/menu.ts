@@ -224,6 +224,7 @@ export class Menu {
     this.render();
   }
 
+  toastMsg(msg: string): void { this.toast(msg); }
   private toast(msg: string): void {
     const el = document.getElementById('toast')!;
     el.textContent = msg;

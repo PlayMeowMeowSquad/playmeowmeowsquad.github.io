@@ -7,6 +7,7 @@ import { Game, buildSquad } from './game';
 import { Menu } from './menu';
 import { bonuses } from './meta/items';
 import { applyResult, isUnlocked } from './meta/rewards';
+import { applySnap, clearSnap, loadSnap, snapBattle, type BattleSnap } from './resume';
 import { loadSave, writeSave, type SaveData } from './meta/save';
 import { chipAt, prewarmEnemies, render, setSpriteScale, type RewardView } from './render';
 import { ENEMIES } from './data/enemies';
@@ -38,8 +39,13 @@ let reward: RewardView | null = null;
 
 const menu = new Menu(save, startBattle);
 
-function startBattle(stageId: string): void {
-  const best = Math.max(0, ...Object.keys(save.stages).filter((k) => !k.endsWith('h')).map((k) => Number(k.slice(1)) || 0));
+/** 지금 전투를 다시 만들 때 필요한 정보 (이어하기 저장용) */
+let battleArg = '';
+let battleBest = 0;
+let snapT = 0;
+
+function startBattle(stageId: string, resume?: BattleSnap): void {
+  const best = resume ? resume.best : Math.max(0, ...Object.keys(save.stages).filter((k) => !k.endsWith('h')).map((k) => Number(k.slice(1)) || 0));
   const stage = stageId === 'inf' ? endlessStage(best) : getStage(stageId);
   if (!stage) return;
   // 2장에 처음 들어가면 짧은 컷씬
@@ -57,6 +63,13 @@ function startBattle(stageId: string): void {
   // 첫 튜토리얼 판은 천천히(1배), 그다음부터는 기본 2배
   game.speed = game.tutorial ? 1 : savedSpeed();
   game.aimHint = !!save.tutorialDone && !save.aimLearned;
+  battleArg = stageId;
+  battleBest = best;
+  snapT = 0;
+  if (resume) {
+    if (applySnap(game, resume)) { game.speed = savedSpeed(); game.paused = true; } // 바로 맞지 않게 일시정지 상태로 시작
+    else { clearSnap(); menu.toastMsg('이어 할 수 없는 전투라 처음부터 시작해요'); }
+  } else clearSnap();
   track('stage_start', { stage: stage.id, lv: playerLevel(save.exp).level });
   reward = null;
   adPending = false;
@@ -161,6 +174,7 @@ function offerDouble(g: Game, r: { coins: number; tuna: number; yarn: number }):
 
 function endBattle(): void {
   clearAdUi();
+  clearSnap();
   const lv = reward && (reward as { levelUp?: [number, number] | null }).levelUp;
   const lt = reward ? (reward as { levelTuna?: number }).levelTuna ?? 0 : 0;
   game = null;
@@ -387,10 +401,13 @@ function frameBody(now: number): void {
   if (g) {
     if (g.phase === 'playing' && !g.paused) adaptQuality(dt);
     g.update(dt);
+    // 몇 초마다 전투 상황을 적어 둔다 (앱을 꺼도 이어 할 수 있게)
+    if (g.phase === 'playing' && (snapT += dt) > 3) { snapT = 0; snapBattle(g, battleArg, battleBest); }
     for (const ev of g.events) sound.play(ev);
     g.events.length = 0;
     if (g.phase === 'defeat' && !reward && !adPending && !reviveAsked && !g.tutorial) { reviveAsked = true; offerRevive(g); }
     if (g.phase !== 'playing' && !reward && !adPending) {
+      clearSnap();
       reward = applyResult(save, g.stage, g.result!);
       if (g.aimUsed) save.aimLearned = true;
       // 졌을 때 다음에 해 볼 것 (결과 화면에 표시)
@@ -471,7 +488,33 @@ function enterGame(): void {
     if (cloudEnabled() && cloud.status === 'on') openWelcome(pickHero);
     else pickHero();
   } else if (!save.introSeen) playIntro();
-  else setTimeout(() => menu.maybeDaily(), 500);
+  else {
+    const snap = loadSnap();
+    if (snap) offerResume(snap);
+    else setTimeout(() => menu.maybeDaily(), 500);
+  }
+}
+
+/** 앱을 껐다 켰을 때 하던 전투가 있으면 이어 할지 묻는다 */
+function offerResume(snap: BattleSnap): void {
+  const el = document.createElement('div');
+  el.id = 'welcome';
+  el.innerHTML = `
+    <div class="wl-card">
+      <h2>⚔️ 하던 전투가 있어요!</h2>
+      <p><b>${snap.label.replace(/[<>&]/g, '')}</b><br>멈춘 자리부터 이어서 싸울까요?</p>
+      <button class="btn gold" data-w="go">▶ 이어하기</button>
+      <button class="btn" data-w="drop">그만두기 (진행 버림)</button>
+    </div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    const w = (e.target as HTMLElement).closest<HTMLElement>('[data-w]')?.dataset.w;
+    if (!w) return;
+    sound.play('click');
+    el.remove();
+    if (w === 'go') startBattle(snap.stageArg, snap);
+    else { clearSnap(); setTimeout(() => menu.maybeDaily(), 300); }
+  });
 }
 
 /** 맨 처음: 새로 시작할지, 다른 기기에서 하던 저장을 불러올지 */
@@ -532,7 +575,8 @@ window.addEventListener('pageshow', () => sound.wake());
 window.addEventListener('focus', () => sound.wake());
 // 클라우드 저장: 저장할 때마다 서버로 (설정이 비어 있으면 아무것도 안 함)
 saveMod.setOnWrite((d) => cloudPush(d));
-window.addEventListener('pagehide', () => cloudFlush());
+window.addEventListener('pagehide', () => { cloudFlush(); if (game) snapBattle(game, battleArg, battleBest); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && game) snapBattle(game, battleArg, battleBest); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) cloudFlush(); });
 // 로딩하는 동안 게스트 로그인 + 서버 저장 확인 (최대 5초만 기다림)
 const cloudReady = Promise.race([
