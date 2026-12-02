@@ -97,6 +97,10 @@ const ENEMY_ART = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'ratking', 'fl
 /** 걷기 2번째 동작 그림이 있는 적 (보스 몇몇은 디자인이 달라 제외) */
 const WALK_B = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'fly', 'shieldmouse', 'slug', 'centipede', 'pigeon', 'wasp', 'frog', 'goldmouse', 'beetle', 'crowboss', 'slingrat', 'thief'];
 WORLD_FILES['enemy-slingrat-aim'] = 'enemies/slingrat-aim.webp'; // 새총 조준
+// 디자인이 서로 다르게 그려진 적 맞추기: 걷기 2번째 그림이 다른 캐릭터처럼 보이면 쓰지 않는다
+// (개미·모기·거미·파리·방패쥐는 2번째·쓰러짐 그림이 서로 같은 디자인이라 그쪽을 기본으로)
+for (const id of ['ant', 'mosquito', 'spider', 'fly', 'shieldmouse']) { WORLD_FILES[`enemy-${id}`] = `enemies/${id}-b.webp`; delete WORLD_FILES[`enemy-${id}-b`]; }
+for (const id of ['mouse', 'goldmouse']) delete WORLD_FILES[`enemy-${id}-b`];
 for (const b of ['ratking', 'roachgen', 'spiderqueen', 'toadking', 'crowboss', 'ratemperor']) WORLD_FILES[`enemy-${b}-rage`] = `enemies/${b}-rage.webp`; // 보스 분노
 for (const id of ENEMY_ART) {
   WORLD_FILES[`enemy-${id}`] = `enemies/${id}.webp`;
