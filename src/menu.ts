@@ -337,6 +337,22 @@ export class Menu {
         this.toast(`${CAT_BY_ID[arg].name} 성급 상승! ✨`);
         break;
       }
+      case 'starup-all': {
+        // 올릴 수 있는 고양이를 전부, 조각이 남는 만큼 여러 단계까지
+        const ups: string[] = [];
+        for (const c of CATS) {
+          let n = 0;
+          while (starUp(s, c.id)) n++;
+          if (n) ups.push(`${c.name} +${n}`);
+        }
+        if (!ups.length) { this.toast('지금 성급을 올릴 수 있는 고양이가 없어요'); break; }
+        sound.play('levelup');
+        sound.play('meow');
+        track('starup_all', { n: ups.length });
+        this.commit();
+        this.toast(`✨ 일괄 성급 업! ${ups.slice(0, 3).join(', ')}${ups.length > 3 ? ` 외 ${ups.length - 3}마리` : ''}`);
+        break;
+      }
       case 'skills': this.openSkills(arg); break;
       case 'cat-stats': this.openCatStats(arg); break;
       case 'base': this.openBase(); break;
@@ -1038,7 +1054,8 @@ export class Menu {
       <section class="showcase" style="--rc:${RARITY_COLOR[def.rarity]}">
         ${main}
       </section>
-      <div class="collect-banner"><span>도감 보너스 · 모든 고양이 공격력</span><b>${fmtStat(coll)}</b><small>${owned}/${CATS.length}</small></div>
+      <div class="collect-banner"><span>도감 보너스 · 모든 고양이 공격력</span><b>${fmtStat(coll)}</b><small>${owned}/${CATS.length}</small>
+        ${((n) => n ? `<button class="starall-btn" data-act="starup-all">★ 일괄 성급 업 <b>${n}</b></button>` : '')(CATS.filter((c) => s.cats[c.id] && canStarUp(s, c.id).ok).length)}</div>
       <div class="prow">${row}</div>`;
   }
 

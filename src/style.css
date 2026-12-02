@@ -853,3 +853,5 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 .if em { position: absolute; top: 4px; right: 6px; font-style: normal; font-size: 10px; color: #7dff9a; }
 .intel-go { width: 100%; margin-top: 10px; }
 .str-tags .vs { background: #ffe98a; color: #5a3340; }
+.starall-btn { margin-left: 6px; border: 2px solid #fff; border-radius: 99px; background: linear-gradient(#ffe07a, #ffb000); color: #4a2400; font: inherit; font-size: 12px; padding: 2px 10px; box-shadow: 0 2px 0 #a65400; animation: pulse 1.6s infinite; white-space: nowrap; }
+.starall-btn b { background: #ff5f8a; color: #fff; border-radius: 99px; padding: 0 6px; margin-left: 2px; font-weight: normal; }
