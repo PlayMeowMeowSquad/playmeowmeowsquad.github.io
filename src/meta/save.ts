@@ -27,6 +27,8 @@ export interface SaveData {
   version: 1;
   /** 친구 초대: 나를 초대한 친구 / 초대 보상 받았는지 / 내가 초대해서 받은 보상 수 */
   invitedBy?: string;
+  /** 고양이 성격 (대장만 직접 고름, 나머지는 기본값) */
+  traits?: Record<string, import('../data/traits').TraitId>;
   /** 출전 진형 */
   formation?: import('../data/tactics').Formation;
   /** 우리집 방어선 (바리케이드 단계·포탑 레벨) */

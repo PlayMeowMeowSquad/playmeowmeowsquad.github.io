@@ -5,6 +5,7 @@ export type ButtonId =
   | { type: 'pause' }
   | { type: 'speed' }
   | { type: 'rally' }
+  | { type: 'bell' }
   | { type: 'card'; index: number }
   | { type: 'reroll' }
   | { type: 'resume' }
@@ -20,6 +21,7 @@ export const HUD_BUTTONS: Button[] = [
   { id: { type: 'pause' }, rect: { x: 10, y: 10, w: 44, h: 40 } },
   { id: { type: 'speed' }, rect: { x: 484, y: 10, w: 46, h: 40 } },
   { id: { type: 'rally' }, rect: { x: 462, y: 640, w: 68, h: 68 } }, // y는 layoutButtons에서 갱신
+  { id: { type: 'bell' }, rect: { x: 466, y: 560, w: 60, h: 60 } }, // 위기 때만 보임
 ];
 
 export const CHOICE_BUTTONS: Button[] = [
@@ -51,6 +53,7 @@ export const RESULT_BUTTONS: Button[] = [
 export function layoutButtons(height: number): void {
   const rally = HUD_BUTTONS.find((b) => b.id.type === 'rally')!;
   rally.rect.y = height - 320;
+  HUD_BUTTONS.find((b) => b.id.type === 'bell')!.rect.y = height - 400;
   const off = (height - 960) / 2;
   CHOICE_BUTTONS.forEach((b) => { b.rect.y = (b.id.type === 'reroll' ? 660 : 330) + off; });
   PAUSE_BUTTONS.forEach((b, i) => { b.rect.y = 420 + i * 80 + off; });

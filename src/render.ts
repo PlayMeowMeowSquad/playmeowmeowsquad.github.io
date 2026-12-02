@@ -925,7 +925,7 @@ export function prewarmEnemies(ctx: Ctx, defs: EnemyDef[]): void {
 }
 
 /** tint: false/true(맞음, 붉게) 또는 'white'(쓰러지는 순간 하얗게). variant: 걷기 2번째 동작('b'), 쓰러짐('ko') */
-function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'white' = false, variant: '' | 'b' | 'ko' | 'aim' = '') {
+function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'white' = false, variant: '' | 'b' | 'ko' | 'aim' | 'rage' = '') {
   const k = spriteK;
   const art = (variant && getWorld(`enemy-${d.look ?? d.id}-${variant}`)) || getWorld(`enemy-${d.look ?? d.id}`);
   const key = `${d.id}:${frame}:${k}:${tint === 'white' ? 2 : tint ? 1 : 0}:${art ? 1 : 0}:${variant}`;
@@ -1193,7 +1193,8 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
     ctx.translate(0, -s * 0.6);
   }
   // 걷기: 2번째 동작 그림이 있으면 번갈아, 쓰러질 땐 기절한 그림
-  const variant: '' | 'b' | 'ko' | 'aim' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
+  const variant: '' | 'b' | 'ko' | 'aim' | 'rage' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
+    : e.rage && getWorld(`enemy-${d.id}-rage`) ? 'rage'
     : d.id === 'slingrat' && e.attacking && e.atkTimer / d.atkInterval > 0.4 && getWorld('enemy-slingrat-aim') ? 'aim'
     : moving && frame % 6 >= 3 && getWorld(`enemy-${d.look ?? d.id}-b`) ? 'b' : '';
   const spr = enemySprite(ctx, d, variant ? 6 : frame, e.dead ? (e.deathT < 0.1 ? 'white' : false) : e.hitFlash > 0, variant);
@@ -1294,6 +1295,14 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
       ctx.fillStyle = g;
       ctx.fillRect(m.x - s * 2.5, m.y - s * 3.5, s * 5, s * 5);
       ctx.restore();
+    }
+    if (m.awakeT && m.awakeT > 0 && m.trait) {
+      const af = getWorld(m.trait.fx);
+      if (af) {
+        ctx.save(); ctx.globalAlpha = Math.min(1, m.awakeT) * (0.8 + Math.sin(t * 10) * 0.15);
+        const aw = s * 3.6, ah = (aw * af.naturalHeight) / af.naturalWidth;
+        ctx.drawImage(af, m.x - aw / 2, m.y - s * 1.2 - ah / 2, aw, ah); ctx.restore();
+      }
     }
     ctx.save();
     if (mh?.kind === 'snack') ctx.globalAlpha = 1 - 0.45 * mk;
@@ -1400,6 +1409,17 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
     // 남은 시간 바
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(cx - 18, ly + 13, 36, 4);
     ctx.fillStyle = '#ffd84d'; ctx.fillRect(cx - 18, ly + 13, 36 * (1 - mh.t / mh.dur), 4);
+  }
+  for (const m of game.squad) {
+    if (!m.emo || m.level <= 0) continue;
+    const ei = getWorld(m.emo.id);
+    if (!ei) continue;
+    const s = m.slot === 0 ? 40 : 33;
+    const pop = Math.min(1, (1.4 - m.emo.t) * 6);
+    const sz = 30 * (0.6 + 0.4 * pop);
+    ctx.save(); ctx.globalAlpha = Math.min(1, m.emo.t * 3);
+    ctx.drawImage(ei, m.x + s * 0.7 - sz / 2, m.y - s * 3.4 - sz / 2 - (1 - pop) * 8, sz, sz);
+    ctx.restore();
   }
   for (const m of game.squad) {
     if (!m.speech) continue;
@@ -2119,6 +2139,14 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
     } else if (b.id.type === 'speed') {
       drawButtonBase(ctx, r, true, game.speed > 1 ? '#ff9f43' : '#9b7bd6');
       text(ctx, `x${game.speed}`, r.x + r.w / 2, r.y + r.h / 2, 15, '#fff');
+    } else if (b.id.type === 'bell') {
+      if (!game.bellReady) { ctx.restore(); continue; }
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, p = 1 + Math.sin(t * 8) * 0.08;
+      circle(ctx, cx, cy, r.w / 2 * p + 4, 'rgba(255,80,80,0.35)');
+      const bi = getWorld('emg-bell');
+      if (bi) ctx.drawImage(bi, cx - r.w / 2 * p, cy - r.h / 2 * p, r.w * p, r.h * p);
+      else text(ctx, '🔔', cx, cy, 30 * p, '#fff');
+      text(ctx, '비상벨!', cx, r.y + r.h + 8, 12, '#ffd84d');
     } else if (b.id.type === 'rally') {
       const cx = r.x + r.w / 2;
       const cy = r.y + r.h / 2;
@@ -2709,6 +2737,12 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
     if (res.ffCoins) ex.push(`⏩ 빠른 클리어 +${res.ffCoins}`);
     if ((res.maxCombo ?? 0) >= 25) ex.push(`💥 최대 콤보 ${res.maxCombo}`);
     if (res.thiefLost) ex.push('😾 츄르 도둑 놓침 -15%');
+    if (res.awakens) ex.push(`✨ 각성 ${res.awakens}회`);
+    if (res.comeback) {
+      const tr = getWorld('emg-trophy');
+      if (tr) ctx.drawImage(tr, W / 2 + 120, 196, 64, 64);
+      text(ctx, '역전승!', W / 2 + 152, 270, 16, '#ffd84d');
+    }
     if (ex.length) text(ctx, ex.join(' · '), W / 2, 372, 13, '#ffc27a');
   } else if (game.stage.endless) {
     const rv = reward as (RewardView & { wave?: number; newBest?: boolean }) | null;
@@ -2765,6 +2799,7 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
       const wi = getWorld(`w-${m.def.id}`);
       if (wi) drawContain(ctx, wi, 80, y, 22);
       else text(ctx, m.weapon.icon, 80, y, 13, '#fff', 'center', false);
+      if (i === 0) { const cr = getWorld('card-crown'); if (cr) ctx.drawImage(cr, 50, y - 22, 22, 20); }
       text(ctx, `${m.def.name} · ${m.def.skillName}`, 96, y, 13, '#fff', 'left', false);
       text(ctx, fmtDmg(m.dealt), 360, y, 14, '#fff', 'right', false);
       text(ctx, `${Math.round(m.dealt / Math.max(1, res.time))}`, W - 60, y, 14, '#fff', 'right', false);

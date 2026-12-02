@@ -9,6 +9,7 @@ import { GENERIC, applyMods, rally, type GenericCard, type WeaponDef, type Weapo
 import type { Bonus } from './meta/items';
 import { bondLevel, catStats } from './meta/progression';
 import type { DecorState } from './data/decor';
+import { AWAKEN_WINDOW, traitOf, type TraitDef, type TraitId } from './data/traits';
 import { CAT_VS, VS_BONUS, WEATHERS, ZONE_BONUS, ZONE_RANGE, familyOf, formationX, laneFrac, stageLane, type Formation, type Lane, type Weather } from './data/tactics';
 import { BUGS, TURRETS, WALL, emptyBase, turretMul, type BaseState, type TurretId } from './data/base';
 import type { OwnedCat } from './meta/save';
@@ -47,6 +48,8 @@ export interface Enemy {
   vx?: number;
   dropTo?: number;
   dig?: boolean;
+  /** 보스 분노(체력 절반 아래): 빨라지고 공격·소환이 잦아짐 */
+  rage?: boolean;
   /** 땅속 (공격 불가) */
   burrowed?: boolean;
   /** 맞고 뒤로 밀려나는 속도 (px/s, 점점 줄어듦) */
@@ -95,6 +98,10 @@ export interface Member {
   backAt?: number;
   knockT?: number;
   hitT?: number;
+  /** 성격 · 각성 남은 시간 · 감정 말풍선 */
+  trait?: TraitDef;
+  awakeT?: number;
+  emo?: { id: string; t: number } | null;
   lastHitAt?: number;
 }
 
@@ -142,7 +149,7 @@ export type Card =
   | { type: 'generic'; id: GenericCard };
 
 export type Phase = 'playing' | 'victory' | 'defeat';
-export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; startWave?: number; hell?: boolean; heat?: number; maxCombo?: number; ffCoins?: number; thiefLost?: boolean; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
+export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; comeback?: boolean; awakens?: number; startWave?: number; hell?: boolean; heat?: number; maxCombo?: number; ffCoins?: number; thiefLost?: boolean; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
 
 /** 필살기: 쿨타임(초), 폭주 지속(초), 공격 속도 배율, 피해 배율 */
 export const ULT_CD = 32;
@@ -286,6 +293,11 @@ export class Game {
   weather: Weather = WEATHERS.clear;
   /** 지금 배너가 끝나면 띄울 배너 */
   nextBanner: { text: string; t: number } | null = null;
+  /** 고양이 성격 붙이기 (main에서 저장값으로) */
+  setTraits(saved?: Record<string, TraitId>): void {
+    for (const m of this.squad) m.trait = traitOf(m.def.id, saved);
+  }
+  emote(m: Member, id: string): void { m.emo = { id, t: 1.4 }; }
   setTactics(f: Formation, w: Weather): void {
     this.formation = f;
     this.weather = w;
@@ -556,6 +568,7 @@ export class Game {
       this.layout();
       m.x = m.targetX;
       this.say(m, JOIN_LINES[m.def.id] ?? '냥!');
+      this.emote(m, 'emo-heart');
       this.sfx('meow');
       this.sfx('card');
       this.addFloat(m.targetX, m.y - 90, `${m.def.name} 합류!`, '#ffe98a', 18);
@@ -707,7 +720,7 @@ export class Game {
     if (victory && this.heatMax > 0) this.bonusCoins += Math.round(this.stage.reward.coins * 0.15 * this.heatMax);
     const ratio = this.hp / this.maxHp;
     const stars = !victory ? 0 : ratio >= 0.7 ? 3 : ratio >= 0.35 ? 2 : 1;
-    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, startWave: this.startWave, hell: !!this.stage.hell, heat: this.heatMax, maxCombo: this.maxCombo, ffCoins: this.ffCoins, thiefLost: this.thiefLost, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
+    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, comeback: victory && this.bellUsed, awakens: this.awakens, startWave: this.startWave, hell: !!this.stage.hell, heat: this.heatMax, maxCombo: this.maxCombo, ffCoins: this.ffCoins, thiefLost: this.thiefLost, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
   }
 
   // ───────────── 출현 ─────────────
@@ -875,6 +888,13 @@ export class Game {
         if (e.kbV < 6) e.kbV = 0;
         if (e.kbV > 25 && !e.def.boss) { e.attacking = false; continue; }
       }
+      if (e.def.boss && !e.rage && e.hp < e.maxHp * 0.5) {
+        e.rage = true;
+        this.banner = { text: `💢 ${e.def.name} 분노! 더 빨라지고 사나워져요`, t: 2.2 };
+        this.shake = 0.5; this.hitStop = 0.12;
+        this.fx.push({ kind: 'boom', x: e.x, y: e.y, r: 110, t: 0, life: 0.6, color: '#ff3b3b' });
+        this.sfx('boss');
+      }
       const slow = e.slowT > 0 ? 1 - e.slowAmt : 1;
       const stopY = CONFIG.barricadeY - e.def.size * 0.6 - (e.def.range ?? 0);
       // 천장에서 실 타고 툭
@@ -921,12 +941,12 @@ export class Game {
       const hopK = e.def.hop ? Math.max(0, Math.sin(e.animT * 4)) * 2.4 : 1;
       if (e.y < stopY) {
         e.attacking = false;
-        e.y = Math.min(stopY, e.y + e.def.speed * slow * hopK * this.weatherSpeed(e.def) * dt);
+        e.y = Math.min(stopY, e.y + e.def.speed * slow * hopK * this.weatherSpeed(e.def) * (e.rage ? 1.3 : 1) * dt);
         const wob = e.def.flying ? 26 : e.def.boss ? 4 : 8;
         e.x = Math.max(20, Math.min(W - 20, e.baseX + Math.sin(e.animT * (e.def.flying ? 2.2 : 1.3)) * wob));
       } else {
         e.attacking = true;
-        e.atkTimer += dt * slow;
+        e.atkTimer += dt * slow * (e.rage ? 1.3 : 1);
       }
       if (e.def.meteor) {
         e.meteorT = (e.meteorT ?? 0) + dt;
@@ -937,7 +957,7 @@ export class Game {
         }
       }
       if (e.def.summon) {
-        e.summonT = (e.summonT ?? 0) + dt;
+        e.summonT = (e.summonT ?? 0) + dt * (e.rage ? 1.4 : 1);
         if (e.summonT >= e.def.summon.every) {
           e.summonT = 0;
           const sm = e.def.summon;
@@ -1038,6 +1058,7 @@ export class Game {
       const m = this.squad[o.src];
       // 상성: 강한 상대 +30% · 진형: 자기 앞 적 +20%
       if (CAT_VS[m.def.id] && CAT_VS[m.def.id] === familyOf(e.def)) dmg *= 1 + VS_BONUS;
+      dmg *= this.traitDmg(m, e);
       if (this.formation !== 'wide' && Math.abs(e.x - m.x) < ZONE_RANGE) dmg *= 1 + ZONE_BONUS;
     }
     if (e.shield && e.shield > 0) {
@@ -1199,6 +1220,8 @@ export class Game {
       m.ultCd = Math.max(0, m.ultCd - dt / (1 - this.syn('rush')));
       m.ultT = Math.max(0, m.ultT - dt);
       if (m.hitT) m.hitT = Math.max(0, m.hitT - dt);
+      if (m.awakeT) m.awakeT = Math.max(0, m.awakeT - dt);
+      if (m.emo) { m.emo.t -= dt; if (m.emo.t <= 0) m.emo = null; }
       // 한동안 안 맞으면 조금씩 회복 (초당 2%)
       m.lastHitAt ??= -99;
       if (this.time - m.lastHitAt > 4 && m.hp < m.maxHp && !m.knockT) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.02 * dt);
@@ -1217,7 +1240,7 @@ export class Game {
       if (m.slot === 0) this.leaderStamp(m, dt * frenzy);
       const p = this.params(m);
       if (p.interval <= 0) continue;
-      m.timer += dt * (m.weapon.kind === 'heal' ? 1 : spd) * frenzy;
+      m.timer += dt * (m.weapon.kind === 'heal' ? 1 : spd) * frenzy * this.traitSpeed(m);
       if (m.timer < p.interval) continue;
       if (this.fire(m, p)) {
         m.timer = 0;
@@ -1236,6 +1259,7 @@ export class Game {
     m.hitT = 0.25;
     m.lastHitAt = this.time;
     this.addFloat(m.x, m.y - 70, `-${Math.round(real)}`, '#ff9a9a', 12);
+    if (!m.emo) this.emote(m, m.hp - real < m.maxHp * 0.3 ? 'emo-anger' : 'emo-sweat');
     this.sfx('hurt');
     if (m.hp > 0) { if (m.hp < m.maxHp * 0.3 && !m.speech) this.say(m, '아야… 아파냥!'); return; }
     if (m.slot === 0) {
@@ -1303,6 +1327,44 @@ export class Game {
       this.turretT[td.id] = fired ? td.every : 0.3;
       if (fired) { this.turretFlash[td.id] = 0.25; this.sfx(td.id === 'spray' ? 'splash' : td.id === 'ball' ? 'pop' : 'yarn'); }
     }
+  }
+
+  /** 집사 비상벨: 바리케이드가 25% 아래로 떨어지면 판마다 한 번. 참치캔 폭탄으로 화면 정리 + 회복 */
+  bellUsed = false;
+  bellAt = -1;
+  get bellReady(): boolean { return !this.tutorial && !this.bellUsed && this.phase === 'playing' && this.hp > 0 && this.hp < this.maxHp * 0.25; }
+  useBell(): boolean {
+    if (!this.bellReady) return false;
+    this.bellUsed = true;
+    this.bellAt = this.time;
+    for (const e of this.alive()) {
+      this.damageEnemy(e, e.def.boss ? e.maxHp * 0.08 : e.maxHp * 0.45, { quiet: true, knock: 220, stun: 0.6 });
+    }
+    this.repair(this.maxHp * 0.15);
+    this.fx.push({ kind: 'boom', x: W / 2, y: CONFIG.barricadeY - 260, r: 260, t: 0, life: 0.8, color: '#ffd84d' });
+    this.shake = 0.8; this.hitStop = 0.2;
+    this.banner = { text: '🔔 집사 비상벨! 참치캔 폭탄 투하!', t: 2.2 };
+    this.sfx('boom'); this.sfx('meow-hi');
+    for (const m of this.squad) if (m.level > 0) this.emote(m, 'emo-sparkle');
+    return true;
+  }
+
+  /** 성격에 따른 공격 속도 */
+  private traitSpeed(m: Member): number {
+    const t = m.trait?.id;
+    let k = 1;
+    if (t === 'scaredy' && this.hp < this.maxHp * 0.5) k *= 1.25;
+    if (m.awakeT && m.awakeT > 0) k *= t === 'sleepy' ? 1.9 : t === 'foodie' ? 1.3 : 1;
+    return k;
+  }
+  /** 성격에 따른 피해 */
+  private traitDmg(m: Member, e: Enemy): number {
+    const t = m.trait?.id;
+    let k = 1;
+    if (t === 'hunter' && e.def.flying) k *= 1.2;
+    if (t === 'foodie' && e.def.id === 'thief') k *= 3;
+    if (m.awakeT && m.awakeT > 0) k *= t === 'scaredy' ? 1.8 : t === 'hunter' ? 1.7 : t === 'foodie' ? 1.6 : 1;
+    return k;
   }
 
   /** 화면이 비면 시간을 앞당겨(⏩) 다음 적을 빨리 부른다. 아낀 시간만큼 승리 때 코인 */
@@ -1381,9 +1443,12 @@ export class Game {
     const m = cand[Math.floor(Math.random() * cand.length)];
     const bond = m.owned.bond ? bondLevel(m.owned.bond).level : 1;
     if (Math.random() < (bond - 1) * 0.08) return; // 친한 고양이는 집사 말을 잘 듣는다
+    if (m.trait?.id === 'sweetie' && Math.random() < 0.5) return;
     const kinds: MishapKind[] = ['butterfly', 'sleep', 'snack'];
-    const kind = kinds[Math.floor(Math.random() * kinds.length)];
-    m.mishap = { kind, t: 0, dur: MISHAP[kind].dur * (1 - (bond - 1) * 0.07) };
+    const fav = m.trait?.mishap;
+    const kind = fav && Math.random() < 0.6 ? fav : kinds[Math.floor(Math.random() * kinds.length)];
+    m.mishap = { kind, t: 0, dur: MISHAP[kind].dur * (1 - (bond - 1) * 0.07) * (m.trait?.id === 'sleepy' && kind === 'sleep' ? 1.3 : 1) };
+    this.emote(m, 'emo-question');
     this.say(m, MISHAP[kind].line);
     this.sfx('discover');
     if (!this.mishapSeen) { this.mishapSeen = true; this.banner = { text: `${MISHAP[kind].icon} 딴짓하는 고양이를 톡 눌러 깨워요!`, t: 2.4 }; }
@@ -1394,9 +1459,18 @@ export class Game {
     for (const m of this.squad) {
       if (!m.mishap) continue;
       if (Math.abs(x - m.x) > 46 || y < m.y - 110 || y > m.y + 30) continue;
-      this.say(m, MISHAP[m.mishap.kind].back);
+      const fast = m.mishap.t <= AWAKEN_WINDOW;
+      this.say(m, fast ? `${m.trait?.name ?? ''} 각성이다냥!` : MISHAP[m.mishap.kind].back);
       m.mishap = null;
       m.timer = 1e9;
+      if (fast && m.trait) {
+        m.awakeT = m.trait.id === 'sleepy' ? 6 : 5;
+        this.emote(m, 'emo-sparkle');
+        this.awakens++;
+        if (m.trait.id === 'sweetie') { this.repair(this.maxHp * 0.08); for (const x of this.squad) if (x.level > 0) x.hp = Math.min(x.maxHp, x.hp + x.maxHp * 0.3); }
+        this.fx.push({ kind: 'ring', x: m.x, y: m.y - 40, r: 70, t: 0, life: 0.5, color: '#ffd84d' });
+        if (!this.awakenSeen) { this.awakenSeen = true; this.nextBanner = { text: `✨ 빨리 깨우면 성격 각성! (${m.trait.name}: ${m.trait.awaken})`, t: 3 }; }
+      } else this.emote(m, 'emo-heart');
       m.ultCd = Math.max(0, m.ultCd - 3);
       m.wakeFx = 0.8;
       this.sfx('levelup');
@@ -1406,6 +1480,8 @@ export class Game {
     return false;
   }
   mishapSaves = 0;
+  awakens = 0;
+  awakenSeen = false;
 
   /** 지원·수비형 고양이도 직접 싸우게 하는 보조 공격 (기본 스킬과 따로 돈다) */
   private static SIDE: Partial<Record<string, { every: number; dmg: number; style: 'bash' | WeaponFx; pierce?: number }>> = {

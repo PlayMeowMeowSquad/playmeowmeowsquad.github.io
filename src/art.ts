@@ -97,6 +97,7 @@ const ENEMY_ART = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'ratking', 'fl
 /** 걷기 2번째 동작 그림이 있는 적 (보스 몇몇은 디자인이 달라 제외) */
 const WALK_B = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'fly', 'shieldmouse', 'slug', 'centipede', 'pigeon', 'wasp', 'frog', 'goldmouse', 'beetle', 'crowboss', 'slingrat', 'thief'];
 WORLD_FILES['enemy-slingrat-aim'] = 'enemies/slingrat-aim.webp'; // 새총 조준
+for (const b of ['ratking', 'roachgen', 'spiderqueen', 'toadking', 'crowboss', 'ratemperor']) WORLD_FILES[`enemy-${b}-rage`] = `enemies/${b}-rage.webp`; // 보스 분노
 for (const id of ENEMY_ART) {
   WORLD_FILES[`enemy-${id}`] = `enemies/${id}.webp`;
   if (WALK_B.includes(id)) WORLD_FILES[`enemy-${id}-b`] = `enemies/${id}-b.webp`; // 걷기 2번째 동작
@@ -109,6 +110,9 @@ for (const id of ['vacuum', 'web', 'girl-happy', 'girl-worried', 'girl-cry', 'ba
   'boss-toadking', 'boss-crowboss', 'boss-ratemperor', 'badge-ch2',
   'base-tier-1', 'base-tier-2', 'base-tier-3', 'base-tier-4', 'base-tier-5', 'turret-spray', 'turret-ball', 'turret-feather',
   'mishap-butterfly', 'mishap-sleep', 'mishap-snack', 'pebble', 'aura-gold', 'aura-purple',
+  ...['paw', 'heart', 'bolt', 'fire', 'rainbow'].map((k) => `awaken-${k}`),
+  ...['heart', 'sweat', 'anger', 'sparkle', 'question'].map((k) => `emo-${k}`),
+  ...['polaroid', 'ribbon', 'medal', 'tape', 'confetti', 'paws', 'footprints', 'fishbone', 'crown', 'heartbubble'].map((k) => `card-${k}`),
   ...['plant', 'tulip', 'sunflower', 'ribbon', 'yarnball', 'fish', 'balloon', 'teddy', 'lamp', 'cake', 'crown', 'castle', 'catbed'].map((d) => `decor-${d}`)]) WORLD_FILES[id] = `props/${id}.webp`;
 for (const id of ['claw', 'spark', 'boom', 'poof', 'splash', 'zap', 'heal', 'notes', 'slime', 'sting', 'tongue', 'feather', 'dirt', 'coins', 'ring', 'meteor']) WORLD_FILES[`fx-${id}`] = `fx/${id}.webp`;
 for (const id of ['lobby', 'map', 'bathroom', 'balcony', 'garden']) WORLD_FILES[`bg-${id}`] = `bg/${id}.jpg`;
@@ -122,6 +126,7 @@ export const ICON_IDS = [
     'persian', 'mainecoon', 'siamese', 'cow', 'americanshort', 'abyssinian', 'norwegian', 'ragdoll', 'bengal', 'sphynx'].map((c) => `w-${c}`),
   'g-snack', 'g-tuna', 'g-catnip', 'rally', 'atk', 'def',
   'tab-shop', 'tab-bag', 'tab-battle', 'tab-cats', 'tab-map', 'btn-nap', 'btn-settings', 'btn-gift', 'btn-base',
+  'trait-scaredy', 'trait-foodie', 'trait-sleepy', 'trait-hunter', 'trait-sweetie', 'emg-bell', 'emg-bomb', 'emg-crisis', 'emg-button', 'emg-trophy',
   'eq-hat-SR', 'eq-hat-SSR', 'eq-toy-N', 'eq-toy-SSR', 'eq-cushion-N', 'eq-cushion-SR', 'eq-cushion-SSR',
   'eq-bowl-N', 'eq-bowl-R', 'eq-bowl-SR', 'eq-bell-N', 'eq-bell-R', 'eq-bell-SR', 'eq-bell-SSR',
   'eq-collar-N', 'eq-collar-R', 'eq-collar-SR', 'eq-collar-SSR', 'eq-hat-N', 'eq-hat-R', 'eq-toy-R', 'eq-toy-SR', 'eq-cushion', 'eq-bowl', 'eq-bell',

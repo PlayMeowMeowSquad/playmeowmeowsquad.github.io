@@ -72,6 +72,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   game.decor = save.decor;
   if (stage.endless && Number(startW) > 1 && !resume) game.startAtWave(Number(startW));
   game.setTactics(save.formation ?? 'wide', stageWeather(stage, today()));
+  game.setTraits(save.traits);
   battleArg = stageId;
   battleBest = best;
   snapT = 0;
@@ -270,6 +271,7 @@ function press(g: Game, b: Button): void {
     case 'pause': g.paused = !g.paused; break;
     case 'speed': cycleSpeed(g); break;
     case 'rally': g.useRally(); break;
+    case 'bell': if (g.useBell()) track('bell', { stage: g.stage.id, t: Math.round(g.time) }); break;
     case 'card': g.pick(b.id.index); break;
     case 'reroll': g.reroll(); break;
     case 'resume': g.paused = false; break;
@@ -301,6 +303,7 @@ canvas.addEventListener('pointerdown', (e) => {
   else if (g.paused) list = PAUSE_BUTTONS;
   else list = HUD_BUTTONS;
   for (const b of list) {
+    if (b.id.type === 'bell' && !g.bellReady) continue;
     if (hit(b.rect, x, y)) {
       pressed = buttonKey(b.id);
       press(g, b);

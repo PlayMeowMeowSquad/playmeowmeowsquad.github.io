@@ -9,6 +9,7 @@ import { powerSave, setPowerSave } from './perf';
 import { lobbyAdvice } from './meta/advice';
 import { synergiesOf } from './data/synergy';
 import { STRENGTHS } from './data/strengths';
+import { TRAITS, TRAIT_IDS, traitOf, type TraitId } from './data/traits';
 import { INVITE } from './meta/invite';
 import { CAT_VS, FAMILY_INFO, FORMATIONS, LANE_INFO, familyOf, stageLane, stageWeather, type Family, type Formation } from './data/tactics';
 import { ENEMIES, type EnemyKind } from './data/enemies';
@@ -365,6 +366,15 @@ export class Menu {
         this.commit();
         this.toast(`✨ 일괄 성급 업! ${ups.slice(0, 3).join(', ')}${ups.length > 3 ? ` 외 ${ups.length - 3}마리` : ''}`);
         break;
+      }
+      case 'trait': this.openTrait(arg); break;
+      case 'trait-set': {
+        const [cid, tid] = arg.split(':');
+        if (cid !== HERO_ID) break;
+        (s.traits ??= {})[cid] = tid as TraitId;
+        sound.play('meow');
+        this.toast(`${CAT_BY_ID[cid].name}의 성격: ${TRAITS[tid as TraitId].name}!`);
+        this.commit(); this.openTrait(cid); break;
       }
       case 'skills': this.openSkills(arg); break;
       case 'cat-stats': this.openCatStats(arg); break;
@@ -1049,6 +1059,7 @@ export class Menu {
           <div class="lv">Lv.${o.level}<small>/${cap}</small> ${stars(o.stars)}</div>
           ${((b) => `<div class="bond" title="함께 출전할수록 올라요">💞 친밀도 Lv.${b.level}${b.need ? `<span class="bond-bar"><i style="width:${Math.round((b.cur / b.need) * 100)}%"></i></span>` : ' <small>MAX</small>'}<small>공·체 +${Math.round((b.level - 1) * BOND_STAT * 100)}%</small></div>`)(bondLevel(o.bond))}
           <button class="role-chip" data-act="role-info" data-arg="${def.id}">${ROLE_INFO[def.role]?.[0] ?? '🐾'} ${esc(def.role)} <small>${synergiesOf(def.id).map((x) => x.icon).join('')} ⓘ</small></button>
+          ${((tr) => `<button class="trait-chip" data-act="trait" data-arg="${def.id}">${iconHtml(`trait-${tr.id}`, tr.emoji)} ${tr.name}${def.hero ? ' ✏️' : ''}</button>`)(traitOf(def.id, s.traits))}
           ${STRENGTHS[def.id] ? `<div class="str-tags">${CAT_VS[def.id] ? `<span class="vs">${FAMILY_INFO[CAT_VS[def.id]].icon} ${FAMILY_INFO[CAT_VS[def.id]].name} +30%</span>` : ''}${STRENGTHS[def.id].good.map((g) => `<span>👍 ${g}</span>`).join('')}</div>` : ''}
         </div>
         <div class="cat-stage">
@@ -1298,6 +1309,23 @@ export class Menu {
       <h2>📷 ${def.name}의 앨범</h2>
       ${getArt(id, 'full') ? `<img class="album-full" src="${getArt(id, 'full')!.src}" alt="${def.name} 일러스트">` : `<canvas class="album-photo" data-look="${id}"></canvas>`}
       <p class="muted center">${esc(def.bio)}</p>`, 'album');
+  }
+
+  /** 성격 설명 (대장은 직접 고를 수 있음) */
+  private openTrait(id: string): void {
+    const s = this.save;
+    const def = CAT_BY_ID[id];
+    const cur = traitOf(id, s.traits);
+    const card = (t: (typeof TRAITS)[TraitId], on: boolean, pick: boolean): string => `
+      <${pick ? 'button' : 'div'} class="tr-card ${on ? 'on' : ''}" ${pick ? `data-act="trait-set" data-arg="${id}:${t.id}"` : ''}>
+        <span class="tr-ic">${iconHtml(`trait-${t.id}`, t.emoji)}</span>
+        <div><b>${t.name}</b><small>상시: ${t.passive}</small><small>✨ ${t.awaken}</small></div>
+      </${pick ? 'button' : 'div'}>`;
+    this.openModal(`
+      <button class="x" data-act="close">✕</button>
+      <h2>${esc(def.name)}의 성격</h2>
+      <p class="muted">딴짓하는 고양이를 <b>${'2.5'}초 안에</b> 톡 깨우면 성격대로 <b>각성</b>해요! 늦게 깨우면 그냥 돌아와요.</p>
+      ${def.hero ? `<p class="muted">대장은 우리 고양이처럼 성격을 직접 골라 주세요 🐾</p>${TRAIT_IDS.map((t) => card(TRAITS[t], t === cur.id, true)).join('')}` : card(cur, true, false)}`);
   }
 
   /** 작전 회의: 날씨 · 적의 길 · 나올 적 · 추천 고양이 · 진형 고르기 */
