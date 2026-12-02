@@ -879,8 +879,8 @@ export function setSpriteScale(pxPerUnit: number): void {
 export function prewarmEnemies(ctx: Ctx, defs: EnemyDef[]): void {
   for (const d of defs) {
     for (let f = 0; f < 6; f++) { enemySprite(ctx, d, f); enemySprite(ctx, d, f, true); }
-    if (getWorld(`enemy-${d.id}-b`)) { enemySprite(ctx, d, 6, false, 'b'); enemySprite(ctx, d, 6, true, 'b'); }
-    if (getWorld(`enemy-${d.id}-ko`)) enemySprite(ctx, d, 6, false, 'ko');
+    if (getWorld(`enemy-${d.look ?? d.id}-b`)) { enemySprite(ctx, d, 6, false, 'b'); enemySprite(ctx, d, 6, true, 'b'); }
+    if (getWorld(`enemy-${d.look ?? d.id}-ko`)) enemySprite(ctx, d, 6, false, 'ko');
     enemySprite(ctx, d, 0, 'white');
   }
 }
@@ -888,7 +888,7 @@ export function prewarmEnemies(ctx: Ctx, defs: EnemyDef[]): void {
 /** tint: false/true(맞음, 붉게) 또는 'white'(쓰러지는 순간 하얗게). variant: 걷기 2번째 동작('b'), 쓰러짐('ko') */
 function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'white' = false, variant: '' | 'b' | 'ko' = '') {
   const k = spriteK;
-  const art = (variant && getWorld(`enemy-${d.id}-${variant}`)) || getWorld(`enemy-${d.id}`);
+  const art = (variant && getWorld(`enemy-${d.look ?? d.id}-${variant}`)) || getWorld(`enemy-${d.look ?? d.id}`);
   const key = `${d.id}:${frame}:${k}:${tint === 'white' ? 2 : tint ? 1 : 0}:${art ? 1 : 0}:${variant}`;
   let sp = enemySprites.get(key);
   if (sp) return sp;
@@ -1126,7 +1126,7 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
   if (e.dead) {
     // 쓰러짐: 하얗게 번쩍 → 톡 부풀었다가 납작해지며 사라짐
     const k = e.deathT / 0.45;
-    const ko = !!getWorld(`enemy-${d.id}-ko`);
+    const ko = !!getWorld(`enemy-${d.look ?? d.id}-ko`);
     const pop = e.deathT < 0.1 ? 1 + (e.deathT / 0.1) * 0.25 : ko ? 1.05 : 1.25 - (k - 0.22) * 0.6;
     ctx.globalAlpha = e.deathT < 0.1 ? 1 : Math.max(0, 1 - Math.max(0, k - (ko ? 0.55 : 0.22)) / (ko ? 0.45 : 0.78));
     ctx.scale(pop, e.deathT < 0.1 || ko ? pop : pop * (1 - k * 0.5));
@@ -1154,11 +1154,21 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
     ctx.translate(0, -s * 0.6);
   }
   // 걷기: 2번째 동작 그림이 있으면 번갈아, 쓰러질 땐 기절한 그림
-  const variant: '' | 'b' | 'ko' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.id}-ko`) ? 'ko' : '')
-    : moving && frame % 6 >= 3 && getWorld(`enemy-${d.id}-b`) ? 'b' : '';
+  const variant: '' | 'b' | 'ko' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
+    : moving && frame % 6 >= 3 && getWorld(`enemy-${d.look ?? d.id}-b`) ? 'b' : '';
   const spr = enemySprite(ctx, d, variant ? 6 : frame, e.dead ? (e.deathT < 0.1 ? 'white' : false) : e.hitFlash > 0, variant);
   ctx.drawImage(spr.c, spr.box.x, spr.box.y, spr.box.w, spr.box.h);
   ctx.restore();
+  if (d.id === 'slingrat' && !e.dead) {
+    // 새총 (Y자 막대 + 고무줄)
+    const sx = e.x + s * 0.9, sy = e.y - s * 0.2;
+    ctx.strokeStyle = '#6b3f1d'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx, sy + 12); ctx.lineTo(sx, sy); ctx.lineTo(sx - 6, sy - 9); ctx.moveTo(sx, sy); ctx.lineTo(sx + 6, sy - 9); ctx.stroke();
+    ctx.strokeStyle = '#ff5f5f'; ctx.lineWidth = 1.5;
+    const pull = e.attacking ? Math.min(1, e.atkTimer / d.atkInterval) * 7 : 0;
+    ctx.beginPath(); ctx.moveTo(sx - 6, sy - 9); ctx.lineTo(sx, sy - 3 + pull); ctx.lineTo(sx + 6, sy - 9); ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
 
   if (!e.dead) {
     if (e.stunT > 0) for (let i = 0; i < 3; i++) {
@@ -1206,7 +1216,7 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
   const crowd = order.length >= 6 ? 0.88 : 1;
   for (const m of order) {
     const mh = m.mishap;
-    const sleeping = mh?.kind === 'sleep';
+    const sleeping = mh?.kind === 'sleep' || !!m.knockT;
     const s = (m.slot === 0 ? 40 : 33) * crowd;
     // 딴짓 연출: 나비를 따라 좌우로 · 간식 냄새에 뒤로 빠짐
     const mk = mh ? Math.min(1, mh.t / 0.6) * Math.min(1, (mh.dur - mh.t) / 0.5) : 0;
@@ -1298,6 +1308,15 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
     } else if (m.slot !== 0 && !mh) {
       text(ctx, `Lv.${m.level}`, m.x, m.y + 12, 12, '#fff7d0');
     }
+    // 고양이 체력 (닳았을 때만)
+    if (m.hp < m.maxHp || m.knockT) {
+      const bw = 40, by = m.y + 22, r = Math.max(0, m.hp / m.maxHp);
+      ctx.fillStyle = 'rgba(30,15,30,0.7)'; ctx.fillRect(m.x - bw / 2 - 1, by - 1, bw + 2, 6);
+      ctx.fillStyle = r > 0.5 ? '#7dff9a' : r > 0.25 ? '#ffd84d' : '#ff6b6b';
+      ctx.fillRect(m.x - bw / 2, by, bw * r, 4);
+      if (m.knockT) text(ctx, `😵 ${Math.ceil(m.knockT)}`, m.x, m.y - 100, 14, '#fff');
+    }
+    if (m.hitT) { ctx.save(); ctx.globalAlpha = m.hitT * 2; ellipse(ctx, m.x, m.y - 40, 30, 40, 'rgba(255,80,80,0.35)'); ctx.restore(); }
   }
   // 딴짓 표시: 머리 위 아이콘 + '톡!' 링
   for (const m of game.squad) {
@@ -1516,6 +1535,10 @@ function drawShots(ctx: Ctx, game: Game): void {
       ctx.restore();
       if (img) { ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(0.5); drawContain(ctx, img, 0, 0, 70); ctx.restore(); }
       else circle(ctx, s.x, s.y, s.radius, '#ffb000');
+      continue;
+    }
+    if (s.kind === 'web' && s.eshot === 'pebble') {
+      circle(ctx, s.x, s.y, 5.5, '#9a8f86'); ctx.strokeStyle = '#3b2228'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s.x, s.y, 5.5, 0, Math.PI * 2); ctx.stroke();
       continue;
     }
     if (s.kind === 'web' && s.eshot === 'tongue') {

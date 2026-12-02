@@ -1,5 +1,5 @@
 export type EnemyKind = 'mouse' | 'roach' | 'ant' | 'mosquito' | 'spider' | 'ratking' | 'fly' | 'shieldmouse' | 'roachgen' | 'spiderqueen'
-  | 'slug' | 'centipede' | 'pigeon' | 'wasp' | 'mole' | 'frog' | 'goldmouse' | 'beetle' | 'toadking' | 'crowboss' | 'ratemperor';
+  | 'slug' | 'centipede' | 'pigeon' | 'wasp' | 'mole' | 'frog' | 'goldmouse' | 'beetle' | 'toadking' | 'crowboss' | 'ratemperor' | 'slingrat';
 
 export interface EnemyDef {
   id: EnemyKind;
@@ -26,7 +26,11 @@ export interface EnemyDef {
   /** 도감 설명 */
   desc?: string;
   /** 원거리 공격 모양 */
-  shot?: 'web' | 'tongue';
+  shot?: 'web' | 'tongue' | 'pebble';
+  /** 원거리 공격이 바리케이드 뒤 고양이를 노리는 확률 (0~1) */
+  catShot?: number;
+  /** 다른 적의 그림을 빌려 쓴다 */
+  look?: EnemyKind;
   /** 땅속으로 다가오다 바리케이드 앞에서 튀어나옴 (그 전엔 공격 불가) */
   burrow?: boolean;
   /** 폴짝폴짝 뛰어서 이동 */
@@ -42,7 +46,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   mouse: { id: 'mouse', name: '생쥐', hp: 34, atk: 6, speed: 38, atkInterval: 1.0, size: 15, xp: 2, color: '#a8a3b3', accent: '#f4a7b9' },
   roach: { id: 'roach', name: '바퀴벌레', hp: 24, atk: 5, speed: 82, atkInterval: 0.8, size: 13, xp: 2, color: '#7a4a2a', accent: '#4a2a16' },
   mosquito: { id: 'mosquito', name: '모기', hp: 20, atk: 4, speed: 58, atkInterval: 0.8, size: 12, xp: 2, color: '#5b5b6b', accent: '#e05b5b', flying: true },
-  spider: { id: 'spider', name: '거미', hp: 90, atk: 12, speed: 26, atkInterval: 2.0, size: 17, xp: 6, color: '#3c3346', accent: '#b07bd6', range: 190 },
+  spider: { id: 'spider', name: '거미', hp: 90, atk: 12, speed: 26, atkInterval: 2.0, size: 17, xp: 6, color: '#3c3346', accent: '#b07bd6', range: 190, catShot: 0.2 },
+  slingrat: { id: 'slingrat', name: '새총 저격쥐', hp: 60, atk: 6, speed: 34, atkInterval: 3.0, size: 15, xp: 6, color: '#8a7f99', accent: '#c0392b', range: 330, shot: 'pebble', catShot: 1, look: 'shieldmouse', desc: '멀찍이 서서 바리케이드 뒤 고양이를 새총으로 저격해요. 먼저 잡아 주세요!' },
   ratking: { id: 'ratking', name: '대왕쥐', hp: 2600, atk: 50, speed: 14, atkInterval: 1.6, size: 38, xp: 40, color: '#6f6878', accent: '#f4a7b9', boss: true },
   fly: { id: 'fly', name: '파리', hp: 15, atk: 3, speed: 72, atkInterval: 0.6, size: 11, xp: 2, color: '#3f8f5a', accent: '#d04040', flying: true },
   shieldmouse: { id: 'shieldmouse', name: '방패쥐', hp: 110, atk: 9, speed: 24, atkInterval: 1.2, size: 18, xp: 5, color: '#8a6a4a', accent: '#c8c8d0', armor: 0.4 },
@@ -53,7 +58,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   pigeon: { id: 'pigeon', name: '복면 비둘기', hp: 110, atk: 10, speed: 40, atkInterval: 1.1, size: 17, xp: 5, color: '#9a9aa8', accent: '#3a3a48', flying: true },
   wasp: { id: 'wasp', name: '비행 말벌', hp: 22, atk: 6, speed: 96, atkInterval: 0.6, size: 12, xp: 2, color: '#e8b830', accent: '#2a2018', flying: true },
   mole: { id: 'mole', name: '광부 두더지', hp: 95, atk: 14, speed: 34, atkInterval: 1.2, size: 17, xp: 6, color: '#7a5034', accent: '#e8b0a0', burrow: true },
-  frog: { id: 'frog', name: '깡패 개구리', hp: 60, atk: 9, speed: 48, atkInterval: 0.9, size: 15, xp: 4, color: '#5ab84a', accent: '#c83030', hop: true },
+  frog: { id: 'frog', name: '깡패 개구리', hp: 60, atk: 9, speed: 48, atkInterval: 0.9, size: 15, xp: 4, color: '#5ab84a', accent: '#c83030', hop: true, catShot: 0.35 },
   goldmouse: { id: 'goldmouse', name: '황금쥐', hp: 140, atk: 0, speed: 70, atkInterval: 9, size: 15, xp: 12, color: '#f0c040', accent: '#a07010', flee: true },
   beetle: { id: 'beetle', name: '철갑 사슴벌레', hp: 240, atk: 14, speed: 18, atkInterval: 1.5, size: 22, xp: 9, color: '#3a2a20', accent: '#7a6a60', armor: 0.5 },
   toadking: { id: 'toadking', name: '대왕 두꺼비', hp: 3400, atk: 70, speed: 13, atkInterval: 2.6, size: 42, xp: 50, color: '#a08040', accent: '#ff8fa0', boss: true, range: 130, shot: 'tongue',

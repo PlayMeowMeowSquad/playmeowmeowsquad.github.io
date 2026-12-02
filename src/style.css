@@ -718,11 +718,18 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 .diorama .side-btn span { font-size: min(22px, 9cqh); line-height: 1; }
 .diorama .side-btn span .ico-img { width: min(28px, 11cqh); height: min(28px, 11cqh); }
 .diorama .side-btn .emo { font-size: min(24px, 9cqh); }
+/* 짧아도 이름표는 항상 보이게: 아이콘을 줄이고 글씨를 남긴다 */
+.diorama .side-btn { gap: 1px; }
+.diorama .side-btn small { display: block; line-height: 1.05; white-space: nowrap; letter-spacing: -0.3px; }
+.diorama .side-btn { width: min(60px, max(50px, calc((100cqh - 20px) / 3 * 1.1))); }
 @container (max-height: 240px) {
   .diorama .side-btn small { font-size: 9px; }
 }
 @container (max-height: 190px) {
-  .diorama .side-btn small { display: none; }
+  .diorama .side-btn small { font-size: 8.5px; }
+  .diorama .side-btn span { font-size: min(16px, 9cqh); }
+  .diorama .side-btn span .ico-img { width: min(20px, 10cqh); height: min(20px, 10cqh); }
+  .diorama .side-btn .emo { font-size: min(16px, 9cqh); }
 }
 .save-pick { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 6px 0; }
 .save-pick small { font-weight: 400; opacity: .85; }
