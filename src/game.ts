@@ -1301,10 +1301,10 @@ export class Game {
 
   /** 고양이별 피해 보정: 등급과 상관없이 공격형은 비슷한 화력이 나오게 맞춘 값 (지원형은 효과로 승부) */
   static readonly DMG_TUNE: Record<string, number> = {
-    huindungi: 1.08, chaos: 0.77, godeungeo: 0.96, cheesetabby: 0.68,
-    tuxedo: 1.81, cow: 1.28, americanshort: 1.27, abyssinian: 5.46, samsaek: 17.25,
-    russianblue: 1.43, scottish: 1.65, munchkin: 2.69, norwegian: 2.09, persian: 4.02, ragdoll: 11.19,
-    mainecoon: 0.385, siamese: 0.71, bengal: 1.24, sphynx: 1.8,
+    huindungi: 1.48, chaos: 0.89, godeungeo: 1.12, cheesetabby: 0.8,
+    tuxedo: 2.03, cow: 0.88, americanshort: 1.7, abyssinian: 8.2, samsaek: 17.25,
+    russianblue: 1.25, scottish: 1.57, munchkin: 2.89, norwegian: 1.89, persian: 4.02, ragdoll: 11.19,
+    mainecoon: 0.316, siamese: 0.7, bengal: 0.5, sphynx: 1.55,
   };
 
   private fireInner(m: Member, p: WeaponParams): boolean {
