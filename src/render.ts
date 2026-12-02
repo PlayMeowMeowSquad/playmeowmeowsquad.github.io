@@ -1195,7 +1195,7 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
   // 걷기: 2번째 동작 그림이 있으면 번갈아, 쓰러질 땐 기절한 그림
   const variant: '' | 'b' | 'ko' | 'aim' | 'rage' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
     : e.rage && getWorld(`enemy-${d.id}-rage`) ? 'rage'
-    : d.id === 'slingrat' && e.attacking && e.atkTimer / d.atkInterval > 0.4 && getWorld('enemy-slingrat-aim') ? 'aim'
+    : (e.aim || (e.attacking && d.range && d.id !== 'slingrat' && e.atkTimer / d.atkInterval > 0.7)) && getWorld(`enemy-${d.id}-aim`) ? 'aim'
     : moving && frame % 6 >= 3 && getWorld(`enemy-${d.look ?? d.id}-b`) ? 'b' : '';
   const spr = enemySprite(ctx, d, variant ? 6 : frame, e.dead ? (e.deathT < 0.1 ? 'white' : false) : e.hitFlash > 0, variant);
   ctx.drawImage(spr.c, spr.box.x, spr.box.y, spr.box.w, spr.box.h);
@@ -1363,7 +1363,7 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
       ctx.fillStyle = 'rgba(30,15,30,0.7)'; ctx.fillRect(m.x - bw / 2 - 1, by - 1, bw + 2, 6);
       ctx.fillStyle = r > 0.5 ? '#7dff9a' : r > 0.25 ? '#ffd84d' : '#ff6b6b';
       ctx.fillRect(m.x - bw / 2, by, bw * r, 4);
-      if (m.knockT) text(ctx, `😵 ${Math.ceil(m.knockT)}`, m.x, m.y - 100, 14, '#fff');
+      if (m.knockT) { const dz = getWorld('fx-dizzy'); if (dz) { ctx.save(); ctx.translate(m.x, m.y - 110); ctx.rotate(t * 3); ctx.drawImage(dz, -24, -14, 48, 28); ctx.restore(); } text(ctx, `${Math.ceil(m.knockT)}`, m.x, m.y - 92, 14, '#fff'); }
     }
     if (m.hitT) { ctx.save(); ctx.globalAlpha = m.hitT * 2; ellipse(ctx, m.x, m.y - 40, 30, 40, 'rgba(255,80,80,0.35)'); ctx.restore(); }
   }
@@ -1413,8 +1413,8 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
   for (const m of game.squad) {
     if (!m.webT || m.level <= 0) continue;
     const s = m.slot === 0 ? 40 : 33;
-    const wi = getWorld('web');
-    ctx.save(); ctx.globalAlpha = 0.9;
+    const wi = getWorld('webdome') ?? getWorld('web');
+    ctx.save(); ctx.globalAlpha = 0.92;
     if (wi) ctx.drawImage(wi, m.x - s * 1.4, m.y - s * 3.2, s * 2.8, s * 2.8);
     else { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(m.x, m.y - s * 1.8); ctx.lineTo(m.x + Math.cos(a) * s * 1.3, m.y - s * 1.8 + Math.sin(a) * s * 1.3); ctx.stroke(); } }
     ctx.restore();
@@ -2913,7 +2913,9 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
     ctx.globalAlpha = 1; ctx.strokeStyle = '#ff3b2a'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(w.x, w.y + 20, w.r * (1 - k * 0.15), w.r * 0.36 * (1 - k * 0.15), 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
-    text(ctx, '💣', w.x, w.y - 40 - (1 - k) * 60, 22, '#fff', 'center', false);
+    const bi = getWorld('bomb');
+    if (bi) { const bs = 30; ctx.save(); ctx.translate(w.x, w.y - 30 - (1 - k) * 90); ctx.rotate(w.t * 6); ctx.drawImage(bi, -bs / 2, -bs / 2, bs, bs); ctx.restore(); }
+    else text(ctx, '💣', w.x, w.y - 40 - (1 - k) * 60, 22, '#fff', 'center', false);
   }
   for (const e of game.enemies) {
     if (!e.aim || e.dead) continue;
@@ -2922,8 +2924,11 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
     const k = Math.min(1, e.aim.t / 1.6);
     ctx.save(); ctx.strokeStyle = `rgba(255,50,50,${0.4 + 0.5 * k})`; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.lineDashOffset = -e.aim.t * 40;
     ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(m.x, m.y - 40); ctx.stroke(); ctx.restore();
-    ctx.save(); ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 2.5; const rr = 26 - 10 * k;
-    ctx.beginPath(); ctx.arc(m.x, m.y - 40, rr, 0, Math.PI * 2); ctx.moveTo(m.x - rr - 6, m.y - 40); ctx.lineTo(m.x + rr + 6, m.y - 40); ctx.moveTo(m.x, m.y - 40 - rr - 6); ctx.lineTo(m.x, m.y - 40 + rr + 6); ctx.stroke(); ctx.restore();
+    const rr = 26 - 10 * k;
+    const ret = getWorld('fx-reticle');
+    if (ret) { ctx.save(); ctx.globalAlpha = 0.6 + 0.4 * k; ctx.drawImage(ret, m.x - rr * 1.3, m.y - 40 - rr * 1.3, rr * 2.6, rr * 2.6); ctx.restore(); }
+    else { ctx.save(); ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(m.x, m.y - 40, rr, 0, Math.PI * 2); ctx.moveTo(m.x - rr - 6, m.y - 40); ctx.lineTo(m.x + rr + 6, m.y - 40); ctx.moveTo(m.x, m.y - 40 - rr - 6); ctx.lineTo(m.x, m.y - 40 + rr + 6); ctx.stroke(); ctx.restore(); }
   }
   for (const e of sorted) {
     // 천장 낙하: 거미줄
