@@ -9,6 +9,7 @@ import { GENERIC, applyMods, rally, type GenericCard, type WeaponDef, type Weapo
 import type { Bonus } from './meta/items';
 import { bondLevel, catStats } from './meta/progression';
 import type { DecorState } from './data/decor';
+import { CAT_VS, VS_BONUS, WEATHERS, ZONE_BONUS, ZONE_RANGE, familyOf, formationX, laneFrac, stageLane, type Formation, type Lane, type Weather } from './data/tactics';
 import { BUGS, TURRETS, WALL, emptyBase, turretMul, type BaseState, type TurretId } from './data/base';
 import type { OwnedCat } from './meta/save';
 
@@ -262,6 +263,18 @@ export class Game {
   private seen: Set<string>;
 
   readonly base: BaseState;
+  /** 전략: 적의 길 · 내 진형 · 오늘의 날씨 */
+  lane: Lane = 'wide';
+  formation: Formation = 'wide';
+  weather: Weather = WEATHERS.clear;
+  /** 지금 배너가 끝나면 띄울 배너 */
+  nextBanner: { text: string; t: number } | null = null;
+  setTactics(f: Formation, w: Weather): void {
+    this.formation = f;
+    this.weather = w;
+    this.layout(true);
+    if (w.id !== 'clear') this.nextBanner = { text: `${w.icon} 오늘은 ${w.name}! ${w.desc}`, t: 2.6 };
+  }
   /** 우리집 꾸미기 (그림만, 능력치 없음) */
   decor?: DecorState;
   /** 포탑 타이머 / 포탑이 준 피해 */
@@ -271,6 +284,7 @@ export class Game {
 
   constructor(readonly stage: StageDef, entries: SquadEntry[], bonus?: Bonus, seen: string[] = [], base?: BaseState) {
     this.base = base ?? emptyBase();
+    this.lane = stageLane(stage);
     this.seen = new Set(seen);
     this.bonus = bonus ?? { atk: 0, hp: 0, speed: 0, reduce: 0, xp: 0, coin: 0, collection: 0 };
     let hp = stage.baseHp;
@@ -306,7 +320,7 @@ export class Game {
       else order[r++] = act[i];
     }
     order.forEach((m, i) => {
-      m.targetX = (W * (i + 0.5)) / n;
+      m.targetX = W * formationX(this.formation, (i + 0.5) / n);
       m.y = CONFIG.squadY + (m.slot === 0 ? 8 : (i % 2) * -8);
       if (snap) m.x = m.targetX;
     });
@@ -597,6 +611,7 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt);
 
     this.updateHeat(dt);
+    if (this.nextBanner && (!this.banner || this.banner.t <= 0)) { this.banner = this.nextBanner; this.nextBanner = null; }
     this.updateSpawns(dt);
     this.updateEnemies(dt);
     this.updateSquad(dt);
@@ -636,6 +651,7 @@ export class Game {
     this.phase = victory ? 'victory' : 'defeat';
     this.sfx(victory ? 'win' : 'lose');
     this.choice = null;
+    if (victory && this.weather.id === 'fishparty') this.bonusCoins += Math.round(this.stage.reward.coins * 0.3);
     if (victory && this.heatMax > 0) this.bonusCoins += Math.round(this.stage.reward.coins * 0.15 * this.heatMax);
     const ratio = this.hp / this.maxHp;
     const stars = !victory ? 0 : ratio >= 0.7 ? 3 : ratio >= 0.35 ? 2 : 1;
@@ -644,8 +660,15 @@ export class Game {
 
   // ───────────── 출현 ─────────────
 
+  /** 날씨에 따른 적 이동 속도 */
+  private weatherSpeed(d: EnemyDef): number {
+    if (this.weather.id === 'rain') return 0.85;
+    if (this.weather.id === 'windy' && d.flying) return 1.3;
+    return 1;
+  }
+
   private pickKind(mix: Mix): EnemyKind {
-    const entries = Object.entries(mix) as [EnemyKind, number][];
+    const entries = (Object.entries(mix) as [EnemyKind, number][]).map(([k, w]): [EnemyKind, number] => [k, this.weather.id === 'rain' && BUGS.has(k) ? w * 1.6 : w]);
     const total = entries.reduce((s, [, w]) => s + w, 0);
     let r = Math.random() * total;
     for (const [k, w] of entries) { r -= w; if (r <= 0) return k; }
@@ -663,10 +686,10 @@ export class Game {
   private static readonly MAX_ALIVE = 60;
   private overflow = 0;
 
-  private spawn(kind: EnemyKind, x = 30 + Math.random() * (W - 60), y = CONFIG.fieldTop - 20, worth = this.pack): Enemy {
+  private spawn(kind: EnemyKind, x = 30 + laneFrac(this.lane) * (W - 60), y = CONFIG.fieldTop - 20, worth = this.pack): Enemy {
     const def = ENEMIES[kind];
     const hk = this.heatLv;
-    const mul = this.stage.mul * (1 + this.progress * 1.1) * this.waveMul * (1 + (def.boss ? 0 : 0.12) * hk); // 시간이 갈수록, 경보가 오를수록 강해짐
+    const mul = this.stage.mul * (1 + this.progress * 1.1) * this.waveMul * (1 + (def.boss ? 0 : 0.12) * hk) * (this.weather.id === 'blackout' ? 0.9 : 1) * 1.12; // 1.12: 상성(+30%) 도입만큼 적도 조금 단단하게 // 시간이 갈수록, 경보가 오를수록 강해짐
     const w = def.boss ? 1 : worth;
     const e: Enemy = {
       uid: this.nextUid++, def, x, y, baseX: x,
@@ -729,7 +752,7 @@ export class Game {
     if (this.time < st.duration) {
       const k = this.progress;
       // 레퍼런스처럼: 처음엔 한두 마리씩, 후반엔 폭발적으로
-      const rate = (st.rate[1] * (0.05 + Math.pow(k, 1.8) * 1.35) + st.rate[0] * 0.15) * (1 + 0.08 * this.heatLv);
+      const rate = (st.rate[1] * (0.05 + Math.pow(k, 1.8) * 1.35) + st.rate[0] * 0.15) * (1 + 0.08 * this.heatLv) * (this.weather.id === 'festival' ? 1.1 : 1);
       this.spawnAcc += (rate / this.pack) * dt;
       while (this.spawnAcc >= 1) {
         this.spawnAcc -= 1;
@@ -798,7 +821,7 @@ export class Game {
       const hopK = e.def.hop ? Math.max(0, Math.sin(e.animT * 4)) * 2.4 : 1;
       if (e.y < stopY) {
         e.attacking = false;
-        e.y = Math.min(stopY, e.y + e.def.speed * slow * hopK * dt);
+        e.y = Math.min(stopY, e.y + e.def.speed * slow * hopK * this.weatherSpeed(e.def) * dt);
         const wob = e.def.flying ? 26 : e.def.boss ? 4 : 8;
         e.x = Math.max(20, Math.min(W - 20, e.baseX + Math.sin(e.animT * (e.def.flying ? 2.2 : 1.3)) * wob));
       } else {
@@ -910,6 +933,12 @@ export class Game {
   damageEnemy(e: Enemy, dmg: number, o: { crit?: boolean; color?: string; slow?: number; slowDur?: number; stun?: number; knock?: number; quiet?: boolean; src?: number } = {}): void {
     if (e.dead || e.burrowed) return;
     if (e.def.armor) dmg *= 1 - e.def.armor;
+    if (o.src !== undefined && o.src >= 0) {
+      const m = this.squad[o.src];
+      // 상성: 강한 상대 +30% · 진형: 자기 앞 적 +20%
+      if (CAT_VS[m.def.id] && CAT_VS[m.def.id] === familyOf(e.def)) dmg *= 1 + VS_BONUS;
+      if (this.formation !== 'wide' && Math.abs(e.x - m.x) < ZONE_RANGE) dmg *= 1 + ZONE_BONUS;
+    }
     if (o.src !== undefined && o.src >= 0) this.squad[o.src].dealt += Math.min(dmg, e.hp);
     else if (o.src === -2) this.turretDealt += Math.min(dmg, e.hp);
     e.hp -= dmg;
@@ -960,7 +989,7 @@ export class Game {
 
   private gainXp(n: number): void {
     if (this.phase !== 'playing') return;
-    this.xp += n * (1 + this.bonus.xp);
+    this.xp += n * (1 + this.bonus.xp + (this.weather.id === 'festival' ? 0.25 : this.weather.id === 'windy' ? 0.15 : 0));
     while (this.xp >= this.xpNeed) {
       this.xp -= this.xpNeed;
       this.level++;
@@ -1030,7 +1059,7 @@ export class Game {
     if (this.time > 12) {
       this.supportT -= dt;
       if (this.supportT <= 0) {
-        this.supportT = 26;
+        this.supportT = this.weather.id === 'cleaning' ? 13 : 26;
         const y = CONFIG.fieldTop + 140 + Math.random() * (CONFIG.barricadeY - CONFIG.fieldTop - 320);
         const fromLeft = Math.random() < 0.5;
         this.shots.push({ kind: 'vacuum', x: fromLeft ? -50 : W + 50, y, vx: fromLeft ? 230 : -230, vy: 0, dmg: this.hero.power * 1.3 * this.dmgMul, radius: 36, pierce: 999, color: '#9fd8ff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1 });
@@ -1162,7 +1191,7 @@ export class Game {
     if (this.tutorial || this.stage.no < 2 || this.bossIntro && this.time - this.bossIntro.at < 3) return;
     this.mishapT -= dt;
     if (this.mishapT > 0) return;
-    this.mishapT = 18 + Math.random() * 12;
+    this.mishapT = (18 + Math.random() * 12) * (this.weather.id === 'fishparty' ? 0.5 : 1);
     const cand = this.squad.filter((m) => m.slot !== 0 && m.level > 0 && !m.mishap && m.ultT <= 0);
     if (!cand.length || this.squad.some((m) => m.mishap)) return;
     const m = cand[Math.floor(Math.random() * cand.length)];

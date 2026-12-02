@@ -8,6 +8,8 @@ import { Menu } from './menu';
 import { bonuses } from './meta/items';
 import { applyResult, isUnlocked } from './meta/rewards';
 import { INVITE, UUID_RE } from './meta/invite';
+import { stageWeather } from './data/tactics';
+import { today } from './meta/gacha';
 import { applySnap, clearSnap, loadSnap, snapBattle, type BattleSnap } from './resume';
 import { loadSave, writeSave, type SaveData } from './meta/save';
 import { chipAt, prewarmEnemies, render, setSpriteScale, type RewardView } from './render';
@@ -66,6 +68,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   game.speed = game.tutorial ? 1 : savedSpeed();
   game.aimHint = !!save.tutorialDone && !save.aimLearned;
   game.decor = save.decor;
+  game.setTactics(save.formation ?? 'wide', stageWeather(stage, today()));
   battleArg = stageId;
   battleBest = best;
   snapT = 0;

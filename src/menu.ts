@@ -10,6 +10,8 @@ import { lobbyAdvice } from './meta/advice';
 import { synergiesOf } from './data/synergy';
 import { STRENGTHS } from './data/strengths';
 import { INVITE } from './meta/invite';
+import { CAT_VS, FAMILY_INFO, FORMATIONS, LANE_INFO, familyOf, stageLane, stageWeather, type Family, type Formation } from './data/tactics';
+import { ENEMIES, type EnemyKind } from './data/enemies';
 import { TURRETS, WALL, turretMul, type TurretId } from './data/base';
 import { baseOf, turretCost, upTurret, upWall, wallNext } from './meta/base';
 import { DECOR, DECOR_SLOTS, GARLANDS, THEMES, decorScore, napDecorBonus } from './data/decor';
@@ -338,6 +340,9 @@ export class Menu {
       case 'skills': this.openSkills(arg); break;
       case 'cat-stats': this.openCatStats(arg); break;
       case 'base': this.openBase(); break;
+      case 'intel': this.openIntel(); break;
+      case 'formation': s.formation = arg as Formation; this.commit(); this.openIntel(); break;
+      case 'intel-go': this.closeModal(); this.onStart(this.stage.id); break;
       case 'decor': this.openDecor(); break;
       case 'decor-slot': this.decorSlot = Number(arg); this.openDecor(); break;
       case 'decor-clear': decorOf(s).slots[this.decorSlot] = null; this.commit(); this.openDecor(); break;
@@ -655,7 +660,7 @@ export class Menu {
           <h2>${ri?.[0] ?? '🐾'} ${esc(d.name)} · ${esc(d.role)}</h2>
           <p>${ri?.[1] ?? ''}</p>
           <p class="muted">스킬 「${esc(d.skillName)}」: ${esc(d.weapon.intro)}</p>
-          ${STRENGTHS[d.id] ? `<div class="str-box"><p>👍 <b>잘해요</b> ${STRENGTHS[d.id].good.join(' · ')}</p><p>🤔 <b>아쉬워요</b> ${STRENGTHS[d.id].weak}</p><p>💡 ${STRENGTHS[d.id].tip}</p></div>` : ''}
+          ${STRENGTHS[d.id] ? `<div class="str-box"><p>👍 <b>잘해요</b> ${STRENGTHS[d.id].good.join(' · ')}</p><p>🤔 <b>아쉬워요</b> ${STRENGTHS[d.id].weak}</p><p>💡 ${STRENGTHS[d.id].tip}</p>${CAT_VS[d.id] ? `<p>⚔️ <b>상성</b> ${FAMILY_INFO[CAT_VS[d.id]].icon} ${FAMILY_INFO[CAT_VS[d.id]].name}에게 피해 +30%</p>` : ''}</div>` : ''}
           <h3>함께 출전하면 좋은 조합</h3>
           ${syn || '<p class="muted">특별한 조합은 없지만 어떤 팀과도 잘 어울려요.</p>'}
           <p class="muted">조합은 전투 중 같은 무리 고양이가 함께 합류하면 켜져요. 레벨업 카드의 NEW 고양이 아래에 표시돼요.</p>`);
@@ -932,7 +937,8 @@ export class Menu {
           <h1>St.${st.no} - ${esc(st.name.replace('[보스] ', ''))}${isBoss ? ' <span class="skull">💀</span>' : ''}</h1>
           <button class="stage-arrow" data-act="stage-next" ${st.no === STAGES.length ? 'disabled' : ''}>▶</button>
         </div>
-        <div class="pill">적 강함 x${st.mul.toFixed(1)} · ${fmtTime(st.duration)} 버티기${isBoss ? ' + 보스' : ''}</div>`;
+        <div class="pill">적 강함 x${st.mul.toFixed(1)} · ${fmtTime(st.duration)} 버티기${isBoss ? ' + 보스' : ''}</div>
+        ${((w, ln, fm) => `<button class="intel-chip" data-act="intel">🔍 작전 회의 <span>${w.icon} ${w.name}</span><span>${ln.icon} ${ln.name}</span><span>🧭 ${fm.name}</span></button>`)(stageWeather(st, today()), LANE_INFO[stageLane(st)], FORMATIONS.find((f) => f.id === (s.formation ?? 'wide'))!)}`;
     return `
       <section class="stage-head ${st.hard && !inf ? 'hard' : ''} ${inf ? 'endless' : ''}">
         <div class="mode-toggle">
@@ -1008,7 +1014,7 @@ export class Menu {
           <div class="lv">Lv.${o.level}<small>/${cap}</small> ${stars(o.stars)}</div>
           ${((b) => `<div class="bond" title="함께 출전할수록 올라요">💞 친밀도 Lv.${b.level}${b.need ? `<span class="bond-bar"><i style="width:${Math.round((b.cur / b.need) * 100)}%"></i></span>` : ' <small>MAX</small>'}<small>공·체 +${Math.round((b.level - 1) * BOND_STAT * 100)}%</small></div>`)(bondLevel(o.bond))}
           <button class="role-chip" data-act="role-info" data-arg="${def.id}">${ROLE_INFO[def.role]?.[0] ?? '🐾'} ${esc(def.role)} <small>${synergiesOf(def.id).map((x) => x.icon).join('')} ⓘ</small></button>
-          ${STRENGTHS[def.id] ? `<div class="str-tags">${STRENGTHS[def.id].good.map((g) => `<span>👍 ${g}</span>`).join('')}</div>` : ''}
+          ${STRENGTHS[def.id] ? `<div class="str-tags">${CAT_VS[def.id] ? `<span class="vs">${FAMILY_INFO[CAT_VS[def.id]].icon} ${FAMILY_INFO[CAT_VS[def.id]].name} +30%</span>` : ''}${STRENGTHS[def.id].good.map((g) => `<span>👍 ${g}</span>`).join('')}</div>` : ''}
         </div>
         <div class="cat-stage">
         <canvas class="bigcat" data-anim="cat" data-id="${def.id}"></canvas>
@@ -1256,6 +1262,58 @@ export class Menu {
       <h2>📷 ${def.name}의 앨범</h2>
       ${getArt(id, 'full') ? `<img class="album-full" src="${getArt(id, 'full')!.src}" alt="${def.name} 일러스트">` : `<canvas class="album-photo" data-look="${id}"></canvas>`}
       <p class="muted center">${esc(def.bio)}</p>`, 'album');
+  }
+
+  /** 작전 회의: 날씨 · 적의 길 · 나올 적 · 추천 고양이 · 진형 고르기 */
+  private openIntel(): void {
+    const s = this.save;
+    const st = this.stage;
+    const w = stageWeather(st, today());
+    const lane = stageLane(st);
+    const li = LANE_INFO[lane];
+    // 나올 적 (비중 합산)
+    const weight = new Map<EnemyKind, number>();
+    for (const mix of [st.early, st.late]) for (const [k, v] of Object.entries(mix) as [EnemyKind, number][]) weight.set(k, (weight.get(k) ?? 0) + v);
+    for (const bu of st.bursts) weight.set(bu.kind, (weight.get(bu.kind) ?? 0) + 1);
+    const famW: Record<Family, number> = { bug: 0, beast: 0, flyer: 0, heavy: 0 };
+    let tot = 0;
+    for (const [k, v] of weight) { famW[familyOf(ENEMIES[k])] += v; tot += v; }
+    const fams = (Object.keys(famW) as Family[]).filter((f) => famW[f] > 0).sort((a, b) => famW[b] - famW[a]);
+    const trait = (k: EnemyKind): string => {
+      const d = ENEMIES[k];
+      const t: string[] = [];
+      if (d.catShot && d.range) t.push('🎯 고양이 저격');
+      else if (d.range) t.push('🏹 원거리');
+      if (d.flying) t.push('🕊️ 비행');
+      if (d.armor) t.push('🛡️ 방패');
+      if (d.burrow) t.push('⛏️ 땅굴');
+      if (d.hop) t.push('🐸 점프');
+      return t.join(' ');
+    };
+    const face = (k: EnemyKind): string => { const src = getWorld(`enemy-${ENEMIES[k].look ?? k}`)?.src; return src ? `<img src="${src}" alt="">` : '👾'; };
+    const kinds = [...weight.keys()].sort((a, b) => (weight.get(b) ?? 0) - (weight.get(a) ?? 0));
+    const bossK = st.boss ? [st.boss.kind, ...(st.boss.with ? [st.boss.with] : [])] : [];
+    const top = fams[0];
+    const recs = Object.keys(s.cats).filter((id) => CAT_VS[id] === top).slice(0, 5);
+    const fm = s.formation ?? 'wide';
+    this.openModal(`
+      <button class="x" data-act="close">✕</button>
+      <h2>🔍 St.${st.no} 작전 회의</h2>
+      <div class="intel-row">
+        <div class="intel-box"><b>${w.icon} 오늘의 날씨: ${w.name}</b><small>${w.desc}</small></div>
+        <div class="intel-box"><b>${li.icon} 적의 길: ${li.name}</b><small>${li.desc}</small></div>
+      </div>
+      <h3>👾 나올 적 <small class="muted">${fams.map((f) => `${FAMILY_INFO[f].icon}${FAMILY_INFO[f].name} ${Math.round((famW[f] / tot) * 100)}%`).join(' · ')}</small></h3>
+      <div class="intel-enemies">
+        ${kinds.map((k) => `<div class="ie"><span class="ie-face">${face(k)}</span><b>${ENEMIES[k].name}</b><small>${FAMILY_INFO[familyOf(ENEMIES[k])].icon} ${trait(k)}</small></div>`).join('')}
+        ${bossK.map((k) => `<div class="ie boss"><span class="ie-face">${face(k)}</span><b>👑 ${ENEMIES[k].name}</b><small>보스 · ${trait(k) || '마지막에 등장'}</small></div>`).join('')}
+      </div>
+      <h3>🐱 추천 고양이 <small class="muted">${FAMILY_INFO[top].icon} ${FAMILY_INFO[top].name}에 강한 고양이 (+30%)</small></h3>
+      <div class="intel-recs">${recs.length ? recs.map((id) => `<span class="ir">${getWorld(`front-${id}`) ? `<img src="${getWorld(`front-${id}`)!.src}" alt="">` : ''}<small>${esc(CAT_BY_ID[id].name)}</small></span>`).join('') : '<p class="muted">아직 이 적에 강한 고양이가 없어요. 상자를 열어 만나 보세요!</p>'}</div>
+      <p class="muted">추천 고양이는 전투 중 NEW 카드로 나오면 먼저 데려가 주세요.</p>
+      <h3>🧭 진형 고르기 <small class="muted">모인 쪽 앞 적에게 +25% (반대쪽은 약해져요)</small></h3>
+      <div class="intel-forms">${FORMATIONS.map((f) => `<button class="if ${f.id === fm ? 'on' : ''}" data-act="formation" data-arg="${f.id}"><span>${f.icon}</span><b>${f.name}</b><small>${f.desc}</small>${f.best.includes(lane) ? '<em>👍 추천</em>' : ''}</button>`).join('')}</div>
+      <button class="btn gold intel-go" data-act="intel-go" ${isUnlocked(s, st) ? '' : 'disabled'}>⚔️ 이 작전으로 출전!</button>`);
   }
 
   private decorSlot = 0;

@@ -828,3 +828,28 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
   .cat-stage .side { flex-direction: row; }
   .cat-stage .nav-arrow { bottom: 4px; height: 38px; width: 30px; }
 }
+.intel-chip { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px auto 0; border: 2px solid #ffd84d88; border-radius: 99px; background: #2a1420cc; color: #ffe98a; font: inherit; font-size: 12px; padding: 3px 12px; flex-wrap: wrap; }
+.intel-chip span { color: #fff; font-size: 11px; background: #ffffff1a; border-radius: 99px; padding: 1px 7px; }
+.intel-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.intel-box { background: rgba(255,255,255,0.08); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.intel-box b { font-size: 13px; color: #ffe98a; }
+.intel-box small { font-size: 11px; opacity: 0.85; }
+.intel-enemies { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ie { display: flex; flex-direction: column; align-items: center; gap: 1px; background: rgba(255,255,255,0.07); border-radius: 10px; padding: 6px 2px; }
+.ie.boss { background: rgba(255,90,90,0.18); outline: 1px solid #ff8a8a; }
+.ie-face img { width: 40px; height: 40px; object-fit: contain; }
+.ie b { font-size: 12px; font-weight: normal; }
+.ie small { font-size: 10px; opacity: 0.85; text-align: center; }
+.intel-recs { display: flex; gap: 8px; flex-wrap: wrap; }
+.ir { display: flex; flex-direction: column; align-items: center; }
+.ir img { height: 54px; }
+.ir small { font-size: 11px; }
+.intel-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.if { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px; border: 0; border-radius: 12px; background: rgba(255,255,255,0.08); color: inherit; font: inherit; }
+.if span { font-size: 20px; }
+.if b { font-size: 13px; font-weight: normal; }
+.if small { font-size: 10px; opacity: 0.8; }
+.if.on { outline: 2px solid #ffd84d; background: rgba(255,216,77,0.15); }
+.if em { position: absolute; top: 4px; right: 6px; font-style: normal; font-size: 10px; color: #7dff9a; }
+.intel-go { width: 100%; margin-top: 10px; }
+.str-tags .vs { background: #ffe98a; color: #5a3340; }

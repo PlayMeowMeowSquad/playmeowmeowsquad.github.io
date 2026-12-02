@@ -612,6 +612,44 @@ function drawDecals(ctx: Ctx, decals: Decal[]): void {
   ctx.globalAlpha = 1;
 }
 
+/** 날씨 연출: 장마 빗줄기 · 정전 어둠 · 강풍 바람줄 */
+function drawWeather(ctx: Ctx, game: Game, t: number): void {
+  const id = game.weather.id;
+  if (id === 'rain') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(190,220,255,0.45)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < 46; i++) {
+      const x = ((i * 97.3 + t * 60) % (W + 60)) - 30;
+      const y = ((i * 53.7 + t * 620) % (CONFIG.barricadeY + 40)) + 20;
+      ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 16);
+    }
+    ctx.stroke();
+    ctx.restore();
+  } else if (id === 'blackout') {
+    const g = ctx.createLinearGradient(0, CONFIG.fieldTop, 0, CONFIG.barricadeY - 60);
+    g.addColorStop(0, 'rgba(8,6,24,0.78)'); g.addColorStop(0.55, 'rgba(8,6,24,0.45)'); g.addColorStop(1, 'rgba(8,6,24,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, CONFIG.fieldTop - 40, W, CONFIG.barricadeY - CONFIG.fieldTop - 20);
+  } else if (id === 'windy') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let i = 0; i < 7; i++) {
+      const y = CONFIG.fieldTop + 60 + i * 90 + Math.sin(t + i) * 10;
+      const x = ((i * 173 + t * 260) % (W + 200)) - 100;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 40, y - 8, x + 80, y); ctx.stroke();
+    }
+    ctx.restore();
+  } else if (id === 'festival') {
+    for (let i = 0; i < 14; i++) {
+      const x = (i * 41.3 + Math.sin(t + i) * 12) % W;
+      const y = ((i * 77.1 + t * 50) % (CONFIG.barricadeY - CONFIG.fieldTop)) + CONFIG.fieldTop;
+      ctx.fillStyle = ['#ff8fb4', '#ffd84d', '#8fd0ff', '#b6f09c'][i % 4];
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t * 2 + i); ctx.fillRect(-3, -1.5, 6, 3); ctx.restore();
+    }
+  }
+}
+
 /** 우리집 꾸미기: 테마 색·전구줄·소품·문패 (능력치 없음, 예쁘게!) */
 function drawDecor(ctx: Ctx, game: Game, t: number): void {
   const d = game.decor;
@@ -2037,6 +2075,11 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   if (game.stage.endless) text(ctx, `🌊 ${game.wave}`, 99, 30, 17, '#9fe3ff');
   else text(ctx, game.time >= game.stage.duration ? 'BOSS' : fmtTime(game.timeLeft), 99, 30, 17, game.timeLeft < 15 ? '#ff8a8a' : '#fff');
   text(ctx, game.stage.endless ? '♾️ 무한 모드' : `${game.stage.hard ? "🔥" : ""}St.${game.stage.no} · ${game.stage.name}`, 306, 30, 17, game.stage.hard ? "#ffb3a8" : game.stage.endless ? '#9fe3ff' : "#fff");
+  if (game.weather.id !== 'clear') {
+    const wt = `${game.weather.icon} ${game.weather.name}`;
+    roundRect(ctx, W / 2 - 52, 68, 104, 22, 11); ctx.fillStyle = 'rgba(20,30,60,0.55)'; ctx.fill();
+    text(ctx, wt, W / 2, 79, 12, '#d6ecff');
+  }
   if (game.heatLv > 0) {
     roundRect(ctx, 10, 70, 112, 24, 12); ctx.fillStyle = 'rgba(120,30,0,0.55)'; ctx.fill();
     text(ctx, `🔥 경보 ${game.heatLv}단계`, 66, 82, 13, '#ffc27a');
@@ -2804,6 +2847,7 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
   ctx.restore();
 
   drawAim(ctx, game, t);
+  drawWeather(ctx, game, t);
   drawHud(ctx, game, t, pressed);
   if (!game.choice && !game.pickAnim) drawSynergyHud(ctx, game);
   if (game.bossIntro && game.phase === 'playing') drawBossIntro(ctx, game);
