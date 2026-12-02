@@ -56,6 +56,8 @@ export interface ModDef {
   max: number;
   add?: Partial<WeaponParams>;
   mul?: Partial<WeaponParams>;
+  /** 진화(★) 이 단계 이상이어야 전투 카드에 나온다 */
+  star?: number;
 }
 
 export interface WeaponDef {
@@ -281,6 +283,36 @@ export const WEAPONS: Record<string, WeaponDef> = {
     ],
   },
 };
+
+/** 진화 갈래: 진화(★2, ★4)하면 전투 중 새 강화 카드가 열린다. 성장이 '숫자'가 아니라 '선택지'를 늘리게 */
+const BRANCH: Record<string, [string, string, Partial<WeaponParams> | undefined, Partial<WeaponParams> | undefined][]> = {
+  cheese: [['쌍권총 난사', '젤리탄을 한 발 더 쏴요', { count: 1 }, undefined], ['말랑 젤리 폭탄', '젤리탄 피해 +30%', undefined, { dmg: 1.3 }]],
+  godeungeo: [['가시 스크래처', '벽에 붙은 적이 가시에 찔려요', { thorns: 0.4 }, undefined], ['철벽 식빵', '받는 피해가 더 줄어요', { reduce: 0.08 }, undefined]],
+  huindungi: [['털실 세 갈래', '털실을 한 개 더 던져요', { count: 1 }, undefined], ['꿰뚫는 털실', '털실이 적을 더 많이 꿰뚫어요', { pierce: 3 }, undefined]],
+  chaos: [['쌍둥이 우다다', '한 줄 더 달려가요', { count: 1 }, undefined], ['넓은 우다다', '달리는 폭이 넓어져요', { width: 20 }, undefined]],
+  cheesetabby: [['대형 캣휠', '캣휠이 더 커져요', { radius: 10 }, undefined], ['고속 회전', '캣휠이 더 빨리 굴러가요', { speed: 60 }, undefined]],
+  tuxedo: [['급소 연구', '치명타가 더 자주 터져요', { crit: 0.15 }, undefined], ['방울 폭탄', '치명타 피해가 커져요', { critMul: 1 }, undefined]],
+  samsaek: [['정성 그루밍', '한 번에 더 많이 고쳐요', { repair: 0.01 }, undefined], ['빠른 손길', '더 자주 그루밍해요', undefined, { interval: 0.8 }]],
+  russianblue: [['깃털 폭풍', '깃털 장판이 넓어져요', { radius: 20 }, undefined], ['얼음 깃털', '적이 더 느려져요', { slow: 0.15 }, undefined]],
+  scottish: [['묵직한 엉덩이', '기절이 더 길어요', { stun: 0.5 }, undefined], ['충격파 확장', '엉덩방아 범위가 넓어져요', { range: 40 }, undefined]],
+  munchkin: [['양손 연타', '할퀴기를 한 번 더 해요', { count: 1 }, undefined], ['날카로운 발톱', '할퀴기 피해 +30%', undefined, { dmg: 1.3 }]],
+  persian: [['앙코르', '모두의 공격력이 더 올라가요', { buff: 0.04 }, undefined], ['합창', '골골송이 더 우렁차져요', { buff: 0.04 }, undefined]],
+  mainecoon: [['더 큰 앞발', '내려치는 범위가 넓어져요', { radius: 20 }, undefined], ['연속 강타', '한 번 더 내려쳐요', { count: 1 }, undefined]],
+  siamese: [['레이저 두 줄', '레이저를 한 줄 더 그어요', { count: 1 }, undefined], ['굵은 레이저', '레이저가 굵어져요', { width: 16 }, undefined]],
+  cow: [['츄르 두 개', '츄르 폭탄을 하나 더 던져요', { count: 1 }, undefined], ['대형 츄르', '폭발 범위가 넓어져요', { radius: 18 }, undefined]],
+  americanshort: [['쥐돌이 둘', '쥐돌이를 하나 더 던져요', { count: 1 }, undefined], ['멀리 던지기', '쥐돌이가 더 멀리 날아가요', { range: 100 }, undefined]],
+  abyssinian: [['덫 장인', '덫을 2개 더 깔아요', { count: 2 }, undefined], ['큰 털뭉치', '덫 폭발이 커져요', { radius: 18 }, undefined]],
+  norwegian: [['더 튀는 정전기', '정전기가 3번 더 튀어요', { jumps: 3 }, undefined], ['고압 정전기', '정전기 피해 +30%', undefined, { dmg: 1.3 }]],
+  ragdoll: [['두꺼운 쿠션', '보호막이 두꺼워져요', { shield: 0.03 }, undefined], ['빠른 꾹꾹이', '더 자주 쿠션을 만들어요', undefined, { interval: 0.8 }]],
+  bengal: [['사냥 본능', '더 많은 적을 한 번에 처치해요', { execute: 0.08 }, undefined], ['넓은 덮치기', '덮치는 범위가 넓어져요', { radius: 18 }, undefined]],
+  sphynx: [['넓은 분사', '물줄기 각도가 넓어져요', { cone: 0.12 }, undefined], ['고압 물줄기', '물줄기가 더 멀리 가요', { range: 100 }, undefined]],
+};
+for (const [id, list] of Object.entries(BRANCH)) {
+  const w = WEAPONS[id];
+  if (!w) continue;
+  list.forEach(([name, desc, add, mul], i) => w.mods.push({ ...m(`star${i ? 4 : 2}`, name, desc, 2, add, mul), star: i ? 4 : 2 }));
+}
+
 
 /** 스킬 레벨 = 1(합류) + 고른 강화 수 */
 export function applyMods(w: WeaponDef, picks: Record<string, number>): WeaponParams {

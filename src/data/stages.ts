@@ -40,6 +40,8 @@ export interface StageDef {
   endless?: boolean;
   /** 지옥 무한: 처음부터 강하고 웨이브마다 더 빨리 세진다 */
   hell?: boolean;
+  /** 주간 도전 (전투력 동기화) */
+  weekly?: boolean;
 }
 
 const b = (t: number, kind: EnemyKind, count: number): Burst => ({ t, kind, count });

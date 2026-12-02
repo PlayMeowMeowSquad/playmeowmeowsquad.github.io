@@ -27,6 +27,13 @@ export interface SaveData {
   version: 1;
   /** 친구 초대: 나를 초대한 친구 / 초대 보상 받았는지 / 내가 초대해서 받은 보상 수 */
   invitedBy?: string;
+  /** 도전 단계 선택값 · 스테이지별 최고 도전 단계 · 달성한 도전 과제 */
+  challenge?: number;
+  chBest?: Record<string, number>;
+  feats?: Record<string, boolean>;
+  /** 주간 도전: 주 · 최고 점수 · 보상 받음 · 로비에서 선택 */
+  weekly?: { week: string; best: number; rewarded: boolean };
+  weeklySel?: boolean;
   /** 이미 알려 준 새 기능 */
   seenFeat?: string[];
   /** 고양이 성격 (대장만 직접 고름, 나머지는 기본값) */

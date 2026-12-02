@@ -9,6 +9,7 @@ import { bonuses } from './meta/items';
 import { applyResult, isUnlocked } from './meta/rewards';
 import { INVITE, UUID_RE } from './meta/invite';
 import { stageWeather } from './data/tactics';
+import { WEEKLY_SYNC, weeklyStage } from './data/challenge';
 import { today } from './meta/gacha';
 import { applySnap, clearSnap, loadSnap, snapBattle, type BattleSnap } from './resume';
 import { loadSave, writeSave, type SaveData } from './meta/save';
@@ -54,10 +55,11 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   const best = resume ? resume.best : Math.max(0, ...Object.keys(save.stages).filter((k) => !k.endsWith('h')).map((k) => Number(k.slice(1)) || 0));
   // 'inf' / 'infh' (지옥) 뒤에 ':시작웨이브'
   const [sid, startW] = stageId.split(':');
-  const stage = sid === 'inf' || sid === 'infh' ? endlessStage(best, sid === 'infh') : getStage(sid);
+  const wk = sid === 'weekly' ? weeklyStage() : null;
+  const stage = wk ?? (sid === 'inf' || sid === 'infh' ? endlessStage(best, sid === 'infh') : getStage(sid));
   if (!stage) return;
   // 2장에 처음 들어가면 짧은 컷씬
-  if (stage.no >= 11 && !save.ch2Seen) {
+  if (stage.no >= 11 && !save.ch2Seen && !stage.weekly) {
     canvas.hidden = true;
     game = null;
     story.play(() => { save.ch2Seen = true; writeSave(save); startBattle(stageId); }, ch2Cuts());
@@ -65,8 +67,19 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   }
   applyLayout(window.innerWidth, window.innerHeight);
   layoutButtons(CONFIG.height);
-  if (!stage.endless) save.selectedStage = stage.id.replace(/h$/, '');
-  game = new Game(stage, buildSquad(save.cats), bonuses(save), save.seen, save.base);
+  if (!stage.endless && !stage.weekly) save.selectedStage = stage.id.replace(/h$/, '');
+  if (wk) {
+    // 주간 도전: 모두 같은 세기 (레벨·진화 고정, 장비·우리집·친밀도 없음) → 실력과 조합으로만 겨룬다
+    const synced = Object.fromEntries(Object.keys(save.cats).map((id) => [id, { level: WEEKLY_SYNC.level, stars: WEEKLY_SYNC.stars, shards: 0 }]));
+    game = new Game(stage, buildSquad(synced), undefined, save.seen, undefined);
+    game.challenge = wk.chLv;
+  } else {
+    game = new Game(stage, buildSquad(save.cats), bonuses(save), save.seen, save.base);
+    // 도전 단계: 한 번 깬 판에서만, 그 판 최고 기록 +1까지
+    if (!stage.endless && (save.stages[stage.id] ?? 0) > 0) game.challenge = Math.min(save.challenge ?? 0, (save.chBest?.[stage.id] ?? 0) + 1);
+    // 별 3개 받은 판을 다시 하면 냥냥 경보가 5단계까지 오른다 (강한 팀일수록 더 바쁘고 보상도 크게)
+    if ((save.stages[stage.id] ?? 0) >= 3) game.heatCap = 5;
+  }
   game.tutorial = !save.tutorialDone;
   // 첫 튜토리얼 판은 천천히(1배), 그다음부터는 기본 2배
   game.speed = game.tutorial ? 1 : savedSpeed();

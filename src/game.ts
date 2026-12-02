@@ -9,6 +9,7 @@ import { GENERIC, applyMods, rally, type GenericCard, type WeaponDef, type Weapo
 import type { Bonus } from './meta/items';
 import { bondLevel, catStats } from './meta/progression';
 import type { DecorState } from './data/decor';
+import { featFor, type FeatDef } from './data/challenge';
 import { AWAKEN_WINDOW, traitOf, type TraitDef, type TraitId } from './data/traits';
 import { CAT_VS, VS_BONUS, WEATHERS, ZONE_BONUS, ZONE_RANGE, familyOf, formationX, laneFrac, stageLane, type Formation, type Lane, type Weather } from './data/tactics';
 import { BUGS, TURRETS, WALL, emptyBase, turretMul, type BaseState, type TurretId } from './data/base';
@@ -149,7 +150,7 @@ export type Card =
   | { type: 'generic'; id: GenericCard };
 
 export type Phase = 'playing' | 'victory' | 'defeat';
-export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; comeback?: boolean; awakens?: number; startWave?: number; hell?: boolean; heat?: number; maxCombo?: number; ffCoins?: number; thiefLost?: boolean; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
+export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; challenge?: number; feat?: string; featDone?: boolean; minHp?: number; comeback?: boolean; awakens?: number; startWave?: number; hell?: boolean; heat?: number; maxCombo?: number; ffCoins?: number; thiefLost?: boolean; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
 
 /** 필살기: 쿨타임(초), 폭주 지속(초), 공격 속도 배율, 피해 배율 */
 export const ULT_CD = 32;
@@ -293,6 +294,12 @@ export class Game {
   weather: Weather = WEATHERS.clear;
   /** 지금 배너가 끝나면 띄울 배너 */
   nextBanner: { text: string; t: number } | null = null;
+  /** 도전 단계 (0~10, 누적 규칙) · 경보 최고 단계 · 이 판의 도전 과제 */
+  challenge = 0;
+  heatCap = 3;
+  feat: FeatDef | null = null;
+  featDone = false;
+  ch(n: number): boolean { return this.challenge >= n; }
   /** 결과 화면: 고양이별 피해 표 펼침 */
   showStats = false;
   /** 고양이 성격 붙이기 (main에서 저장값으로) */
@@ -316,6 +323,7 @@ export class Game {
   constructor(readonly stage: StageDef, entries: SquadEntry[], bonus?: Bonus, seen: string[] = [], base?: BaseState) {
     this.base = base ?? emptyBase();
     this.lane = stageLane(stage);
+    this.feat = featFor(stage);
     this.seen = new Set(seen);
     this.bonus = bonus ?? { atk: 0, hp: 0, speed: 0, reduce: 0, xp: 0, coin: 0, collection: 0 };
     let hp = stage.baseHp;
@@ -540,7 +548,7 @@ export class Game {
     this.rallyUses++;
     if (this.tutorial && this.tutStep === 1) this.tutStep = 2;
     const r = this.heroRally;
-    this.rallyCd = r.cd;
+    this.rallyCd = r.cd * (this.ch(8) ? 2 : 1);
     this.rallyT = r.dur;
     this.repair(this.maxHp * r.heal);
     this.banner = { text: `📣 ${this.hero.def.name}의 꾹꾹이 응원!`, t: 1.4 };
@@ -616,7 +624,7 @@ export class Game {
     const newW = Math.min(3, 6 / Math.max(1, waiting.length));
     for (const m of this.squad) {
       if (m.level === 0) { if (joined < MAX_JOIN && (m.backAt ?? 0) <= this.time) pool.push({ card: { type: 'new', slot: m.slot }, w: newW }); continue; }
-      const open = m.weapon.mods.filter((x) => (m.picks[x.id] ?? 0) < x.max);
+      const open = m.weapon.mods.filter((x) => (m.picks[x.id] ?? 0) < x.max && (x.star ?? 0) <= m.owned.stars);
       // 갈래 강화를 전부 찍으면 각성 카드 (나오면 꼭 눈에 띄게 높은 확률)
       if (!open.length && !m.evolved) { pool.push({ card: { type: 'evolve', slot: m.slot }, w: 6 }); continue; }
       for (const mod of open) pool.push({ card: { type: 'mod', slot: m.slot, mod: mod.id, next: (m.picks[mod.id] ?? 0) + 1 }, w: 2.4 / Math.max(1.5, open.length) + 0.3 });
@@ -704,7 +712,7 @@ export class Game {
     if (ratio < 0.5) this.heat -= dt / 3;
     else if (ratio < 0.8 || this.time - this.lastHurtT < 3) this.heat -= dt / 8;
     else if (this.progress > 0.2 && this.time - this.lastHurtT > 6) this.heat += dt / 20;
-    this.heat = Math.max(0, Math.min(Game.HEAT_MAX, this.heat));
+    this.heat = Math.max(0, Math.min(this.heatCap, this.heat));
     const lv = this.heatLv;
     if (lv > before) {
       this.banner = { text: `🔥 냥냥 경보 ${lv}단계! 적 강화 · 코인 +${lv * 15}%`, t: 2.2 };
@@ -717,21 +725,23 @@ export class Game {
     this.phase = victory ? 'victory' : 'defeat';
     this.sfx(victory ? 'win' : 'lose');
     this.choice = null;
+    if (victory && this.feat) this.featDone = this.feat.check({ thiefSeen: this.thiefDone, thiefLost: this.thiefLost, rallyUses: this.rallyUses, awakens: this.awakens, maxCombo: this.maxCombo, minHp: this.minHpRatio, bellUsed: this.bellUsed, timeSaved: this.timeSaved });
     if (victory && this.timeSaved > 1) { this.ffCoins = Math.round(this.timeSaved * this.stage.reward.coins / 300); this.bonusCoins += this.ffCoins; }
     if (victory && this.weather.id === 'fishparty') this.bonusCoins += Math.round(this.stage.reward.coins * 0.3);
     if (victory && this.heatMax > 0) this.bonusCoins += Math.round(this.stage.reward.coins * 0.15 * this.heatMax);
     const ratio = this.hp / this.maxHp;
     const stars = !victory ? 0 : ratio >= 0.7 ? 3 : ratio >= 0.35 ? 2 : 1;
-    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, comeback: victory && this.bellUsed, awakens: this.awakens, startWave: this.startWave, hell: !!this.stage.hell, heat: this.heatMax, maxCombo: this.maxCombo, ffCoins: this.ffCoins, thiefLost: this.thiefLost, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
+    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, challenge: this.challenge, feat: this.feat?.id, featDone: this.featDone, minHp: this.minHpRatio, comeback: victory && this.bellUsed, awakens: this.awakens, startWave: this.startWave, hell: !!this.stage.hell, heat: this.heatMax, maxCombo: this.maxCombo, ffCoins: this.ffCoins, thiefLost: this.thiefLost, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
   }
 
   // ───────────── 출현 ─────────────
 
   /** 날씨에 따른 적 이동 속도 */
   private weatherSpeed(d: EnemyDef): number {
-    if (this.weather.id === 'rain') return 0.85;
-    if (this.weather.id === 'windy' && d.flying) return 1.3;
-    return 1;
+    const k = this.ch(10) ? 1.2 : 1;
+    if (this.weather.id === 'rain') return 0.85 * k;
+    if (this.weather.id === 'windy' && d.flying) return 1.3 * k;
+    return k;
   }
 
   private pickKind(mix: Mix): EnemyKind {
@@ -756,17 +766,17 @@ export class Game {
   private spawn(kind: EnemyKind, x = 30 + laneFrac(this.lane) * (W - 60), y = CONFIG.fieldTop - 20, worth = this.pack): Enemy {
     const def = ENEMIES[kind];
     const hk = this.heatLv;
-    const mul = this.stage.mul * (1 + this.progress * 1.1) * this.waveMul * (1 + (def.boss ? 0 : 0.12) * hk) * (this.weather.id === 'blackout' ? 0.9 : 1) * 1.12; // 1.12: 상성(+30%) 도입만큼 적도 조금 단단하게 // 시간이 갈수록, 경보가 오를수록 강해짐
+    const mul = this.stage.mul * (1 + this.progress * 1.1) * this.waveMul * (1 + (def.boss ? 0 : 0.12) * hk) * (this.weather.id === 'blackout' ? 0.9 : 1) * 1.12 * (this.ch(2) ? 1.2 : 1) * (this.ch(9) ? 1.2 : 1); // 1.12: 상성(+30%) 도입만큼 적도 조금 단단하게 // 시간이 갈수록, 경보가 오를수록 강해짐
     const w = def.boss ? 1 : worth;
     const e: Enemy = {
       uid: this.nextUid++, def, x, y, baseX: x,
-      hp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), maxHp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), atk: def.atk * this.stage.mul * (def.boss ? Math.pow(this.waveMul, 0.6) : this.waveMul) * (1 + 0.04 * hk) * HORDE.atk * Math.pow(w, 0.7),
+      hp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), maxHp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), atk: def.atk * this.stage.mul * (def.boss ? Math.pow(this.waveMul, 0.6) : this.waveMul) * (1 + 0.04 * hk) * (this.ch(7) ? 1.25 : 1) * HORDE.atk * Math.pow(w, 0.7),
       atkTimer: 0, attacking: false, slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0,
       animT: Math.random() * 10, dead: false, deathT: 0,
     };
     e.worth = w;
     // 엘리트: 5스테이지부터 가끔 (체력 2.5배 + 특수 능력)
-    if (!def.boss && !def.flee && kind !== 'thief' && (this.stage.endless ? (this.stage.hell ? Math.random() < Math.min(0.2, 0.05 + this.wave * 0.012) : this.wave >= 3 && Math.random() < 0.08) : this.stage.no >= 5 && Math.random() < 0.06)) {
+    if (!def.boss && !def.flee && kind !== 'thief' && (this.stage.endless ? (this.stage.hell ? Math.random() < Math.min(0.2, 0.05 + this.wave * 0.012) : this.wave >= 3 && Math.random() < 0.08) : (this.stage.no >= 5 || this.ch(1)) && Math.random() < (this.ch(1) ? 0.12 : 0.06))) {
       const ks: EliteKind[] = ['shield', 'invis', 'split', 'blink'];
       e.elite = ks[Math.floor(Math.random() * ks.length)];
       e.hp *= 2.5; e.maxHp *= 2.5;
@@ -778,6 +788,7 @@ export class Game {
     if (def.boss) { e.hp /= HORDE.hp; e.maxHp /= HORDE.hp; e.atk /= HORDE.atk; }
     // 무한 모드 보스: 한 방에 바리케이드를 날리지 않게 (최대 체력의 7%까지)
     if (def.boss && this.stage.endless) e.atk = Math.min(e.atk, this.maxHp * 0.07);
+    if (def.boss && this.ch(6)) e.rage = true;
     if (!this.seen.has(kind)) {
       this.seen.add(kind);
       this.discovered.push(kind);
@@ -1334,7 +1345,7 @@ export class Game {
   /** 집사 비상벨: 바리케이드가 25% 아래로 떨어지면 판마다 한 번. 참치캔 폭탄으로 화면 정리 + 회복 */
   bellUsed = false;
   bellAt = -1;
-  get bellReady(): boolean { return !this.tutorial && !this.bellUsed && this.phase === 'playing' && this.hp > 0 && this.hp < this.maxHp * 0.25; }
+  get bellReady(): boolean { return !this.tutorial && !this.ch(3) && !this.bellUsed && this.phase === 'playing' && this.hp > 0 && this.hp < this.maxHp * 0.25; }
   useBell(): boolean {
     if (!this.bellReady) return false;
     this.bellUsed = true;
@@ -1409,6 +1420,7 @@ export class Game {
     const st = this.stage;
     const d = ENEMIES[kind];
     if (st.endless || this.tutorial) return false;
+    if (this.ch(5) && !d.boss && kind !== 'slingrat' && Math.random() < 0.1) { this.spawnCapped('slingrat'); return true; }
     if (kind === 'spider' && st.no >= 5 && Math.random() < 0.35) {
       const e = this.spawn(kind, 40 + Math.random() * (W - 80), CONFIG.fieldTop - 30);
       e.dropTo = CONFIG.barricadeY - 260 - Math.random() * 160;
@@ -1439,7 +1451,7 @@ export class Game {
     if (this.tutorial || this.stage.no < 2 || this.bossIntro && this.time - this.bossIntro.at < 3) return;
     this.mishapT -= dt;
     if (this.mishapT > 0) return;
-    this.mishapT = (18 + Math.random() * 12) * (this.weather.id === 'fishparty' ? 0.5 : 1);
+    this.mishapT = (18 + Math.random() * 12) * (this.weather.id === 'fishparty' ? 0.5 : 1) * (this.ch(4) ? 0.55 : 1);
     const cand = this.squad.filter((m) => m.slot !== 0 && m.level > 0 && !m.mishap && m.ultT <= 0);
     if (!cand.length || this.squad.some((m) => m.mishap)) return;
     const m = cand[Math.floor(Math.random() * cand.length)];

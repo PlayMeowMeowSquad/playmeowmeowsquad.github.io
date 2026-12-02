@@ -4,6 +4,7 @@ import type { BattleResult } from '../game';
 import { bonuses, playerLevel, randomItem } from './items';
 import { BOND_TUNA, HERO_SHARDS_PER_CLEAR, bondLevel } from './progression';
 import { CAT_BY_ID } from '../data/cats';
+import { FEAT_TUNA, chRewardMul, weekKey, weeklyScore } from '../data/challenge';
 import type { Item, SaveData } from './save';
 
 export interface Reward {
@@ -16,6 +17,9 @@ export interface Reward {
   /** 무한 모드: 이번 웨이브와 최고 기록 갱신 여부 */
   wave?: number;
   newBest?: boolean;
+  /** 도전 과제 달성 참치 · 주간 도전 점수 */
+  featTuna?: number;
+  weekly?: { score: number; best: number; newBest: boolean; firstWin: boolean };
   /** 친밀도 단계가 오른 고양이 [이름, 새 단계] */
   bondUps?: [string, number][];
   bondTuna?: number;
@@ -90,6 +94,21 @@ export function applyResult(save: SaveData, stage: StageDef, res: BattleResult):
     if (newBest) { if (res.hell) save.endlessHellBest = wave; else save.endlessBest = wave; }
     return { coins, tuna, yarn, exp, heroShards: 0, firstClear: false, newStars: 0, items: [], ...extra, wave, newBest };
   }
+  if (stage.weekly) {
+    // 주간 도전: 점수 기록 + 이번 주 첫 승리 보상 (스테이지 기록에는 남기지 않음)
+    const wk = weekKey();
+    if (save.weekly?.week !== wk) save.weekly = { week: wk, best: 0, rewarded: false };
+    const score = weeklyScore({ victory: res.victory, progress: res.progress, kills: res.kills, maxCombo: res.maxCombo, minHp: res.minHp ?? 0 });
+    const newBest = score > save.weekly.best;
+    if (newBest) save.weekly.best = score;
+    const firstWin = res.victory && !save.weekly.rewarded;
+    if (firstWin) save.weekly.rewarded = true;
+    const coins = Math.round((res.victory ? 800 : 150) * coinMul) + (res.bonusCoins ?? 0);
+    const tuna = firstWin ? 150 : 0;
+    const yarn = res.victory ? 15 : 3;
+    save.coins += coins; save.tuna += tuna; save.yarn += yarn;
+    return { coins, tuna, yarn, exp, heroShards: 0, firstClear: false, newStars: 0, items: [], ...extra, weekly: { score, best: save.weekly.best, newBest, firstWin } };
+  }
   const prevStars = save.stages[stage.id] ?? 0;
   const bonus = res.bonusCoins ?? 0; // 황금쥐 코인 (아래 coins에 포함)
   if (!res.victory) {
@@ -101,8 +120,14 @@ export function applyResult(save: SaveData, stage: StageDef, res: BattleResult):
   }
   const firstClear = prevStars === 0;
   const newStars = Math.max(0, res.stars - prevStars);
-  const coins = Math.round((firstClear ? stage.reward.coins : stage.reward.coins * 0.4) * coinMul * (res.thiefLost ? 0.85 : 1)) + bonus;
-  const tuna = (firstClear ? stage.reward.tuna : 0) + newStars * 20;
+  const chMul = chRewardMul(res.challenge ?? 0);
+  const coins = Math.round((firstClear ? stage.reward.coins : stage.reward.coins * 0.4) * coinMul * (res.thiefLost ? 0.85 : 1) * chMul) + bonus;
+  // 도전 과제: 처음 달성하면 참치
+  const feats = (save.feats ??= {});
+  const featTuna = res.featDone && res.feat && !feats[stage.id] ? FEAT_TUNA * (stage.hard ? 2 : 1) : 0;
+  if (featTuna) feats[stage.id] = true;
+  if ((res.challenge ?? 0) > 0) { const cb = (save.chBest ??= {}); cb[stage.id] = Math.max(cb[stage.id] ?? 0, res.challenge ?? 0); }
+  const tuna = Math.round(((firstClear ? stage.reward.tuna : 0) + newStars * 20) * chMul) + featTuna + Math.round(10 * (res.challenge ?? 0));
   const yarn = 3 + stage.no + res.stars;
   const heroShards = HERO_SHARDS_PER_CLEAR;
   save.coins += coins;
@@ -113,5 +138,5 @@ export function applyResult(save: SaveData, stage: StageDef, res: BattleResult):
   // 장비 드롭: 1개 + 별 3개면 1개 더 + 첫 클리어 1개 더
   const n = 1 + (res.stars >= 3 ? 1 : 0) + (firstClear ? 1 : 0);
   const items = Array.from({ length: n }, () => randomItem(save, stage.no + (stage.hard ? 6 : 0)));
-  return { coins, tuna, yarn, exp, heroShards, firstClear, newStars, items, ...extra };
+  return { coins, tuna, yarn, exp, heroShards, firstClear, newStars, items, ...extra, featTuna };
 }

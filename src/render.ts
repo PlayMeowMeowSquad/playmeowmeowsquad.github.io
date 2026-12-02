@@ -2738,12 +2738,16 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
     if ((res.maxCombo ?? 0) >= 25) ex.push(`💥 최대 콤보 ${res.maxCombo}`);
     if (res.thiefLost) ex.push('😾 츄르 도둑 놓침 -15%');
     if (res.awakens) ex.push(`✨ 각성 ${res.awakens}회`);
+    if (res.challenge) ex.push(`🔥 도전 Lv.${res.challenge}`);
+    if (res.featDone) ex.push('🎖 도전 과제 달성!');
     if (res.comeback) {
       const tr = getWorld('emg-trophy');
       if (tr) ctx.drawImage(tr, W / 2 + 120, 196, 64, 64);
       text(ctx, '역전승!', W / 2 + 152, 270, 16, '#ffd84d');
     }
     if (ex.length) text(ctx, ex.join(' · '), W / 2, 372, 13, '#ffc27a');
+  } else if (game.stage.weekly) {
+    text(ctx, '아쉬워요!', W / 2, 268, 44, '#ffb3a8');
   } else if (game.stage.endless) {
     const rv = reward as (RewardView & { wave?: number; newBest?: boolean }) | null;
     text(ctx, `🌊 WAVE ${res.wave ?? game.wave}`, W / 2, 270, 52, '#9fe3ff');
@@ -2757,6 +2761,8 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
     } else text(ctx, '고양이를 키우고 새 고양이를 모아서 다시 도전!', W / 2, 345, 17, '#fff');
   }
   text(ctx, `처치 ${res.kills} · 레벨 ${game.level} · ${Math.round(res.progress * 100)}% 진행`, W / 2, 400, 16, '#ffd6e4');
+  const wkv = (reward as { weekly?: { score: number; best: number; newBest: boolean } } | null)?.weekly;
+  if (wkv) text(ctx, `🏅 점수 ${wkv.score.toLocaleString()}${wkv.newBest ? ' · 이번 주 최고!' : ` · 최고 ${wkv.best.toLocaleString()}`}`, W / 2, 126, 20, '#ffd84d');
   if (reward) {
     roundRect(ctx, 50, 425, W - 100, 132, 18);
     ctx.fillStyle = 'rgba(255,255,255,0.12)';

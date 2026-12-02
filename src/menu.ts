@@ -13,6 +13,7 @@ import { TRAITS, TRAIT_IDS, traitOf, type TraitId } from './data/traits';
 import { INVITE } from './meta/invite';
 import { FEATURE_NAME, has, markSeen, newlyUnlocked } from './meta/unlock';
 import { smartCount, smartUp } from './meta/smartup';
+import { CH_MAX, CH_RULES, FEAT_TUNA, WEEKLY_SYNC, chRewardMul, featFor, weekKey, weeklyStage } from './data/challenge';
 import { CAT_VS, FAMILY_INFO, FORMATIONS, LANE_INFO, familyOf, stageLane, stageWeather, type Family, type Formation } from './data/tactics';
 import { ENEMIES, type EnemyKind } from './data/enemies';
 import { TURRETS, WALL, turretMul, type TurretId } from './data/base';
@@ -315,7 +316,10 @@ export class Menu {
       case 'toggle-sfx': sound.setSfx(!sound.sfxOn); this.openSettings(); break;
       case 'toggle-music': sound.setMusic(!sound.musicOn); this.openSettings(); break;
       case 'tab': this.tab = arg as Tab; this.closeModal(); this.render(); break;
+      case 'challenge': this.openChallenge(); break;
+      case 'ch-set': s.challenge = Number(arg); this.commit(); this.openChallenge(); break;
       case 'start': {
+        if (arg === 'weekly') { this.onStart('weekly'); break; }
         if (arg === 'inf') {
           const hell = !!s.endlessHell && (s.endlessBest ?? 0) >= HELL_UNLOCK;
           const cps = endlessCheckpoints((hell ? s.endlessHellBest : s.endlessBest) ?? 0);
@@ -343,9 +347,10 @@ export class Menu {
       case 'select-stage': s.selectedStage = arg; this.tab = 'battle'; this.commit(); break;
       case 'mode':
         if (arg === 'inf') {
-          if ((s.stages[ENDLESS_UNLOCK] ?? 0) <= 0) { this.toast('St.5를 깨면 무한 모드가 열려요!'); break; }
-          s.endlessSel = true;
-        } else { s.endlessSel = false; s.hardMode = arg === 'hard'; }
+          if ((s.stages[ENDLESS_UNLOCK] ?? 0) <= 0) { this.toast('5단계를 깨면 무한 모드가 열려요!'); break; }
+          s.endlessSel = true; s.weeklySel = false;
+        } else if (arg === 'weekly') { s.weeklySel = true; s.endlessSel = false; }
+        else { s.endlessSel = false; s.weeklySel = false; s.hardMode = arg === 'hard'; }
         this.commit();
         break;
       case 'cat-prev': this.catIdx = (this.catIdx + CATS.length - 1) % CATS.length; this.render(); break;
@@ -1039,7 +1044,15 @@ export class Menu {
     const team = [HERO_ID, ...CATS.filter((c) => !c.hero && s.cats[c.id]).map((c) => c.id)];
     const infOpen = (s.stages[ENDLESS_UNLOCK] ?? 0) > 0;
     const inf = !!s.endlessSel && infOpen;
-    const head = inf ? `
+    const wkSel = !!s.weeklySel && has(s, 'modes') && !inf;
+    const wst = weeklyStage();
+    const wkRec = s.weekly?.week === weekKey() ? s.weekly : null;
+    const head = wkSel ? `
+        <div class="area">🏆 ${weekKey()} · 이번 주 모두 같은 판 · 같은 규칙</div>
+        <div class="stage-title"><h1>${esc(wst.name)}</h1></div>
+        <div class="pill">🐾 모든 고양이 Lv.${WEEKLY_SYNC.level} ★${WEEKLY_SYNC.stars}로 맞춤 · 장비·우리집 없음 · 실력 승부!</div>
+        <div class="wk-rules">${CH_RULES.slice(1, wst.chLv + 1).map((r) => `<span>${r.icon} ${r.name}</span>`).join('')}</div>
+        <div class="pill wk-best">🏅 이번 주 최고 점수 ${fmt(wkRec?.best ?? 0)}${wkRec?.rewarded ? ' · 첫 승리 보상 받음' : ' · 첫 승리 🐟150'}</div>` : inf ? `
         <div class="area">♾️ 끝없이 몰려오는 찍찍 도적단 · ${WAVE_SEC}초마다 다음 웨이브</div>
         ${((hell, best) => `
         <div class="inf-modes">
@@ -1056,18 +1069,21 @@ export class Menu {
           <button class="stage-arrow" data-act="stage-next" ${st.no === STAGES.length ? 'disabled' : ''}>▶</button>
         </div>
         <div class="pill">⏱ ${fmtTime(st.duration)} 버티기${isBoss ? ' · 💀 마지막에 보스' : ''}</div>
+        ${((f) => f ? `<div class="feat-line ${s.feats?.[st.id] ? 'done' : ''}">🎖 ${f.text} ${s.feats?.[st.id] ? '✅' : `<small>🐟${FEAT_TUNA * (st.hard ? 2 : 1)}</small>`}</div>` : '')(featFor(st))}
+        ${has(s, 'modes') && best > 0 ? `<button class="ch-chip" data-act="challenge">🔥 도전 Lv.${Math.min(s.challenge ?? 0, (s.chBest?.[st.id] ?? 0) + 1)} <small>${(s.chBest?.[st.id] ?? 0) ? `최고 Lv.${s.chBest![st.id]}` : '더 어렵게, 보상은 더 많이'}</small></button>` : ''}
         ${!has(s, 'intel') ? '' : ((w, ln, fm) => `<button class="intel-chip" data-act="intel">🔍 작전 회의 <span>${w.icon} ${w.name}</span><span>${ln.icon} ${ln.name}</span><span>🧭 ${fm.name}</span></button>`)(stageWeather(st, today()), LANE_INFO[stageLane(st)], FORMATIONS.find((f) => f.id === (s.formation ?? 'wide'))!)}`;
     return `
       <section class="stage-head ${st.hard && !inf ? 'hard' : ''} ${inf ? 'endless' : ''}">
         <div class="mode-toggle" ${has(s, 'modes') ? '' : 'hidden'}>
-          <button class="${st.hard || inf ? '' : 'on'}" data-act="mode" data-arg="normal">보통</button>
-          <button class="${st.hard && !inf ? 'on' : ''}" data-act="mode" data-arg="hard">🔥 어려움</button>
+          <button class="${st.hard || inf || wkSel ? '' : 'on'}" data-act="mode" data-arg="normal">보통</button>
+          <button class="${st.hard && !inf && !wkSel ? 'on' : ''}" data-act="mode" data-arg="hard">🔥 어려움</button>
           <button class="${inf ? 'on' : ''} ${infOpen ? '' : 'locked'}" data-act="mode" data-arg="inf">${infOpen ? '♾️ 무한' : '🔒 무한'}</button>
+          <button class="${wkSel ? 'on' : ''}" data-act="mode" data-arg="weekly">🏆 주간</button>
         </div>${head}
       </section>
       <section class="diorama">
         <canvas data-anim="stage" data-stage="${st.id}"></canvas>
-        ${unlocked || inf ? '' : `<div class="lock-cover">🔒<small>${st.hard ? '보통을 깨고 이전 판 어려움도 깨면 열려요' : '이전 스테이지를 클리어하면 열려요'}</small></div>`}
+        ${unlocked || inf || wkSel ? '' : `<div class="lock-cover">🔒<small>${st.hard ? '보통을 깨고 이전 판 어려움도 깨면 열려요' : '이전 스테이지를 클리어하면 열려요'}</small></div>`}
         ${getWorld(`front-${HERO_ID}`) ? `<img class="home-hero" src="${getWorld(`front-${HERO_ID}`)!.src}" alt="">` : ''}
         <div class="side left">
           ${has(s, 'base') ? `<button class="side-btn" data-act="base"><span>${iconHtml('btn-base', '🏰')}</span><small>우리집</small>${baseUpReady(s) ? '<i class="dot"></i>' : ''}</button>` : ''}
@@ -1084,8 +1100,8 @@ export class Menu {
         ${chest(3, `${TUNA()}20 · 장비+1`)}
       </section>`}
  ${(() => { const a = lobbyAdvice(s)[0]; return a ? `<button class="next-step" data-act="${a.act}" data-arg="${a.arg ?? ''}"><span>다음 할 일</span>${a.text}<b>›</b></button>` : ''; })()}
-      <button class="start-btn" data-act="start" data-arg="${inf ? 'inf' : st.id}" ${unlocked || inf ? '' : 'disabled'}>
-        <span>${inf ? '도전!' : '집 지키러 출동!'}</span><small>🐾 ${esc(CAT_BY_ID[HERO_ID].name)}${team.length > 1 ? ` 외 ${team.length - 1}마리` : ''}</small>
+      <button class="start-btn" data-act="start" data-arg="${wkSel ? 'weekly' : inf ? 'inf' : st.id}" ${unlocked || inf || wkSel ? '' : 'disabled'}>
+        <span>${wkSel ? '주간 도전!' : inf ? '도전!' : '집 지키러 출동!'}</span><small>🐾 ${esc(CAT_BY_ID[HERO_ID].name)}${team.length > 1 ? ` 외 ${team.length - 1}마리` : ''}</small>
       </button>
       ${team.length <= 1 ? '' : `<button class="team-strip" data-act="tab" data-arg="cats">
         <canvas class="mini-face" data-face="${HERO_ID}"></canvas>
@@ -1385,8 +1401,8 @@ export class Menu {
       <button class="x" data-act="close">✕</button>
       <h2>${wIcon(def)} ${esc(def.skillName)} <small>${def.name}</small></h2>
       <p class="muted">${esc(w.intro)}</p>
-      <p class="muted">전투 중 NEW 카드로 합류한 뒤, 아래 강화 중에서 골라 키워요. 고양이 레벨과 성급(★)은 기본 위력을 올려요.</p>
-      <ul class="skill">${w.mods.map((x) => `<li class="cur">${esc(x.name)} <small>(최대 ${x.max}회)</small><br><span class="muted">${esc(x.desc)}</span></li>`).join('')}</ul>
+      <p class="muted">전투 중 NEW 카드로 합류한 뒤, 아래 강화 중에서 골라 키워요. 고양이 레벨과 진화(★)는 기본 위력을 올리고, 진화하면 새 강화 갈래가 열려요.</p>
+      <ul class="skill">${w.mods.map((x) => { const locked = (x.star ?? 0) > (o?.stars ?? 0); return `<li class="${locked ? 'locked' : 'cur'}">${x.star ? `<span class="star-tag">★${x.star} 진화 갈래</span> ` : ''}${esc(x.name)} <small>(최대 ${x.max}회)</small><br><span class="muted">${esc(x.desc)}${locked ? ` · 🔒 ★${x.star} 진화하면 전투 카드에 나와요` : ''}</span></li>`; }).join('')}</ul>
       ${def.hero && o ? `<h3>🐾 대장의 발도장 <small>대장 전용</small></h3><ul class="skill"><li class="cur">${STAMP_DESC}</li></ul>` : ''}
       ${def.hero && o ? `<h3>📣 꾹꾹이 응원 <small>★${o.stars}</small></h3><ul class="skill"><li class="cur">${esc(rallyDesc(o.stars))}</li></ul>` : ''}
       <p class="muted">${esc(def.bio)}</p>`);
@@ -1399,6 +1415,24 @@ export class Menu {
       <h2>📷 ${def.name}의 앨범</h2>
       ${getArt(id, 'full') ? `<img class="album-full" src="${getArt(id, 'full')!.src}" alt="${def.name} 일러스트">` : `<canvas class="album-photo" data-look="${id}"></canvas>`}
       <p class="muted center">${esc(def.bio)}</p>`, 'album');
+  }
+
+  /** 도전 단계 고르기: 그 판 최고 기록 +1까지 */
+  private openChallenge(): void {
+    const s = this.save;
+    const st = this.stage;
+    const best = s.chBest?.[st.id] ?? 0;
+    const cur = Math.min(s.challenge ?? 0, best + 1);
+    this.openModal(`
+      <button class="x" data-act="close">✕</button>
+      <h2>🔥 도전 단계 <small class="muted">${st.no}단계</small></h2>
+      <p class="muted">강해졌다면 규칙을 하나씩 더해 보세요. <b>한 단계마다 보상 +15%</b>, 깨면 다음 단계가 열려요.</p>
+      <div class="ch-list">${CH_RULES.map((r, i) => {
+        const lock = i > best + 1;
+        return `<button class="ch-row ${i === cur ? 'on' : ''} ${lock ? 'locked' : ''}" ${lock ? 'disabled' : `data-act="ch-set" data-arg="${i}"`}>
+          <b>Lv.${i}</b><span>${r.icon} ${r.name}<small>${r.desc}</small></span><em>${i ? `보상 x${chRewardMul(i).toFixed(2)}` : ''}${i <= best && i ? ' ✅' : ''}${lock ? ' 🔒' : ''}</em></button>`;
+      }).join('')}</div>
+      <p class="muted">규칙은 쌓여요. Lv.${CH_MAX}은 모든 규칙이 한꺼번에! 고른 단계는 다른 판에서도 (열린 만큼) 적용돼요.</p>`);
   }
 
   /** 성격 설명 (대장은 직접 고를 수 있음) */
