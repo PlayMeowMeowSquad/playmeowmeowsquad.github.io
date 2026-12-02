@@ -98,7 +98,7 @@ export function applyResult(save: SaveData, stage: StageDef, res: BattleResult):
   }
   const firstClear = prevStars === 0;
   const newStars = Math.max(0, res.stars - prevStars);
-  const coins = Math.round((firstClear ? stage.reward.coins : stage.reward.coins * 0.4) * coinMul) + bonus;
+  const coins = Math.round((firstClear ? stage.reward.coins : stage.reward.coins * 0.4) * coinMul * (res.thiefLost ? 0.85 : 1)) + bonus;
   const tuna = (firstClear ? stage.reward.tuna : 0) + newStars * 20;
   const yarn = 3 + stage.no + res.stars;
   const heroShards = HERO_SHARDS_PER_CLEAR;

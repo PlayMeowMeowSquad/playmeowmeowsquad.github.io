@@ -1,5 +1,6 @@
 // 세로형 전투 화면 렌더링 — 모든 그래픽은 코드로 그린다 (외부 에셋 없음)
 import { TURRETS } from './data/base';
+import { ELITE_INFO } from './game';
 import { DECOR, DECOR_SLOTS, GARLANDS, THEMES } from './data/decor';
 import { drawCatBackToon, drawCatFaceToon, drawCatLookToon, drawToon, ellipse as vellipse, heart, IDLE_POSE, shadeHex } from './catdraw';
 import { drawBustArt, drawFaceArtCircle, getArt, getWorld } from './art';
@@ -2075,6 +2076,17 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   if (game.stage.endless) text(ctx, `🌊 ${game.wave}`, 99, 30, 17, '#9fe3ff');
   else text(ctx, game.time >= game.stage.duration ? 'BOSS' : fmtTime(game.timeLeft), 99, 30, 17, game.timeLeft < 15 ? '#ff8a8a' : '#fff');
   text(ctx, game.stage.endless ? '♾️ 무한 모드' : `${game.stage.hard ? "🔥" : ""}St.${game.stage.no} · ${game.stage.name}`, 306, 30, 17, game.stage.hard ? "#ffb3a8" : game.stage.endless ? '#9fe3ff' : "#fff");
+  if (game.ffT > 0) {
+    roundRect(ctx, 142, 18, 40, 24, 12); ctx.fillStyle = 'rgba(120,200,255,0.75)'; ctx.fill();
+    text(ctx, '⏩', 162, 30, 14, '#fff', 'center', false);
+  }
+  if (game.comboLive) {
+    const k = 1 - (game.time - game.lastKillT) / 2.5;
+    const big = Math.min(1.3, 1 + game.combo / 300);
+    text(ctx, `COMBO ${game.combo}`, W - 70, 120, 18 * big, game.combo >= 50 ? '#ff8a3d' : '#ffd84d');
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(W - 120, 134, 100, 4);
+    ctx.fillStyle = '#ffd84d'; ctx.fillRect(W - 120, 134, 100 * Math.max(0, k), 4);
+  }
   if (game.weather.id !== 'clear') {
     const wt = `${game.weather.icon} ${game.weather.name}`;
     roundRect(ctx, W / 2 - 52, 68, 104, 22, 11); ctx.fillStyle = 'rgba(20,30,60,0.55)'; ctx.fill();
@@ -2685,7 +2697,12 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
       const on = i < res.stars;
       text(ctx, '★', W / 2 - 80 + i * 80, 330, on ? 60 : 48, on ? '#ffd84d' : '#6b5a66');
     }
-    if (res.heat) text(ctx, `🔥 경보 ${res.heat}단계 돌파 · 코인 보너스!`, W / 2, 372, 15, '#ffc27a');
+    const ex: string[] = [];
+    if (res.heat) ex.push(`🔥 경보 ${res.heat}단계`);
+    if (res.ffCoins) ex.push(`⏩ 빠른 클리어 +${res.ffCoins}`);
+    if ((res.maxCombo ?? 0) >= 25) ex.push(`💥 최대 콤보 ${res.maxCombo}`);
+    if (res.thiefLost) ex.push('😾 츄르 도둑 놓침 -15%');
+    if (ex.length) text(ctx, ex.join(' · '), W / 2, 372, 13, '#ffc27a');
   } else if (game.stage.endless) {
     const rv = reward as (RewardView & { wave?: number; newBest?: boolean }) | null;
     text(ctx, `🌊 WAVE ${res.wave ?? game.wave}`, W / 2, 270, 52, '#9fe3ff');
@@ -2821,7 +2838,34 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
   drawFields(ctx, game, t);
   drawMines(ctx, game, t);
   const sorted = [...game.enemies].sort((a, b) => (a.def.flying ? 1 : 0) - (b.def.flying ? 1 : 0) || a.y - b.y);
-  for (const e of sorted) drawEnemy(ctx, e);
+  for (const e of sorted) {
+    // 천장 낙하: 거미줄
+    if (e.dropTo && !e.dead) { ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(e.x, CONFIG.fieldTop - 40); ctx.lineTo(e.x, e.y - e.def.size); ctx.stroke(); }
+    if (e.elite && !e.dead && !e.invis) {
+      // 엘리트: 발밑 빛 고리
+      const ei = ELITE_INFO[e.elite];
+      ctx.save(); ctx.globalAlpha = 0.6 + Math.sin(e.animT * 5) * 0.25; ctx.strokeStyle = ei.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + e.def.size * 0.5, e.def.size * 1.5, e.def.size * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+    if (e.invis && !e.dead) { ctx.save(); ctx.globalAlpha = 0.22; drawEnemy(ctx, e); ctx.restore(); }
+    else drawEnemy(ctx, e);
+    if (e.dead) continue;
+    if (e.elite) {
+      const ei = ELITE_INFO[e.elite];
+      text(ctx, ei.icon, e.x + e.def.size * 1.1, e.y - e.def.size * 1.6, 14, '#fff', 'center', false);
+      if (e.shield && e.shield > 0) {
+        const w = Math.max(24, e.def.size * 2);
+        ctx.fillStyle = '#8fd0ff'; ctx.fillRect(e.x - w / 2, e.y - e.def.size * 1.35 - 11, w * Math.min(1, e.shield / (e.maxHp * 0.4)), 4);
+      }
+    }
+    if (e.def.id === 'thief') {
+      // 훔친 츄르를 머리 위로 들고 뛴다
+      ctx.save(); ctx.translate(e.x, e.y - e.def.size * 1.5); ctx.rotate(Math.sin(e.animT * 8) * 0.3);
+      roundRect(ctx, -4, -12, 8, 24, 3); ctx.fillStyle = '#ff9ac0'; ctx.fill(); ctx.strokeStyle = '#3b2228'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore();
+      text(ctx, '🍥', e.x, e.y - e.def.size * 2.6, 12, '#fff', 'center', false);
+    }
+  }
   drawBarricade(ctx, game, t);
   drawBase(ctx, game, t);
   drawShield(ctx, game, t);

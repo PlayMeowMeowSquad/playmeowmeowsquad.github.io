@@ -1,5 +1,5 @@
 export type EnemyKind = 'mouse' | 'roach' | 'ant' | 'mosquito' | 'spider' | 'ratking' | 'fly' | 'shieldmouse' | 'roachgen' | 'spiderqueen'
-  | 'slug' | 'centipede' | 'pigeon' | 'wasp' | 'mole' | 'frog' | 'goldmouse' | 'beetle' | 'toadking' | 'crowboss' | 'ratemperor' | 'slingrat';
+  | 'slug' | 'centipede' | 'pigeon' | 'wasp' | 'mole' | 'frog' | 'goldmouse' | 'beetle' | 'toadking' | 'crowboss' | 'ratemperor' | 'slingrat' | 'thief';
 
 export interface EnemyDef {
   id: EnemyKind;
@@ -59,6 +59,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   wasp: { id: 'wasp', name: '비행 말벌', hp: 22, atk: 6, speed: 96, atkInterval: 0.6, size: 12, xp: 2, color: '#e8b830', accent: '#2a2018', flying: true },
   mole: { id: 'mole', name: '광부 두더지', hp: 95, atk: 14, speed: 34, atkInterval: 1.2, size: 17, xp: 6, color: '#7a5034', accent: '#e8b0a0', burrow: true },
   frog: { id: 'frog', name: '깡패 개구리', hp: 60, atk: 9, speed: 48, atkInterval: 0.9, size: 15, xp: 4, color: '#5ab84a', accent: '#c83030', hop: true, catShot: 0.35 },
+  thief: { id: 'thief', name: '츄르 도둑쥐', hp: 160, atk: 0, speed: 85, atkInterval: 9, size: 15, xp: 10, color: '#a8a3b3', accent: '#ff8fb4', look: 'mouse', desc: '옆 쥐구멍에서 나와 츄르를 훔쳐 위로 도망가요. 놓치면 보상이 줄어요!' },
   goldmouse: { id: 'goldmouse', name: '황금쥐', hp: 140, atk: 0, speed: 70, atkInterval: 9, size: 15, xp: 12, color: '#f0c040', accent: '#a07010', flee: true },
   beetle: { id: 'beetle', name: '철갑 사슴벌레', hp: 240, atk: 14, speed: 18, atkInterval: 1.5, size: 22, xp: 9, color: '#3a2a20', accent: '#7a6a60', armor: 0.5 },
   toadking: { id: 'toadking', name: '대왕 두꺼비', hp: 3400, atk: 70, speed: 13, atkInterval: 2.6, size: 42, xp: 50, color: '#a08040', accent: '#ff8fa0', boss: true, range: 130, shot: 'tongue',

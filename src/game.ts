@@ -38,6 +38,15 @@ export interface Enemy {
   summonT?: number;
   meteorT?: number;
   fleeT?: number;
+  /** 엘리트: 보호막 · 투명 · 분열 · 순간이동 */
+  elite?: EliteKind;
+  shield?: number;
+  invis?: boolean;
+  cycT?: number;
+  /** 옆 쥐구멍에서 나올 때 가로 속도 / 천장에서 실 타고 내려올 목표 높이 / 땅굴로 오는 일반 적 */
+  vx?: number;
+  dropTo?: number;
+  dig?: boolean;
   /** 땅속 (공격 불가) */
   burrowed?: boolean;
   /** 맞고 뒤로 밀려나는 속도 (px/s, 점점 줄어듦) */
@@ -133,7 +142,7 @@ export type Card =
   | { type: 'generic'; id: GenericCard };
 
 export type Phase = 'playing' | 'victory' | 'defeat';
-export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; heat?: number; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
+export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; heat?: number; maxCombo?: number; ffCoins?: number; thiefLost?: boolean; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
 
 /** 필살기: 쿨타임(초), 폭주 지속(초), 공격 속도 배율, 피해 배율 */
 export const ULT_CD = 32;
@@ -167,6 +176,14 @@ const KNOCK_BY_KIND: Partial<Record<string, number>> = {
 export function fmtDmg(v: number): string {
   return v >= 10000 ? `${(v / 1000).toFixed(0)}K` : v >= 1000 ? `${(v / 1000).toFixed(1)}K` : `${Math.round(v)}`;
 }
+
+export type EliteKind = 'shield' | 'invis' | 'split' | 'blink';
+export const ELITE_INFO: Record<EliteKind, { icon: string; name: string; color: string }> = {
+  shield: { icon: '🛡️', name: '보호막', color: '#8fd0ff' },
+  invis: { icon: '👻', name: '투명', color: '#d6c8ff' },
+  split: { icon: '✂️', name: '분열', color: '#b6f09c' },
+  blink: { icon: '⚡', name: '순간이동', color: '#ffd84d' },
+};
 
 export type MishapKind = 'butterfly' | 'sleep' | 'snack';
 export const MISHAP: Record<MishapKind, { dur: number; line: string; icon: string; back: string }> = {
@@ -611,6 +628,7 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt);
 
     this.updateHeat(dt);
+    this.updatePressure(dt);
     if (this.nextBanner && (!this.banner || this.banner.t <= 0)) { this.banner = this.nextBanner; this.nextBanner = null; }
     this.updateSpawns(dt);
     this.updateEnemies(dt);
@@ -651,11 +669,12 @@ export class Game {
     this.phase = victory ? 'victory' : 'defeat';
     this.sfx(victory ? 'win' : 'lose');
     this.choice = null;
+    if (victory && this.timeSaved > 1) { this.ffCoins = Math.round(this.timeSaved * this.stage.reward.coins / 300); this.bonusCoins += this.ffCoins; }
     if (victory && this.weather.id === 'fishparty') this.bonusCoins += Math.round(this.stage.reward.coins * 0.3);
     if (victory && this.heatMax > 0) this.bonusCoins += Math.round(this.stage.reward.coins * 0.15 * this.heatMax);
     const ratio = this.hp / this.maxHp;
     const stars = !victory ? 0 : ratio >= 0.7 ? 3 : ratio >= 0.35 ? 2 : 1;
-    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, heat: this.heatMax, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
+    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, heat: this.heatMax, maxCombo: this.maxCombo, ffCoins: this.ffCoins, thiefLost: this.thiefLost, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
   }
 
   // ───────────── 출현 ─────────────
@@ -698,6 +717,16 @@ export class Game {
       animT: Math.random() * 10, dead: false, deathT: 0,
     };
     e.worth = w;
+    // 엘리트: 5스테이지부터 가끔 (체력 2.5배 + 특수 능력)
+    if (!def.boss && !def.flee && kind !== 'thief' && (this.stage.endless ? this.wave >= 3 && Math.random() < 0.08 : this.stage.no >= 5 && Math.random() < 0.06)) {
+      const ks: EliteKind[] = ['shield', 'invis', 'split', 'blink'];
+      e.elite = ks[Math.floor(Math.random() * ks.length)];
+      e.hp *= 2.5; e.maxHp *= 2.5;
+      if (e.elite === 'shield') e.shield = e.maxHp * 0.4;
+      if (!this.eliteSeen) { this.eliteSeen = true; this.nextBanner = { text: `✨ 엘리트 등장! ${ELITE_INFO[e.elite].icon} ${ELITE_INFO[e.elite].name} 능력이 있어요`, t: 2.4 }; }
+    }
+    // 땅굴로 오는 일반 적 (9스테이지부터)
+    if (!def.flying && !def.boss && (kind === 'mouse' || kind === 'centipede' || kind === 'beetle') && this.stage.no >= 9 && Math.random() < 0.12) e.dig = true;
     if (def.boss) { e.hp /= HORDE.hp; e.maxHp /= HORDE.hp; e.atk /= HORDE.atk; }
     if (!this.seen.has(kind)) {
       this.seen.add(kind);
@@ -756,7 +785,17 @@ export class Game {
       this.spawnAcc += (rate / this.pack) * dt;
       while (this.spawnAcc >= 1) {
         this.spawnAcc -= 1;
-        this.spawnCapped(this.pickKind(k < 0.5 ? st.early : st.late));
+        const kind = this.pickKind(k < 0.5 ? st.early : st.late);
+        if (!this.specialSpawn(kind)) this.spawnCapped(kind);
+      }
+      // 츄르 도둑: 3판부터 한 판에 한 번, 중반에 옆 구멍에서 나와 위로 도망
+      if (!this.thiefDone && !this.tutorial && st.no >= 3 && k > 0.42) {
+        this.thiefDone = true;
+        const left = Math.random() < 0.5;
+        const t = this.spawn('thief', left ? 20 : W - 20, CONFIG.barricadeY - 110, 1);
+        t.vx = (left ? 1 : -1) * 150;
+        this.banner = { text: '🍥 츄르 도둑쥐 출현! 도망가기 전에 잡아요', t: 2.2 };
+        this.sfx('discover');
       }
       st.bursts.forEach((bu, i) => {
         if (this.burstsDone.has(i) || this.time < bu.t) return;
@@ -803,6 +842,32 @@ export class Game {
       }
       const slow = e.slowT > 0 ? 1 - e.slowAmt : 1;
       const stopY = CONFIG.barricadeY - e.def.size * 0.6 - (e.def.range ?? 0);
+      // 천장에서 실 타고 툭
+      if (e.dropTo) {
+        e.y += 520 * dt;
+        if (e.y >= e.dropTo) { e.y = e.dropTo; e.dropTo = undefined; this.fx.push({ kind: 'poof', x: e.x, y: e.y, r: 24, t: 0, life: 0.3, color: '#ffffff' }); }
+        continue;
+      }
+      // 옆 쥐구멍에서 나와 안쪽으로 비스듬히
+      if (e.vx) {
+        e.baseX = Math.max(20, Math.min(W - 20, e.baseX + e.vx * dt));
+        e.vx *= Math.exp(-1.4 * dt);
+        if (Math.abs(e.vx) < 4) e.vx = 0;
+      }
+      // 엘리트 능력
+      if (e.elite === 'invis' || e.elite === 'blink') {
+        e.cycT = (e.cycT ?? 0) + dt;
+        if (e.elite === 'invis') e.invis = e.cycT % 4 > 2.6;
+        else if (e.cycT >= 4) { e.cycT = 0; const ny = Math.min(stopY - 10, e.y + 110); this.fx.push({ kind: 'zap', x: e.x, y: e.y, r: 20, t: 0, life: 0.3, color: '#ffd84d' }); e.y = ny; this.fx.push({ kind: 'poof', x: e.x, y: e.y, r: 24, t: 0, life: 0.3, color: '#ffd84d' }); }
+      }
+      // 츄르 도둑: 위로 도망. 화면 밖으로 나가면 보상 깎임
+      if (e.def.id === 'thief') {
+        e.attacking = false;
+        e.y -= e.def.speed * slow * dt;
+        e.x = Math.max(20, Math.min(W - 20, e.baseX + Math.sin(e.animT * 4) * 30));
+        if (e.y < CONFIG.fieldTop - 40) { e.dead = true; e.deathT = 1; this.thiefLost = true; this.banner = { text: '😾 츄르를 빼앗겼어요… 승리 보상 -15%', t: 2.2 }; this.sfx('hurt'); }
+        continue;
+      }
       if (e.def.flee) {
         // 황금쥐: 5초 내려왔다가 도망. 화면 밖으로 나가면 사라짐
         e.fleeT = (e.fleeT ?? 0) + dt;
@@ -813,7 +878,7 @@ export class Game {
         if (e.fleeT > 5 && e.y < CONFIG.fieldTop - 50) { e.dead = true; e.deathT = 1; }
         continue;
       }
-      if (e.def.burrow) {
+      if (e.def.burrow || e.dig) {
         const was = e.burrowed;
         e.burrowed = e.y < stopY - 70;
         if (was && !e.burrowed) { this.fx.push({ kind: 'dirt', x: e.x, y: e.y, r: 34, t: 0, life: 0.5, color: '#a07050' }); this.sfx('thud'); }
@@ -933,11 +998,19 @@ export class Game {
   damageEnemy(e: Enemy, dmg: number, o: { crit?: boolean; color?: string; slow?: number; slowDur?: number; stun?: number; knock?: number; quiet?: boolean; src?: number } = {}): void {
     if (e.dead || e.burrowed) return;
     if (e.def.armor) dmg *= 1 - e.def.armor;
+    if (e.invis) return;
     if (o.src !== undefined && o.src >= 0) {
       const m = this.squad[o.src];
       // 상성: 강한 상대 +30% · 진형: 자기 앞 적 +20%
       if (CAT_VS[m.def.id] && CAT_VS[m.def.id] === familyOf(e.def)) dmg *= 1 + VS_BONUS;
       if (this.formation !== 'wide' && Math.abs(e.x - m.x) < ZONE_RANGE) dmg *= 1 + ZONE_BONUS;
+    }
+    if (e.shield && e.shield > 0) {
+      const ab = Math.min(e.shield, dmg);
+      e.shield -= ab; dmg -= ab;
+      e.hitFlash = 0.12;
+      if (e.shield <= 0) { this.fx.push({ kind: 'ring', x: e.x, y: e.y, r: e.def.size * 2, t: 0, life: 0.4, color: '#8fd0ff' }); this.sfx('shield'); }
+      if (dmg <= 0) return;
     }
     if (o.src !== undefined && o.src >= 0) this.squad[o.src].dealt += Math.min(dmg, e.hp);
     else if (o.src === -2) this.turretDealt += Math.min(dmg, e.hp);
@@ -966,6 +1039,19 @@ export class Game {
       e.dead = true;
       e.deathT = 0;
       this.kills += Math.round(e.worth ?? 1);
+      this.onKillCombo(e);
+      if (e.elite) {
+        const c = 2 + this.stage.no;
+        this.bonusCoins += c;
+        this.addFloat(e.x, e.y - 30, `✨ 엘리트 +${c}`, '#ffd84d', 16);
+        if (e.elite === 'split') for (let j = 0; j < 2; j++) { const sm = this.spawn('mouse', Math.max(30, Math.min(W - 30, e.x + (j ? 26 : -26))), e.y, Math.max(1, (e.worth ?? 1) * 0.4)); sm.kbV = 80; }
+      }
+      if (e.def.id === 'thief') {
+        const c = Math.round(30 + this.stage.no * 10);
+        this.bonusCoins += c;
+        this.banner = { text: `🍥 츄르를 되찾았어요! 코인 +${c}`, t: 2 };
+        this.sfx('gacha');
+      }
       this.burst(e.x, e.y, e.def.color, e.def.boss ? 24 : 4);
       this.fx.push({ kind: 'poof', x: e.x, y: e.y, r: e.def.size * 1.5, t: 0, life: 0.45, color: '#ffffff' });
       this.sfx(e.def.boss ? 'boom' : 'kill');
@@ -982,7 +1068,7 @@ export class Game {
       const goo = e.def.id === 'mouse' || e.def.id === 'ratking' ? 'rgba(200,195,210,0.55)' : e.def.id === 'spider' ? 'rgba(150,110,200,0.45)' : 'rgba(150,190,60,0.42)';
       this.decals.push({ x: e.x, y: e.y, r: e.def.size * (e.def.boss ? 2.2 : 1.4), color: goo, t: 0, seed: Math.random() * 10 });
       if (this.decals.length > 70) this.decals.shift();
-      this.gainXp(e.def.xp * (e.worth ?? 1));
+      this.gainXp(e.def.xp * (e.worth ?? 1) * (e.elite ? 3 : 1) * (1 + Math.min(0.5, this.combo / 200)));
       if (e.def.boss) { this.hitStop = 0.18; this.shake = 0.6; this.banner = { text: `${e.def.name} 격파!`, t: 1.8 }; }
     }
   }
@@ -1000,7 +1086,7 @@ export class Game {
 
   // ───────────── 고양이 스킬 ─────────────
 
-  private alive(): Enemy[] { return this.enemies.filter((e) => !e.dead && !e.burrowed && e.y > CONFIG.fieldTop - 30); }
+  private alive(): Enemy[] { return this.enemies.filter((e) => !e.dead && !e.burrowed && !e.invis && !e.dropTo && e.y > CONFIG.fieldTop - 30); }
 
   private frontmost(list: Enemy[]): Enemy | null {
     let best: Enemy | null = null;
@@ -1183,6 +1269,69 @@ export class Game {
       if (fired) { this.turretFlash[td.id] = 0.25; this.sfx(td.id === 'spray' ? 'splash' : td.id === 'ball' ? 'pop' : 'yarn'); }
     }
   }
+
+  /** 화면이 비면 시간을 앞당겨(⏩) 다음 적을 빨리 부른다. 아낀 시간만큼 승리 때 코인 */
+  timeSaved = 0;
+  ffCoins = 0;
+  ffT = 0;
+  private updatePressure(dt: number): void {
+    this.ffT = Math.max(0, this.ffT - dt);
+    if (this.tutorial || this.bossSpawned || this.time < 8 || this.phase !== 'playing') return;
+    let n = 0;
+    for (const e of this.enemies) if (!e.dead && e.y > CONFIG.fieldTop - 30) n++;
+    const want = 4 + Math.min(8, this.stage.no * 0.35);
+    if (n >= want) return;
+    const k = 0.9 * (1 - n / want);
+    this.time += dt * k;
+    if (!this.stage.endless) this.timeSaved += dt * k;
+    this.ffT = 0.4;
+  }
+
+  /** 연속 처치 콤보: 2.5초 안에 다음 처치. 25마다 코인 */
+  combo = 0;
+  maxCombo = 0;
+  lastKillT = -9;
+  private onKillCombo(e: Enemy): void {
+    const before = this.combo;
+    this.combo = this.time - this.lastKillT <= 2.5 ? this.combo + Math.round(e.worth ?? 1) : Math.round(e.worth ?? 1);
+    this.lastKillT = this.time;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    if (Math.floor(this.combo / 25) > Math.floor(before / 25)) {
+      const c = Math.round(2 + this.stage.no * 0.5); // 25콤보마다 조금씩 (콤보가 길어도 폭주하지 않게)
+      this.bonusCoins += c;
+      this.addFloat(W / 2, CONFIG.fieldTop + 120, `🔥 COMBO ${this.combo}! +${c}`, '#ffb347', 22);
+      this.sfx('levelup');
+    }
+  }
+  get comboLive(): boolean { return this.combo >= 5 && this.time - this.lastKillT <= 2.5; }
+
+  /** 옆 쥐구멍 기습(4판~) · 천장 낙하 거미(5판~) */
+  private specialSpawn(kind: EnemyKind): boolean {
+    const st = this.stage;
+    const d = ENEMIES[kind];
+    if (st.endless || this.tutorial) return false;
+    if (kind === 'spider' && st.no >= 5 && Math.random() < 0.35) {
+      const e = this.spawn(kind, 40 + Math.random() * (W - 80), CONFIG.fieldTop - 30);
+      e.dropTo = CONFIG.barricadeY - 260 - Math.random() * 160;
+      if (!this.dropSeen) { this.dropSeen = true; this.nextBanner = { text: '🕸️ 천장에서 거미가 툭 떨어져요!', t: 2 }; }
+      return true;
+    }
+    if (!d.flying && !d.boss && st.no >= 4 && Math.random() < 0.12) {
+      const left = Math.random() < 0.5;
+      const y = CONFIG.fieldTop + (CONFIG.barricadeY - CONFIG.fieldTop) * (0.3 + Math.random() * 0.3);
+      const e = this.spawn(kind, left ? 14 : W - 14, y);
+      e.vx = (left ? 1 : -1) * (110 + Math.random() * 60);
+      this.fx.push({ kind: 'dirt', x: left ? 10 : W - 10, y, r: 26, t: 0, life: 0.4, color: '#5a3a2a' });
+      if (!this.sideSeen) { this.sideSeen = true; this.nextBanner = { text: '🕳️ 옆 쥐구멍에서 기습!', t: 2 }; }
+      return true;
+    }
+    return false;
+  }
+  eliteSeen = false;
+  dropSeen = false;
+  sideSeen = false;
+  thiefLost = false;
+  thiefDone = false;
 
   /** 돌발 상황: 18~30초마다 합류한 고양이(대장 제외) 하나가 딴짓을 한다. 친밀도가 높을수록 덜, 짧게 */
   mishapT = 20;
