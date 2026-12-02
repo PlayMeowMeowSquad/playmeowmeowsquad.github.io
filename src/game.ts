@@ -4,7 +4,7 @@ import { synergyState, type ActiveSynergy, type SynergyId } from './data/synergy
 import { CONFIG } from './data/config';
 import { BATTLE_LINES, JOIN_LINES, RALLY_LINE } from './data/lines';
 import { ENEMIES, type EnemyDef, type EnemyKind } from './data/enemies';
-import { WAVE_BOSSES, WAVE_GROWTH, WAVE_MIX, WAVE_SEC, type Mix, type StageDef } from './data/stages';
+import { HELL_GROWTH, WAVE_BOSSES, WAVE_GROWTH, WAVE_MIX, WAVE_SEC, type Mix, type StageDef } from './data/stages';
 import { GENERIC, applyMods, rally, type GenericCard, type WeaponDef, type WeaponFx, type WeaponParams } from './data/weapons';
 import type { Bonus } from './meta/items';
 import { bondLevel, catStats } from './meta/progression';
@@ -142,7 +142,7 @@ export type Card =
   | { type: 'generic'; id: GenericCard };
 
 export type Phase = 'playing' | 'victory' | 'defeat';
-export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; heat?: number; maxCombo?: number; ffCoins?: number; thiefLost?: boolean; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
+export interface BattleResult { victory: boolean; stars: number; kills: number; time: number; progress: number; discovered: string[]; bonusCoins?: number; startWave?: number; hell?: boolean; heat?: number; maxCombo?: number; ffCoins?: number; thiefLost?: boolean; wave?: number; joined?: string[]; mvp?: string; dealt?: Record<string, number>; }
 
 /** 필살기: 쿨타임(초), 폭주 지속(초), 공격 속도 배율, 피해 배율 */
 export const ULT_CD = 32;
@@ -352,7 +352,40 @@ export class Game {
   }
   /** 무한 모드 웨이브 (1부터) */
   get wave(): number { return Math.floor(this.time / WAVE_SEC) + 1; }
-  private get waveMul(): number { return this.stage.endless ? Math.pow(WAVE_GROWTH, this.wave - 1) : 1; }
+  private get waveMul(): number { return this.stage.endless ? Math.pow(this.stage.hell ? HELL_GROWTH : WAVE_GROWTH, this.wave - 1) : 1; }
+  /** 무한 모드 시작 웨이브 (체크포인트) */
+  startWave = 1;
+  /** 체크포인트에서 시작: 그 웨이브 시각으로 건너뛰고, 그만큼 카드 선택 기회를 준다 */
+  startAtWave(w: number): void {
+    if (!this.stage.endless || w <= 1) return;
+    this.startWave = w;
+    this.time = (w - 1) * WAVE_SEC;
+    this.lastWave = w;
+    // 처음부터 왔다면 이쯤 골랐을 카드 수 (웨이브당 약 4장). 대부분 자동으로 고르고 마지막 5장은 직접
+    const k = Math.round(w * 4);
+    this.level += k;
+    this.pendingLevels += k;
+    this.choice = this.rollCards();
+    for (let guard = 0; guard < 400 && this.choice && this.pendingLevels > 5; guard++) {
+      this.pick(this.autoPickIndex(this.choice));
+      this.pickAnim = null;
+    }
+    this.events.length = 0;
+    this.floats.length = 0;
+    for (const m of this.squad) { m.speech = null; m.enterT = 0; }
+    this.layout(true);
+    this.banner = { text: `🚩 WAVE ${w}부터 시작! 자동 준비 완료 · 마지막 카드 ${Math.min(5, this.pendingLevels)}장은 직접`, t: 2.8 };
+  }
+  /** 자동 카드 고르기: 각성 > 새 고양이(빈자리) > 가장 많이 키운 고양이 강화 > 공용 */
+  private autoPickIndex(cs: Card[]): number {
+    let k = cs.findIndex((c) => c.type === 'evolve');
+    if (k >= 0) return k;
+    k = cs.findIndex((c) => c.type === 'new');
+    if (k >= 0) return k;
+    let best = -1, bv = -1;
+    cs.forEach((c, i) => { if (c.type === 'mod') { const v = this.squad[c.slot].level; if (v > bv) { bv = v; best = i; } } });
+    return best >= 0 ? best : 0;
+  }
   private lastWave = 1;
   get timeLeft(): number { return Math.max(0, this.stage.duration - this.time); }
   private get active(): boolean { return this.phase === 'playing' && !this.paused && !this.choice && !this.pickAnim; }
@@ -674,7 +707,7 @@ export class Game {
     if (victory && this.heatMax > 0) this.bonusCoins += Math.round(this.stage.reward.coins * 0.15 * this.heatMax);
     const ratio = this.hp / this.maxHp;
     const stars = !victory ? 0 : ratio >= 0.7 ? 3 : ratio >= 0.35 ? 2 : 1;
-    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, heat: this.heatMax, maxCombo: this.maxCombo, ffCoins: this.ffCoins, thiefLost: this.thiefLost, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
+    this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, startWave: this.startWave, hell: !!this.stage.hell, heat: this.heatMax, maxCombo: this.maxCombo, ffCoins: this.ffCoins, thiefLost: this.thiefLost, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
   }
 
   // ───────────── 출현 ─────────────
@@ -712,13 +745,13 @@ export class Game {
     const w = def.boss ? 1 : worth;
     const e: Enemy = {
       uid: this.nextUid++, def, x, y, baseX: x,
-      hp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), maxHp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), atk: def.atk * this.stage.mul * this.waveMul * (1 + 0.04 * hk) * HORDE.atk * Math.pow(w, 0.7),
+      hp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), maxHp: def.hp * mul * HORDE.hp * Math.pow(w, 0.75), atk: def.atk * this.stage.mul * (def.boss ? Math.pow(this.waveMul, 0.6) : this.waveMul) * (1 + 0.04 * hk) * HORDE.atk * Math.pow(w, 0.7),
       atkTimer: 0, attacking: false, slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0,
       animT: Math.random() * 10, dead: false, deathT: 0,
     };
     e.worth = w;
     // 엘리트: 5스테이지부터 가끔 (체력 2.5배 + 특수 능력)
-    if (!def.boss && !def.flee && kind !== 'thief' && (this.stage.endless ? this.wave >= 3 && Math.random() < 0.08 : this.stage.no >= 5 && Math.random() < 0.06)) {
+    if (!def.boss && !def.flee && kind !== 'thief' && (this.stage.endless ? (this.stage.hell ? Math.random() < Math.min(0.2, 0.05 + this.wave * 0.012) : this.wave >= 3 && Math.random() < 0.08) : this.stage.no >= 5 && Math.random() < 0.06)) {
       const ks: EliteKind[] = ['shield', 'invis', 'split', 'blink'];
       e.elite = ks[Math.floor(Math.random() * ks.length)];
       e.hp *= 2.5; e.maxHp *= 2.5;
@@ -728,6 +761,8 @@ export class Game {
     // 땅굴로 오는 일반 적 (9스테이지부터)
     if (!def.flying && !def.boss && (kind === 'mouse' || kind === 'centipede' || kind === 'beetle') && this.stage.no >= 9 && Math.random() < 0.12) e.dig = true;
     if (def.boss) { e.hp /= HORDE.hp; e.maxHp /= HORDE.hp; e.atk /= HORDE.atk; }
+    // 무한 모드 보스: 한 방에 바리케이드를 날리지 않게 (최대 체력의 7%까지)
+    if (def.boss && this.stage.endless) e.atk = Math.min(e.atk, this.maxHp * 0.07);
     if (!this.seen.has(kind)) {
       this.seen.add(kind);
       this.discovered.push(kind);

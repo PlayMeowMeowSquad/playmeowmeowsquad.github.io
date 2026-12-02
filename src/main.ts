@@ -50,7 +50,9 @@ let snapT = 0;
 
 function startBattle(stageId: string, resume?: BattleSnap): void {
   const best = resume ? resume.best : Math.max(0, ...Object.keys(save.stages).filter((k) => !k.endsWith('h')).map((k) => Number(k.slice(1)) || 0));
-  const stage = stageId === 'inf' ? endlessStage(best) : getStage(stageId);
+  // 'inf' / 'infh' (지옥) 뒤에 ':시작웨이브'
+  const [sid, startW] = stageId.split(':');
+  const stage = sid === 'inf' || sid === 'infh' ? endlessStage(best, sid === 'infh') : getStage(sid);
   if (!stage) return;
   // 2장에 처음 들어가면 짧은 컷씬
   if (stage.no >= 11 && !save.ch2Seen) {
@@ -68,6 +70,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   game.speed = game.tutorial ? 1 : savedSpeed();
   game.aimHint = !!save.tutorialDone && !save.aimLearned;
   game.decor = save.decor;
+  if (stage.endless && Number(startW) > 1 && !resume) game.startAtWave(Number(startW));
   game.setTactics(save.formation ?? 'wide', stageWeather(stage, today()));
   battleArg = stageId;
   battleBest = best;

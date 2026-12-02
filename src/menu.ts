@@ -17,6 +17,9 @@ import { baseOf, turretCost, upTurret, upWall, wallNext } from './meta/base';
 import { DECOR, DECOR_SLOTS, GARLANDS, THEMES, decorScore, napDecorBonus } from './data/decor';
 import { buyGarland, buyTheme, decorOf, placeDecor } from './meta/decor';
 
+/** 지옥 무한이 열리는 일반 무한 최고 웨이브 */
+const HELL_UNLOCK = 15;
+
 /** 소품·포탑 그림 (없으면 이모지) */
 function propImg(id: string, emoji: string): string {
   const src = getWorld(id)?.src;
@@ -56,7 +59,7 @@ import { EMAIL_TAKEN, cloud, cloudEnabled, linkEmailStart, linkEmailVerify, logi
 import { drawCatLookToon, drawCatPortrait, IDLE_POSE } from './catdraw';
 import { CATS, CAT_BY_ID, HERO_ID, RARITY_COLOR, originalName, setHero, type CatDef, type CatLook } from './data/cats';
 import { SLOTS, SLOT_INFO, ITEM_MAX_LV, type Slot } from './data/items';
-import { AREA_NAME, CHAPTERS, ENDLESS_UNLOCK, STAGES, WAVE_SEC, getStage, type StageDef } from './data/stages';
+import { AREA_NAME, CHAPTERS, ENDLESS_UNLOCK, STAGES, WAVE_SEC, getStage, type StageDef, endlessCheckpoints } from './data/stages';
 import { rallyDesc } from './data/weapons';
 import {
   ITEM_BOX10_COST, ITEM_BOX_COST, PULL10_COST, PULL_COST, RATES, claimFree, pull, pullItems, today, type PullResult,
@@ -292,7 +295,13 @@ export class Menu {
       case 'toggle-music': sound.setMusic(!sound.musicOn); this.openSettings(); break;
       case 'tab': this.tab = arg as Tab; this.closeModal(); this.render(); break;
       case 'start': {
-        if (arg === 'inf') { this.onStart('inf'); break; }
+        if (arg === 'inf') {
+          const hell = !!s.endlessHell && (s.endlessBest ?? 0) >= HELL_UNLOCK;
+          const cps = endlessCheckpoints((hell ? s.endlessHellBest : s.endlessBest) ?? 0);
+          const st0 = cps.includes(s.endlessStart ?? 1) ? s.endlessStart ?? 1 : 1;
+          this.onStart(`${hell ? 'infh' : 'inf'}:${st0}`);
+          break;
+        }
         const st = getStage(arg)!;
         if (!isUnlocked(s, st)) { this.toast(st.hard ? '보통을 깨고, 이전 판 어려움도 깨야 열려요' : '이전 스테이지를 먼저 클리어해요'); break; }
         this.onStart(arg);
@@ -306,6 +315,10 @@ export class Menu {
         this.commit();
         break;
       }
+      case 'inf-hell':
+        if (arg === '1' && (s.endlessBest ?? 0) < HELL_UNLOCK) { this.toast(`무한 모드 WAVE ${HELL_UNLOCK}을 넘으면 지옥 무한이 열려요!`); break; }
+        s.endlessHell = arg === '1'; s.endlessStart = 1; this.commit(); break;
+      case 'inf-start': s.endlessStart = Number(arg); this.commit(); break;
       case 'select-stage': s.selectedStage = arg; this.tab = 'battle'; this.commit(); break;
       case 'mode':
         if (arg === 'inf') {
@@ -945,8 +958,14 @@ export class Menu {
     const inf = !!s.endlessSel && infOpen;
     const head = inf ? `
         <div class="area">♾️ 끝없이 몰려오는 찍찍 도적단 · ${WAVE_SEC}초마다 다음 웨이브</div>
-        <div class="stage-title"><h1>무한 모드</h1></div>
-        <div class="pill">🏆 최고 기록 WAVE ${s.endlessBest ?? 0} · 3웨이브마다 보스</div>` : `
+        ${((hell, best) => `
+        <div class="inf-modes">
+          <button class="${hell ? '' : 'on'}" data-act="inf-hell" data-arg="0">♾️ 일반 무한</button>
+          <button class="${hell ? 'on' : ''} ${(s.endlessBest ?? 0) >= HELL_UNLOCK ? '' : 'locked'}" data-act="inf-hell" data-arg="1">${(s.endlessBest ?? 0) >= HELL_UNLOCK ? '🔥 지옥 무한' : `🔒 지옥 (W${HELL_UNLOCK})`}</button>
+        </div>
+        <div class="stage-title"><h1>${hell ? '🔥 지옥 무한' : '무한 모드'}</h1></div>
+        <div class="pill">🏆 최고 WAVE ${best} · 3웨이브마다 보스${hell ? ' · 엘리트 가득 · 보상 1.6배' : ''}</div>
+        <div class="inf-ckpt">🚩 시작 ${endlessCheckpoints(best).map((w) => `<button class="${(s.endlessStart ?? 1) === w ? 'on' : ''}" data-act="inf-start" data-arg="${w}">W${w}</button>`).join('')}${best < 10 ? '<small>WAVE 10을 넘기면 그곳부터 시작할 수 있어요</small>' : ''}</div>`)(!!s.endlessHell && (s.endlessBest ?? 0) >= HELL_UNLOCK, ((s.endlessHell && (s.endlessBest ?? 0) >= HELL_UNLOCK) ? s.endlessHellBest : s.endlessBest) ?? 0)}` : `
         <div class="area">${chapterOf(st.no)} · ${AREA_NAME[st.area]} · ${best ? stars(best, 3) : '미클리어'}</div>
         <div class="stage-title">
           <button class="stage-arrow" data-act="stage-prev" ${st.no === 1 ? 'disabled' : ''}>◀</button>

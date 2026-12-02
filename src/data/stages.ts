@@ -38,6 +38,8 @@ export interface StageDef {
   hard?: boolean;
   /** 무한 모드: 웨이브가 끝없이 이어지고 점점 세진다 */
   endless?: boolean;
+  /** 지옥 무한: 처음부터 강하고 웨이브마다 더 빨리 세진다 */
+  hell?: boolean;
 }
 
 const b = (t: number, kind: EnemyKind, count: number): Burst => ({ t, kind, count });
@@ -155,11 +157,20 @@ export const WAVE_MIX: Mix[] = [
 export const WAVE_BOSSES: EnemyKind[] = ['ratking', 'roachgen', 'spiderqueen', 'toadking', 'crowboss', 'ratemperor'];
 
 /** 무한 모드 스테이지: 시작 세기는 지금까지 깬 가장 높은 스테이지에 맞춘다 */
-export function endlessStage(bestNo: number): StageDef {
+/** 지옥 무한 웨이브 성장률 */
+export const HELL_GROWTH = 1.22;
+/** 무한 모드 시작 웨이브: 10웨이브마다 체크포인트 (도달한 곳부터 시작 가능) */
+export function endlessCheckpoints(best: number): number[] {
+  const out = [1];
+  for (let w = 10; w <= best; w += 10) out.push(w);
+  return out;
+}
+
+export function endlessStage(bestNo: number, hell = false): StageDef {
   const ref = STAGES[Math.max(0, Math.min(STAGES.length - 1, bestNo - 1))];
   return {
-    id: 'inf', no: 0, area: bestNo >= 11 ? 'garden' : 'living', name: '무한 모드',
-    mul: ref.mul * 0.55, duration: 99999, rate: [3.2, 9], early: WAVE_MIX[0], late: WAVE_MIX[0], bursts: [],
+    id: hell ? 'infh' : 'inf', no: 0, area: hell ? 'attic' : bestNo >= 11 ? 'garden' : 'living', name: hell ? '지옥 무한' : '무한 모드', hell,
+    mul: ref.mul * (hell ? 0.8 : 0.55), duration: 99999, rate: [3.2, 9], early: WAVE_MIX[0], late: WAVE_MIX[0], bursts: [],
     baseHp: ref.baseHp, reward: { coins: 0, tuna: 0 }, endless: true,
   };
 }

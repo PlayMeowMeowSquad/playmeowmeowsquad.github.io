@@ -75,16 +75,19 @@ export function applyResult(save: SaveData, stage: StageDef, res: BattleResult):
   const extra = { discovered: newSeen.length, levelUp, levelTuna, ...bond };
   if (stage.endless) {
     // 무한 모드: 버틴 웨이브만큼 보상, 최고 기록을 넘으면 참치 보너스
+    // 체크포인트에서 시작했으면 '직접 버틴 웨이브'만큼만 기본 보상 (지옥 무한은 1.6배)
     const wave = res.wave ?? 1;
-    const best = save.endlessBest ?? 0;
+    const played = Math.max(1, wave - (res.startWave ?? 1) + 1);
+    const hk = res.hell ? 1.6 : 1;
+    const best = (res.hell ? save.endlessHellBest : save.endlessBest) ?? 0;
     const newBest = wave > best;
-    const coins = Math.round(120 * wave * coinMul) + (res.bonusCoins ?? 0);
-    const tuna = 6 * wave + (newBest ? 30 * (wave - best) : 0);
-    const yarn = 2 * wave;
+    const coins = Math.round((120 * played + 40 * wave) * hk * coinMul) + (res.bonusCoins ?? 0);
+    const tuna = Math.round(6 * played * hk) + (newBest ? Math.round(30 * (wave - best) * hk) : 0);
+    const yarn = Math.round(2 * played * hk);
     save.coins += coins;
     save.tuna += tuna;
     save.yarn += yarn;
-    if (newBest) save.endlessBest = wave;
+    if (newBest) { if (res.hell) save.endlessHellBest = wave; else save.endlessBest = wave; }
     return { coins, tuna, yarn, exp, heroShards: 0, firstClear: false, newStars: 0, items: [], ...extra, wave, newBest };
   }
   const prevStars = save.stages[stage.id] ?? 0;

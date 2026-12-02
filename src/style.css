@@ -855,3 +855,11 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 .str-tags .vs { background: #ffe98a; color: #5a3340; }
 .starall-btn { margin-left: 6px; border: 2px solid #fff; border-radius: 99px; background: linear-gradient(#ffe07a, #ffb000); color: #4a2400; font: inherit; font-size: 12px; padding: 2px 10px; box-shadow: 0 2px 0 #a65400; animation: pulse 1.6s infinite; white-space: nowrap; }
 .starall-btn b { background: #ff5f8a; color: #fff; border-radius: 99px; padding: 0 6px; margin-left: 2px; font-weight: normal; }
+.inf-modes { display: flex; justify-content: center; gap: 6px; margin: 2px 0 4px; }
+.inf-modes button { border: 2px solid #ffffff44; border-radius: 99px; background: #0004; color: #fff; font: inherit; font-size: 12px; padding: 2px 12px; }
+.inf-modes button.on { background: linear-gradient(#ff8a5a, #e0442a); border-color: #fff; }
+.inf-modes button.locked { opacity: 0.55; }
+.inf-ckpt { display: flex; justify-content: center; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 12px; margin-top: 4px; }
+.inf-ckpt button { border: 2px solid #9fe3ff88; border-radius: 99px; background: #0005; color: #9fe3ff; font: inherit; font-size: 12px; padding: 1px 9px; }
+.inf-ckpt button.on { background: #9fe3ff; color: #1a2a3a; border-color: #fff; }
+.inf-ckpt small { width: 100%; text-align: center; opacity: 0.7; font-size: 10px; }

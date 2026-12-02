@@ -60,6 +60,9 @@ export interface SaveData {
   daily?: DailyState;   // 출석·일일 미션
   endlessBest?: number; // 무한 모드 최고 웨이브
   endlessSel?: boolean; // 로비에서 무한 모드 선택
+  endlessHellBest?: number; // 지옥 무한 최고 웨이브
+  endlessHell?: boolean; // 지옥 무한 선택
+  endlessStart?: number; // 무한 모드 시작 웨이브
   aimLearned?: boolean; // 대장 조준을 한 번이라도 써 봤는지
   heroId?: string;     // 대장 고양이 (없으면 치즈)
   heroName?: string;   // 대장 고양이에게 붙인 이름
