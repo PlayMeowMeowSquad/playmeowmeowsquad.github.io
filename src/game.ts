@@ -1304,7 +1304,7 @@ export class Game {
     huindungi: 1.08, chaos: 0.77, godeungeo: 0.96, cheesetabby: 0.68,
     tuxedo: 1.81, cow: 1.28, americanshort: 1.27, abyssinian: 5.46, samsaek: 17.25,
     russianblue: 1.43, scottish: 1.65, munchkin: 2.69, norwegian: 2.09, persian: 4.02, ragdoll: 11.19,
-    mainecoon: 0.385, siamese: 0.71, bengal: 1.24, sphynx: 4.95,
+    mainecoon: 0.385, siamese: 0.71, bengal: 1.24, sphynx: 1.8,
   };
 
   private fireInner(m: Member, p: WeaponParams): boolean {
@@ -1480,13 +1480,20 @@ export class Game {
       }
       case 'spray': {
         const range = p.range ?? 260;
-        const near = list.filter((e) => e.y > CONFIG.barricadeY - range - 40);
-        if (!near.length) return false;
-        const tx = this.bestColumn(near, 90) ?? W / 2;
         const sx = m.x;
         const sy = CONFIG.barricadeY - 10;
-        const ang = Math.atan2(-range, tx - sx);
         const cone = p.cone ?? 0.45;
+        // 사거리 안의 적만 보고, 가장 많이 맞힐 수 있는 방향으로 뿌린다
+        const near = list.filter((e) => e.y < sy && Math.hypot(e.x - sx, e.y - sy) <= range);
+        if (!near.length) return false;
+        let ang = -Math.PI / 2;
+        let bestN = -1;
+        for (const t of near) {
+          const a = Math.atan2(t.y - sy, t.x - sx);
+          let n = 0;
+          for (const e of near) { const da = Math.atan2(e.y - sy, e.x - sx) - a; if (Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) <= cone) n++; }
+          if (n > bestN) { bestN = n; ang = a; }
+        }
         for (const e of near) {
           const da = Math.atan2(e.y - sy, e.x - sx) - ang;
           const dd = Math.hypot(e.x - sx, e.y - sy);

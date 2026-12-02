@@ -260,12 +260,12 @@ export const WEAPONS: Record<string, WeaponDef> = {
   },
   sphynx: {
     kind: 'spray', fx: 'water', icon: '💦', color: '#7ec8ff',
-    base: { interval: 2.6, dmg: 2.27, range: 260, cone: 0.45, knock: 60 },
+    base: { interval: 2.6, dmg: 2.27, range: 400, cone: 0.42, knock: 35 },
     intro: '물을 싫어하는 건 적도 마찬가지! 분무기로 부채꼴 물줄기를 뿌려 밀쳐낸다.',
     mods: [
       m('wide', '넓게 분사', '물줄기 각도 증가', 2, { cone: 0.15 }),
-      m('far', '고압 분무기', '사거리 증가', 1, { range: 80 }),
-      m('push', '물대포', '밀쳐내기 강화', 2, { knock: 40 }),
+      m('far', '고압 분무기', '사거리 증가', 1, { range: 120 }),
+      m('push', '물대포', '밀쳐내기 강화', 2, { knock: 25 }),
       m('power', '얼음물', '피해 +35%', 2, undefined, { dmg: 1.35 }),
       m('often', '연속 분사', '분사 간격 -20%', 1, undefined, { interval: 0.8 }),
     ],
