@@ -93,9 +93,10 @@ export function drawBustArt(ctx: CanvasRenderingContext2D, id: string, img: HTML
 // 파일이 없으면 기존처럼 코드로 그린 그림/이모지를 쓴다.
 export const WORLD_FILES: Record<string, string> = {};
 const ENEMY_ART = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'ratking', 'fly', 'shieldmouse', 'roachgen', 'spiderqueen',
-  'slug', 'centipede', 'pigeon', 'wasp', 'mole', 'frog', 'goldmouse', 'beetle', 'toadking', 'crowboss', 'ratemperor'];
+  'slug', 'centipede', 'pigeon', 'wasp', 'mole', 'frog', 'goldmouse', 'beetle', 'toadking', 'crowboss', 'ratemperor', 'slingrat', 'thief'];
 /** 걷기 2번째 동작 그림이 있는 적 (보스 몇몇은 디자인이 달라 제외) */
-const WALK_B = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'fly', 'shieldmouse', 'slug', 'centipede', 'pigeon', 'wasp', 'frog', 'goldmouse', 'beetle', 'crowboss'];
+const WALK_B = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'fly', 'shieldmouse', 'slug', 'centipede', 'pigeon', 'wasp', 'frog', 'goldmouse', 'beetle', 'crowboss', 'slingrat', 'thief'];
+WORLD_FILES['enemy-slingrat-aim'] = 'enemies/slingrat-aim.webp'; // 새총 조준
 for (const id of ENEMY_ART) {
   WORLD_FILES[`enemy-${id}`] = `enemies/${id}.webp`;
   if (WALK_B.includes(id)) WORLD_FILES[`enemy-${id}-b`] = `enemies/${id}-b.webp`; // 걷기 2번째 동작
@@ -107,7 +108,7 @@ for (const id of ['vacuum', 'web', 'girl-happy', 'girl-worried', 'girl-cry', 'ba
   'box', 'box-open', 'boss-ratking', 'boss-roachgen', 'boss-spiderqueen',
   'boss-toadking', 'boss-crowboss', 'boss-ratemperor', 'badge-ch2',
   'base-tier-1', 'base-tier-2', 'base-tier-3', 'base-tier-4', 'base-tier-5', 'turret-spray', 'turret-ball', 'turret-feather',
-  'mishap-butterfly', 'mishap-sleep', 'mishap-snack',
+  'mishap-butterfly', 'mishap-sleep', 'mishap-snack', 'pebble', 'aura-gold', 'aura-purple',
   ...['plant', 'tulip', 'sunflower', 'ribbon', 'yarnball', 'fish', 'balloon', 'teddy', 'lamp', 'cake', 'crown', 'castle', 'catbed'].map((d) => `decor-${d}`)]) WORLD_FILES[id] = `props/${id}.webp`;
 for (const id of ['claw', 'spark', 'boom', 'poof', 'splash', 'zap', 'heal', 'notes', 'slime', 'sting', 'tongue', 'feather', 'dirt', 'coins', 'ring', 'meteor']) WORLD_FILES[`fx-${id}`] = `fx/${id}.webp`;
 for (const id of ['lobby', 'map', 'bathroom', 'balcony', 'garden']) WORLD_FILES[`bg-${id}`] = `bg/${id}.jpg`;

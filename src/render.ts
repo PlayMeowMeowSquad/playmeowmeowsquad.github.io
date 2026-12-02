@@ -925,7 +925,7 @@ export function prewarmEnemies(ctx: Ctx, defs: EnemyDef[]): void {
 }
 
 /** tint: false/true(맞음, 붉게) 또는 'white'(쓰러지는 순간 하얗게). variant: 걷기 2번째 동작('b'), 쓰러짐('ko') */
-function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'white' = false, variant: '' | 'b' | 'ko' = '') {
+function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'white' = false, variant: '' | 'b' | 'ko' | 'aim' = '') {
   const k = spriteK;
   const art = (variant && getWorld(`enemy-${d.look ?? d.id}-${variant}`)) || getWorld(`enemy-${d.look ?? d.id}`);
   const key = `${d.id}:${frame}:${k}:${tint === 'white' ? 2 : tint ? 1 : 0}:${art ? 1 : 0}:${variant}`;
@@ -1193,12 +1193,13 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
     ctx.translate(0, -s * 0.6);
   }
   // 걷기: 2번째 동작 그림이 있으면 번갈아, 쓰러질 땐 기절한 그림
-  const variant: '' | 'b' | 'ko' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
+  const variant: '' | 'b' | 'ko' | 'aim' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
+    : d.id === 'slingrat' && e.attacking && e.atkTimer / d.atkInterval > 0.4 && getWorld('enemy-slingrat-aim') ? 'aim'
     : moving && frame % 6 >= 3 && getWorld(`enemy-${d.look ?? d.id}-b`) ? 'b' : '';
   const spr = enemySprite(ctx, d, variant ? 6 : frame, e.dead ? (e.deathT < 0.1 ? 'white' : false) : e.hitFlash > 0, variant);
   ctx.drawImage(spr.c, spr.box.x, spr.box.y, spr.box.w, spr.box.h);
   ctx.restore();
-  if (d.id === 'slingrat' && !e.dead) {
+  if (d.id === 'slingrat' && !e.dead && !getWorld('enemy-slingrat')) {
     // 새총 (Y자 막대 + 고무줄)
     const sx = e.x + s * 0.9, sy = e.y - s * 0.2;
     ctx.strokeStyle = '#6b3f1d'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
@@ -1574,6 +1575,12 @@ function drawShots(ctx: Ctx, game: Game): void {
       ctx.restore();
       if (img) { ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(0.5); drawContain(ctx, img, 0, 0, 70); ctx.restore(); }
       else circle(ctx, s.x, s.y, s.radius, '#ffb000');
+      continue;
+    }
+    if (s.kind === 'web' && s.eshot === 'pebble' && getWorld('pebble')) {
+      const pb = getWorld('pebble')!;
+      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx) + Math.PI);
+      ctx.drawImage(pb, -14, -8, 28, 17); ctx.restore();
       continue;
     }
     if (s.kind === 'web' && s.eshot === 'pebble') {
@@ -2844,8 +2851,11 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
     if (e.elite && !e.dead && !e.invis) {
       // 엘리트: 발밑 빛 고리
       const ei = ELITE_INFO[e.elite];
-      ctx.save(); ctx.globalAlpha = 0.6 + Math.sin(e.animT * 5) * 0.25; ctx.strokeStyle = ei.color; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(e.x, e.y + e.def.size * 0.5, e.def.size * 1.5, e.def.size * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      const au = getWorld(e.elite === 'invis' ? 'aura-purple' : 'aura-gold');
+      ctx.save(); ctx.globalAlpha = 0.75 + Math.sin(e.animT * 5) * 0.2;
+      if (au) { const aw = e.def.size * 4.2; const ah = (aw * au.naturalHeight) / au.naturalWidth; ctx.drawImage(au, e.x - aw / 2, e.y + e.def.size * 0.9 - ah * 0.8, aw, ah); }
+      else { ctx.strokeStyle = ei.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(e.x, e.y + e.def.size * 0.5, e.def.size * 1.5, e.def.size * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.restore();
     }
     if (e.invis && !e.dead) { ctx.save(); ctx.globalAlpha = 0.22; drawEnemy(ctx, e); ctx.restore(); }
     else drawEnemy(ctx, e);
@@ -2858,7 +2868,7 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
         ctx.fillStyle = '#8fd0ff'; ctx.fillRect(e.x - w / 2, e.y - e.def.size * 1.35 - 11, w * Math.min(1, e.shield / (e.maxHp * 0.4)), 4);
       }
     }
-    if (e.def.id === 'thief') {
+    if (e.def.id === 'thief' && !getWorld('enemy-thief')) {
       // 훔친 츄르를 머리 위로 들고 뛴다
       ctx.save(); ctx.translate(e.x, e.y - e.def.size * 1.5); ctx.rotate(Math.sin(e.animT * 8) * 0.3);
       roundRect(ctx, -4, -12, 8, 24, 3); ctx.fillStyle = '#ff9ac0'; ctx.fill(); ctx.strokeStyle = '#3b2228'; ctx.lineWidth = 1.5; ctx.stroke();
