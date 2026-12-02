@@ -1,5 +1,5 @@
 export type EnemyKind = 'mouse' | 'roach' | 'ant' | 'mosquito' | 'spider' | 'ratking' | 'fly' | 'shieldmouse' | 'roachgen' | 'spiderqueen'
-  | 'slug' | 'centipede' | 'pigeon' | 'wasp' | 'mole' | 'frog' | 'goldmouse' | 'beetle' | 'toadking' | 'crowboss' | 'ratemperor' | 'slingrat' | 'thief';
+  | 'slug' | 'centipede' | 'pigeon' | 'wasp' | 'mole' | 'frog' | 'goldmouse' | 'beetle' | 'toadking' | 'crowboss' | 'ratemperor' | 'slingrat' | 'thief' | 'bombmole' | 'webmage';
 
 export interface EnemyDef {
   id: EnemyKind;
@@ -26,7 +26,7 @@ export interface EnemyDef {
   /** 도감 설명 */
   desc?: string;
   /** 원거리 공격 모양 */
-  shot?: 'web' | 'tongue' | 'pebble';
+  shot?: 'web' | 'tongue' | 'pebble' | 'bomb' | 'webcat';
   /** 원거리 공격이 바리케이드 뒤 고양이를 노리는 확률 (0~1) */
   catShot?: number;
   /** 다른 적의 그림을 빌려 쓴다 */
@@ -59,6 +59,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   wasp: { id: 'wasp', name: '비행 말벌', hp: 22, atk: 6, speed: 96, atkInterval: 0.6, size: 12, xp: 2, color: '#e8b830', accent: '#2a2018', flying: true },
   mole: { id: 'mole', name: '광부 두더지', hp: 95, atk: 14, speed: 34, atkInterval: 1.2, size: 17, xp: 6, color: '#7a5034', accent: '#e8b0a0', burrow: true },
   frog: { id: 'frog', name: '깡패 개구리', hp: 60, atk: 9, speed: 48, atkInterval: 0.9, size: 15, xp: 4, color: '#5ab84a', accent: '#c83030', hop: true, catShot: 0.35 },
+  bombmole: { id: 'bombmole', name: '폭탄 두더지', hp: 110, atk: 8, speed: 30, atkInterval: 4.2, size: 17, xp: 8, color: '#7a5034', accent: '#ff5f3a', range: 280, shot: 'bomb', look: 'mole', desc: '고양이들 사이에 폭탄을 던져요. 바닥의 빨간 원을 보면 서둘러 잡아요!' },
+  webmage: { id: 'webmage', name: '거미줄 마법사', hp: 120, atk: 5, speed: 28, atkInterval: 6.5, size: 17, xp: 8, color: '#5a3a7a', accent: '#d6b0ff', range: 300, shot: 'webcat', look: 'spider', desc: '고양이 한 마리를 거미줄로 묶어요. 묶인 고양이를 톡 눌러 풀어 주세요.' },
   thief: { id: 'thief', name: '츄르 도둑쥐', hp: 160, atk: 0, speed: 85, atkInterval: 9, size: 15, xp: 10, color: '#a8a3b3', accent: '#ff8fb4', desc: '옆 쥐구멍에서 나와 츄르를 훔쳐 위로 도망가요. 놓치면 보상이 줄어요!' },
   goldmouse: { id: 'goldmouse', name: '황금쥐', hp: 140, atk: 0, speed: 70, atkInterval: 9, size: 15, xp: 12, color: '#f0c040', accent: '#a07010', flee: true },
   beetle: { id: 'beetle', name: '철갑 사슴벌레', hp: 240, atk: 14, speed: 18, atkInterval: 1.5, size: 22, xp: 9, color: '#3a2a20', accent: '#7a6a60', armor: 0.5 },

@@ -1411,6 +1411,18 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
     ctx.fillStyle = '#ffd84d'; ctx.fillRect(cx - 18, ly + 13, 36 * (1 - mh.t / mh.dur), 4);
   }
   for (const m of game.squad) {
+    if (!m.webT || m.level <= 0) continue;
+    const s = m.slot === 0 ? 40 : 33;
+    const wi = getWorld('web');
+    ctx.save(); ctx.globalAlpha = 0.9;
+    if (wi) ctx.drawImage(wi, m.x - s * 1.4, m.y - s * 3.2, s * 2.8, s * 2.8);
+    else { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(m.x, m.y - s * 1.8); ctx.lineTo(m.x + Math.cos(a) * s * 1.3, m.y - s * 1.8 + Math.sin(a) * s * 1.3); ctx.stroke(); } }
+    ctx.restore();
+    const ly = m.y - s * 3.4;
+    roundRect(ctx, m.x - 20, ly - 10, 40, 20, 10); ctx.fillStyle = '#d6b0ff'; ctx.fill(); ctx.strokeStyle = '#3b2228'; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, '톡!', m.x, ly, 13, '#3b2228');
+  }
+  for (const m of game.squad) {
     if (!m.emo || m.level <= 0) continue;
     const ei = getWorld(m.emo.id);
     if (!ei) continue;
@@ -2892,6 +2904,27 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
   drawFields(ctx, game, t);
   drawMines(ctx, game, t);
   const sorted = [...game.enemies].sort((a, b) => (a.def.flying ? 1 : 0) - (b.def.flying ? 1 : 0) || a.y - b.y);
+  // 폭탄 경고 원 · 저격 조준선
+  for (const w of game.warns) {
+    const k = w.t / w.life;
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(w.t * (6 + k * 14)));
+    ellipse(ctx, w.x, w.y + 20, w.r, w.r * 0.36, 'rgba(255,60,40,0.45)');
+    ctx.globalAlpha = 1; ctx.strokeStyle = '#ff3b2a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(w.x, w.y + 20, w.r * (1 - k * 0.15), w.r * 0.36 * (1 - k * 0.15), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    text(ctx, '💣', w.x, w.y - 40 - (1 - k) * 60, 22, '#fff', 'center', false);
+  }
+  for (const e of game.enemies) {
+    if (!e.aim || e.dead) continue;
+    const m = game.squad[e.aim.slot];
+    if (!m) continue;
+    const k = Math.min(1, e.aim.t / 1.6);
+    ctx.save(); ctx.strokeStyle = `rgba(255,50,50,${0.4 + 0.5 * k})`; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.lineDashOffset = -e.aim.t * 40;
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(m.x, m.y - 40); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 2.5; const rr = 26 - 10 * k;
+    ctx.beginPath(); ctx.arc(m.x, m.y - 40, rr, 0, Math.PI * 2); ctx.moveTo(m.x - rr - 6, m.y - 40); ctx.lineTo(m.x + rr + 6, m.y - 40); ctx.moveTo(m.x, m.y - 40 - rr - 6); ctx.lineTo(m.x, m.y - 40 + rr + 6); ctx.stroke(); ctx.restore();
+  }
   for (const e of sorted) {
     // 천장 낙하: 거미줄
     if (e.dropTo && !e.dead) { ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(e.x, CONFIG.fieldTop - 40); ctx.lineTo(e.x, e.y - e.def.size); ctx.stroke(); }

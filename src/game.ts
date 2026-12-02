@@ -49,6 +49,8 @@ export interface Enemy {
   vx?: number;
   dropTo?: number;
   dig?: boolean;
+  /** 저격쥐 조준 중: 노리는 고양이 칸 · 경과 시간 */
+  aim?: { slot: number; t: number } | null;
   /** 보스 분노(체력 절반 아래): 빨라지고 공격·소환이 잦아짐 */
   rage?: boolean;
   /** 땅속 (공격 불가) */
@@ -99,6 +101,8 @@ export interface Member {
   backAt?: number;
   knockT?: number;
   hitT?: number;
+  /** 거미줄에 묶임 (톡 눌러 풀기) */
+  webT?: number;
   /** 성격 · 각성 남은 시간 · 감정 말풍선 */
   trait?: TraitDef;
   awakeT?: number;
@@ -123,8 +127,9 @@ export interface Shot {
   style?: WeaponFx;
   /** 적 탄 모양 */
   eshot?: 'web' | 'tongue' | 'meteor' | 'pebble';
-  /** 고양이를 노린 적 탄: 목표 고양이 칸과 도착 지점 */
+  /** 고양이를 노린 적 탄: 목표 고양이 칸과 도착 지점 · 고양이 최대 체력 대비 피해 */
   tcat?: number;
+  pct?: number;
   ty2?: number;
   src: number;
   trail?: { x: number; y: number }[];
@@ -690,6 +695,14 @@ export class Game {
     this.updateEnemies(dt);
     this.updateSquad(dt);
     this.updateTurrets(dt);
+    for (const w of this.warns) {
+      w.t += dt;
+      if (w.t < w.life) continue;
+      this.fx.push({ kind: 'boom', x: w.x, y: w.y, r: w.r, t: 0, life: 0.5, color: '#ff7a3a' });
+      this.sfx('boom'); this.shake = Math.max(this.shake, 0.25);
+      for (const m of this.squad) if (m.level > 0 && Math.abs(m.x - w.x) < w.r) this.hurtCat(m, m.maxHp * 0.3);
+    }
+    this.warns = this.warns.filter((w) => w.t < w.life);
     this.updateShots(dt);
     this.updateFields(dt);
     this.updateFx(dt);
@@ -978,21 +991,56 @@ export class Game {
           this.fx.push({ kind: e.def.id === 'ratemperor' ? 'ring' : 'poof', x: e.x, y: e.y + 20, r: e.def.id === 'ratemperor' ? 80 : 40, t: 0, life: 0.5, color: '#ffffff' });
         }
       }
+      if (e.aim) {
+        e.aim.t += dt;
+        const m = this.squad[e.aim.slot];
+        if (!m || m.level <= 0 || e.stunT > 0) e.aim = null;
+        else if (e.aim.t >= 1.6) {
+          const ty = m.y - 30, sp = 620, a = Math.atan2(ty - (e.y + e.def.size), m.x - e.x);
+          this.shots.push({ kind: 'web', eshot: 'pebble', x: e.x, y: e.y + e.def.size, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: e.atk, pct: 0.4, radius: 6, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1, tcat: m.slot, ty2: ty });
+          e.aim = null; e.atkTimer = 0;
+          this.sfx('throw');
+        }
+      }
       if (e.attacking) {
-        if (e.atkTimer >= e.def.atkInterval) {
+        if (e.atkTimer >= e.def.atkInterval && !e.aim) {
           e.atkTimer = 0;
           if (e.def.range) {
             // 일부 원거리 적은 바리케이드 너머 고양이를 직접 노린다 (대장보다 다른 고양이를 먼저)
             const cats = this.squad.filter((m) => m.level > 0 && !m.knockT);
             const pool = cats.filter((m) => m.slot !== 0);
             const tgt = Math.random() < (e.def.catShot ?? 0) && cats.length ? (pool.length ? pool : cats)[Math.floor(Math.random() * (pool.length || cats.length))] : null;
-            if (tgt) {
+            // 고양이 위협은 한 번에 하나씩 (화면이 위협으로 도배되지 않게, 그리고 대응할 시간이 있게)
+            const busy = this.time < this.threatCd;
+            if ((e.def.shot === 'bomb' || e.def.shot === 'webcat') && this.time < this.aoeCd) {
+              // 쉰다
+            } else if (e.def.shot === 'bomb' && cats.length) {
+              this.aoeCd = this.time + 5;
+              // 폭탄 두더지: 고양이가 가장 몰린 곳에 경고 원 → 1.5초 뒤 펑
+              const c = cats.reduce((best, m) => { const n = cats.filter((o) => Math.abs(o.x - m.x) < 90).length; return n > best.n ? { m, n } : best; }, { m: cats[0], n: 0 }).m;
+              this.warns.push({ x: c.x, y: c.y - 20, r: 85, t: 0, life: 1.5 });
+            } else if (e.def.shot === 'webcat' && pool.length) {
+              this.aoeCd = this.time + 5;
+              const free = pool.filter((m) => !m.webT);
+              const m = (free.length ? free : pool)[Math.floor(Math.random() * (free.length || pool.length))];
+              this.fx.push({ kind: 'zap', x: e.x, y: e.y, r: 4, t: 0, life: 0.35, color: '#d6b0ff', pts: [{ x: e.x, y: e.y }, { x: (e.x + m.x) / 2 + 12, y: (e.y + m.y) / 2 }, { x: m.x, y: m.y - 40 }] as ZapPoint[] });
+              m.webT = 5; m.mishap = null;
+              this.say(m, '거미줄이다냥! 풀어줘!');
+              this.emote(m, 'emo-sweat');
+              if (!this.webSeen) { this.webSeen = true; this.nextBanner = { text: '🕸️ 거미줄에 묶인 고양이를 톡 눌러 풀어요!', t: 2.6 }; }
+            } else if (tgt && e.def.shot === 'pebble' && !busy && !this.enemies.some((o) => o.aim && !o.dead)) {
+              this.threatCd = this.time + 1.2;
+              // 저격쥐: 빨간 조준선으로 1.6초 겨눈 뒤 강하게 (고양이 최대 체력의 30%)
+              e.aim = { slot: tgt.slot, t: 0 };
+            } else if (e.def.shot === 'bomb' || e.def.shot === 'webcat') {
+              // 노릴 고양이가 없으면 쉰다
+            } else if (tgt && e.def.shot !== 'pebble') {
               const ty = tgt.y - 30;
-              const sp = e.def.shot === 'pebble' ? 520 : 380;
+              const sp = 380;
               const a = Math.atan2(ty - (e.y + e.def.size), tgt.x - e.x);
-              this.shots.push({ kind: 'web', eshot: e.def.shot === 'pebble' ? 'pebble' : e.def.shot ?? 'web', x: e.x, y: e.y + e.def.size, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: e.atk, radius: 6, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1, tcat: tgt.slot, ty2: ty });
+              this.shots.push({ kind: 'web', eshot: 'web', x: e.x, y: e.y + e.def.size, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: e.atk, radius: 6, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1, tcat: tgt.slot, ty2: ty });
             } else
-            this.shots.push({ kind: 'web', eshot: e.def.shot ?? 'web', x: e.x, y: e.y + e.def.size, vx: 0, vy: e.def.shot === 'tongue' ? 900 : 360, dmg: e.atk, radius: e.def.shot === 'tongue' ? 10 : 5, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1 });
+            this.shots.push({ kind: 'web', eshot: e.def.shot === 'tongue' || e.def.shot === 'pebble' ? e.def.shot : 'web', x: e.x, y: e.y + e.def.size, vx: 0, vy: e.def.shot === 'tongue' ? 900 : 360, dmg: e.atk, radius: e.def.shot === 'tongue' ? 10 : 5, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1 });
           } else {
             this.damageBarricade(e.atk, e.x);
             if (g.thorns > 0) {
@@ -1052,7 +1100,7 @@ export class Game {
 
   private repair(amount: number): void {
     // 바리케이드를 고치는 힘으로 고양이들도 조금 회복
-    const k = (amount / this.maxHp) * 1.5;
+    const k = (amount / this.maxHp) * 0.75;
     for (const m of this.squad) if (m.level > 0) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * k);
     const before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + amount);
@@ -1237,12 +1285,13 @@ export class Game {
       if (m.emo) { m.emo.t -= dt; if (m.emo.t <= 0) m.emo = null; }
       // 한동안 안 맞으면 조금씩 회복 (초당 2%)
       m.lastHitAt ??= -99;
-      if (this.time - m.lastHitAt > 4 && m.hp < m.maxHp && !m.knockT) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.02 * dt);
+      if (this.time - m.lastHitAt > 8 && m.hp < m.maxHp && !m.knockT) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.01 * dt);
       if (m.knockT) {
         m.knockT = Math.max(0, m.knockT - dt);
         if (m.knockT <= 0) { m.knockT = 0; m.hp = m.maxHp * 0.5; this.say(m, '다시 간다냥!'); }
         continue;
       }
+      if (m.webT) { m.webT = Math.max(0, m.webT - dt); if (m.webT > 0) continue; }
       if (m.mishap) {
         m.mishap.t += dt;
         if (m.mishap.t >= m.mishap.dur) { m.mishap = null; this.say(m, '다시 집중!'); }
@@ -1354,6 +1403,8 @@ export class Game {
       this.damageEnemy(e, e.def.boss ? e.maxHp * 0.08 : e.maxHp * 0.45, { quiet: true, knock: 220, stun: 0.6 });
     }
     this.repair(this.maxHp * 0.15);
+    for (const m of this.squad) if (m.level > 0) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.4);
+    this.warns = [];
     this.fx.push({ kind: 'boom', x: W / 2, y: CONFIG.barricadeY - 260, r: 260, t: 0, life: 0.8, color: '#ffd84d' });
     this.shake = 0.8; this.hitStop = 0.2;
     this.banner = { text: '🔔 집사 비상벨! 참치캔 폭탄 투하!', t: 2.2 };
@@ -1439,6 +1490,12 @@ export class Game {
     return false;
   }
   eliteSeen = false;
+  webSeen = false;
+  /** 다음 고양이 위협(저격·폭탄·거미줄)을 할 수 있는 시각 */
+  threatCd = 0;
+  aoeCd = 0;
+  /** 폭탄 경고 원 */
+  warns: { x: number; y: number; r: number; t: number; life: number }[] = [];
   dropSeen = false;
   sideSeen = false;
   thiefLost = false;
@@ -1470,6 +1527,14 @@ export class Game {
 
   /** 딴짓하는 고양이를 눌렀으면 정신 차리게 하고 true (바로 한 방 + 필살기 3초 단축) */
   tapCat(x: number, y: number): boolean {
+    for (const m of this.squad) {
+      if (!m.webT || Math.abs(x - m.x) > 46 || y < m.y - 110 || y > m.y + 30) continue;
+      m.webT = 0; m.timer = 1e9;
+      this.say(m, '고마워냥!'); this.emote(m, 'emo-heart');
+      this.fx.push({ kind: 'poof', x: m.x, y: m.y - 40, r: 34, t: 0, life: 0.35, color: '#ffffff' });
+      this.sfx('card');
+      return true;
+    }
     for (const m of this.squad) {
       if (!m.mishap) continue;
       if (Math.abs(x - m.x) > 46 || y < m.y - 110 || y > m.y + 30) continue;
@@ -1851,7 +1916,7 @@ export class Game {
         if (s.y >= (s.ty2 ?? CONFIG.squadY)) {
           s.done = true;
           const m = this.squad[s.tcat];
-          if (m && m.level > 0 && Math.abs(m.x - s.x) < 60) this.hurtCat(m, s.dmg);
+          if (m && m.level > 0 && Math.abs(m.x - s.x) < 60) this.hurtCat(m, s.pct ? m.maxHp * s.pct : s.dmg);
           else this.burst(s.x, s.y, '#ffffff', 2);
         }
         continue;
