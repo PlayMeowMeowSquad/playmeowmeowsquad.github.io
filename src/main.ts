@@ -493,7 +493,7 @@ loading.innerHTML = `
 document.body.appendChild(loading);
 const titleImg = new Image();
 titleImg.onload = () => { (loading.querySelector('.ld-art') as HTMLElement).style.backgroundImage = `url(${titleImg.src})`; loading.classList.add('has-art'); };
-titleImg.src = `art/world/story/title.jpg?v=${ART_V}`;
+titleImg.src = `art/world/story/key-v.jpg?v=${ART_V}`;
 const bar = loading.querySelector('.ld-bar i') as HTMLElement;
 let loaded = false;
 const tickLoad = (): void => {
