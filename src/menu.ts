@@ -992,7 +992,9 @@ export class Menu {
     if (!o) {
       main = `
         <div class="cat-title"><div>${rarityBadge(def.rarity)}</div><h2>???</h2><div class="lv">아직 만나지 못한 고양이</div></div>
-        <canvas class="bigcat" data-anim="cat" data-id="${def.id}"></canvas>
+        <div class="cat-stage"><canvas class="bigcat" data-anim="cat" data-id="${def.id}"></canvas>
+        <button class="nav-arrow left" data-act="cat-prev">◀</button>
+        <button class="nav-arrow right" data-act="cat-next">▶</button></div>
         <div class="cat-actions"><button class="btn gold" data-act="tab" data-arg="shop">📦 상자 뽑기에서 만나기</button></div>`;
     } else {
       const st = catStats(def, o);
@@ -1008,6 +1010,7 @@ export class Menu {
           <button class="role-chip" data-act="role-info" data-arg="${def.id}">${ROLE_INFO[def.role]?.[0] ?? '🐾'} ${esc(def.role)} <small>${synergiesOf(def.id).map((x) => x.icon).join('')} ⓘ</small></button>
           ${STRENGTHS[def.id] ? `<div class="str-tags">${STRENGTHS[def.id].good.map((g) => `<span>👍 ${g}</span>`).join('')}</div>` : ''}
         </div>
+        <div class="cat-stage">
         <canvas class="bigcat" data-anim="cat" data-id="${def.id}"></canvas>
         <div class="side left">
           ${getArt(def.id, 'face') || getArt(def.id, 'full') ? `<button class="side-btn" data-act="album" data-arg="${def.id}"><span>📷</span><small>앨범</small></button>` : ''}
@@ -1015,6 +1018,9 @@ export class Menu {
         <div class="side right">
           <button class="side-btn" data-act="skills" data-arg="${def.id}"><span>${wIcon(def)}</span><small>스킬</small></button>
           <button class="side-btn" data-act="cat-stats" data-arg="${def.id}"><span class="emo">📊</span><small>기록</small></button>
+        </div>
+        <button class="nav-arrow left" data-act="cat-prev">◀</button>
+        <button class="nav-arrow right" data-act="cat-next">▶</button>
         </div>
         <div class="skill-badge"><span class="ic">${wIcon(def)}</span>${esc(def.skillName)}<small>${iconHtml('atk', '⚔️')} ${st.atk} · ${iconHtml('def', '🛡')} +${st.hp}</small></div>
         <div class="cat-actions">
@@ -1024,8 +1030,6 @@ export class Menu {
     }
     return `
       <section class="showcase" style="--rc:${RARITY_COLOR[def.rarity]}">
-        <button class="nav-arrow left" data-act="cat-prev">◀</button>
-        <button class="nav-arrow right" data-act="cat-next">▶</button>
         ${main}
       </section>
       <div class="collect-banner"><span>도감 보너스 · 모든 고양이 공격력</span><b>${fmtStat(coll)}</b><small>${owned}/${CATS.length}</small></div>

@@ -169,7 +169,7 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 /* ───────── 고양이 탭 ───────── */
 .tab-cats { display: flex; flex-direction: column; }
 .showcase {
-  position: relative; flex: 1; min-height: 380px; color: var(--paper-ink);
+  position: relative; flex: 1 1 auto; min-height: 0; color: var(--paper-ink);
   background:
     linear-gradient(160deg, transparent 0 55%, color-mix(in srgb, var(--red) 75%, transparent) 55% 63%, transparent 63%),
     radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--rc) 35%, transparent), transparent 60%),
@@ -183,7 +183,11 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 .cat-title .lv { font-size: 16px; color: #8a6a76; }
 .cat-title .lv small { font-size: 12px; }
 .bigcat { flex: 1; width: 100%; min-height: 220px; display: block; }
-.showcase .side { top: 118px; }
+/* 고양이 그림 + 양옆 버튼 + 넘기기 화살표를 한 상자에 (제목·버튼과 겹치지 않게) */
+.cat-stage { position: relative; flex: 1 1 auto; min-height: 150px; display: flex; }
+.cat-stage .bigcat { min-height: 0; height: 100%; position: absolute; inset: 0; }
+.cat-stage .nav-arrow { top: auto; bottom: 30px; height: 44px; }
+.showcase .side { top: 4px; }
 .showcase .side-btn { background: linear-gradient(#fff, #f1e4e8); border-color: #c9b2bb; color: var(--paper-ink); }
 .showcase .side-btn small { text-shadow: none; }
 .showcase .side-btn.on { background: linear-gradient(#ffe07a, #ffb000); border-color: #fff; }
@@ -796,3 +800,24 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 .dc-slot.has.sel { border-color: #ffd84d; background: rgba(255,240,180,0.5); }
 .dc-wallimg { position: absolute; left: -2%; width: 104%; bottom: 0; z-index: 1; pointer-events: none; }
 .dc-tint { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: var(--wall); mix-blend-mode: multiply; opacity: 0.35; z-index: 1; pointer-events: none; }
+
+/* 세로가 짧은 화면 (주소창이 보일 때 등): 고양이 탭을 촘촘하게 */
+@media (max-height: 760px) {
+  .cat-title { padding-top: 6px; }
+  .cat-title h2 { font-size: 26px; }
+  .cat-title .breed { display: none; }
+  .cat-title .lv { font-size: 14px; }
+  .str-tags { margin-top: 2px; }
+  .cat-actions { padding: 6px 0 8px; }
+  .cat-actions .btn { padding-top: 6px; padding-bottom: 6px; }
+  .collect-banner { padding: 4px 10px; font-size: 12px; }
+  .collect-banner b { font-size: 15px; }
+  .prow { padding: 8px 10px 8px; }
+}
+@media (max-height: 640px) {
+  .str-tags, .bond small { display: none; }
+  .cat-title h2 { font-size: 22px; }
+  .cat-stage { min-height: 120px; }
+  .cat-stage .side { flex-direction: row; }
+  .cat-stage .nav-arrow { bottom: 4px; height: 38px; width: 30px; }
+}
