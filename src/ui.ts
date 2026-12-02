@@ -13,7 +13,8 @@ export type ButtonId =
   | { type: 'sound' }
   | { type: 'next' }
   | { type: 'retry' }
-  | { type: 'lobby' };
+  | { type: 'lobby' }
+  | { type: 'stats' };
 
 export interface Button { id: ButtonId; rect: Rect; }
 
@@ -47,6 +48,7 @@ export function buttonKey(id: ButtonId): string {
 export const RESULT_BUTTONS: Button[] = [
   { id: { type: 'lobby' }, rect: { x: 40, y: 760, w: 200, h: 64 } },
   { id: { type: 'next' }, rect: { x: 256, y: 760, w: 244, h: 64 } },
+  { id: { type: 'stats' }, rect: { x: 170, y: 568, w: 200, h: 40 } },
 ];
 
 /** 바닥 기준 버튼 위치 갱신 */
@@ -57,5 +59,5 @@ export function layoutButtons(height: number): void {
   const off = (height - 960) / 2;
   CHOICE_BUTTONS.forEach((b) => { b.rect.y = (b.id.type === 'reroll' ? 660 : 330) + off; });
   PAUSE_BUTTONS.forEach((b, i) => { b.rect.y = 420 + i * 80 + off; });
-  RESULT_BUTTONS.forEach((b) => { b.rect.y = height - 190; });
+  RESULT_BUTTONS.forEach((b) => { if (b.id.type !== 'stats') b.rect.y = height - 190; });
 }

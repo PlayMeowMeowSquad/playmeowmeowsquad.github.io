@@ -293,6 +293,8 @@ export class Game {
   weather: Weather = WEATHERS.clear;
   /** 지금 배너가 끝나면 띄울 배너 */
   nextBanner: { text: string; t: number } | null = null;
+  /** 결과 화면: 고양이별 피해 표 펼침 */
+  showStats = false;
   /** 고양이 성격 붙이기 (main에서 저장값으로) */
   setTraits(saved?: Record<string, TraitId>): void {
     for (const m of this.squad) m.trait = traitOf(m.def.id, saved);

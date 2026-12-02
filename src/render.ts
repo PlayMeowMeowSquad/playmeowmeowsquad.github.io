@@ -2102,7 +2102,7 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   roundRect(ctx, 60, 14, 78, 32, 16); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
   if (game.stage.endless) text(ctx, `🌊 ${game.wave}`, 99, 30, 17, '#9fe3ff');
   else text(ctx, game.time >= game.stage.duration ? 'BOSS' : fmtTime(game.timeLeft), 99, 30, 17, game.timeLeft < 15 ? '#ff8a8a' : '#fff');
-  text(ctx, game.stage.endless ? '♾️ 무한 모드' : `${game.stage.hard ? "🔥" : ""}St.${game.stage.no} · ${game.stage.name}`, 306, 30, 17, game.stage.hard ? "#ffb3a8" : game.stage.endless ? '#9fe3ff' : "#fff");
+  text(ctx, game.stage.endless ? '♾️ 무한 모드' : `${game.stage.hard ? "🔥" : ""}${game.stage.no}단계 · ${game.stage.name.replace("[보스] ", "")}`, 306, 30, 17, game.stage.hard ? "#ffb3a8" : game.stage.endless ? '#9fe3ff' : "#fff");
   if (game.ffT > 0) {
     roundRect(ctx, 142, 18, 40, 24, 12); ctx.fillStyle = 'rgba(120,200,255,0.75)'; ctx.fill();
     text(ctx, '⏩', 162, 30, 14, '#fff', 'center', false);
@@ -2781,16 +2781,21 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
     const bu = (reward as { bondUps?: [string, number][] }).bondUps;
     text(ctx, bu?.length ? `💞 ${bu.map(([n, l]) => `${n} 친밀도 Lv.${l}`).join(' · ')}` : '💞 출전한 고양이들 친밀도 +8~18', W / 2, 546, 12, '#ff9ac0');
   }
-  // 고양이별 피해 통계
+  // 고양이별 피해 통계 (기본은 접어 두고 '자세히 보기'로)
   const rows = game.squad.filter((m) => m.dealt > 0).sort((a, b) => b.dealt - a.dealt);
-  if (rows.length) {
+  if (rows.length && !game.showStats) {
+    const sb = RESULT_BUTTONS.find((b) => b.id.type === 'stats')!.rect;
+    roundRect(ctx, sb.x, sb.y, sb.w, sb.h, 20); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
+    text(ctx, `📊 고양이별 활약 보기 · MVP ${rows[0].def.name}`, sb.x + sb.w / 2, sb.y + sb.h / 2, 13, '#ffe98a');
+  }
+  if (rows.length && game.showStats) {
     const top = 572;
     roundRect(ctx, 40, top, W - 80, 30 + rows.length * 30, 12);
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.fill();
     text(ctx, '스킬', 70, top + 15, 12, '#ffe98a', 'left', false);
     text(ctx, '총 피해', 360, top + 15, 12, '#ffe98a', 'right', false);
-    text(ctx, '평균 DPS', W - 60, top + 15, 12, '#ffe98a', 'right', false);
+    text(ctx, '초당 공격력', W - 60, top + 15, 12, '#ffe98a', 'right', false);
     const maxD = rows[0].dealt;
     rows.forEach((m, i) => {
       const y = top + 44 + i * 30;
@@ -2813,11 +2818,12 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
     const r = b.rect;
     ctx.save();
     if (pressedKey === buttonKey(b.id)) ctx.translate(0, 3);
+    if (b.id.type === 'stats') { ctx.restore(); continue; }
     if (b.id.type === 'lobby') {
-      drawButtonBase(ctx, r, true, '#9b7bd6', 32);
-      text(ctx, '🏠 로비로', r.x + r.w / 2, r.y + r.h / 2, 21, '#fff');
+      drawButtonBase(ctx, r, true, res.victory ? '#9b7bd6' : '#ff7aa8', 32);
+      text(ctx, res.victory ? '🏠 홈으로' : '💪 강화하기', r.x + r.w / 2, r.y + r.h / 2, 21, '#fff');
     } else {
-      const label = hasNext ? `St.${nextStageNo(game)} 다음 ▶` : res.victory ? '🔁 다시 하기' : '🔁 다시 도전';
+      const label = hasNext ? `${nextStageNo(game)}단계로 ▶` : res.victory ? '🔁 다시 하기' : '🔁 다시 도전';
       const pulse = 1 + Math.sin(t * 5) * 0.03;
       ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
       ctx.scale(pulse, pulse);

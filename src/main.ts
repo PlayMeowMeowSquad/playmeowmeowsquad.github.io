@@ -37,6 +37,8 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 
 let save: SaveData = loadSave();
+// 예전 안내 단계(4·5)는 새 안내와 번호가 달라 끈다
+if (save.guide === 4 || save.guide === 5) save.guide = 0;
 setHero(save.heroId ?? 'cheese', save.heroName);
 let game: Game | null = null;
 let reward: RewardView | null = null;
@@ -193,11 +195,13 @@ function endBattle(): void {
   menu.show(save);
   sound.music('lobby');
   // 로비로 돌아오는 터치가 모달 바깥 클릭으로 이어져 바로 닫히지 않게 조금 뒤에 띄운다
-  const won = Object.keys(save.stages).length > 0;
-  if (won) menu.startGuide();
-  if (bu?.bondUps?.length) setTimeout(() => menu.toastMsg(`💞 ${bu.bondUps!.map(([n, l]) => `${n} 친밀도 Lv.${l}`).join(', ')}! 참치 +${bu.bondTuna}`), 1200);
-  if (lv) setTimeout(() => menu.celebrateLevel(lv[1], lt), 400);
-  else if (won) setTimeout(() => menu.askCloudAfterWin(), 400);
+  const cleared = Object.keys(save.stages).filter((k) => !k.endsWith('h')).length;
+  if (cleared > 0) menu.startGuide();
+  if (bu?.bondUps?.length) setTimeout(() => menu.toastMsg(`💞 ${bu.bondUps!.map(([n, l]) => `${n} 친밀도 Lv.${l}`).join(', ')}! 참치 +${bu.bondTuna}`), 1800);
+  // 팝업은 한 번에 하나만: 안내 중이면 레벨 업은 짧은 알림으로
+  const guiding = !!save.guide;
+  if (lv) { if (guiding) setTimeout(() => menu.toastMsg(`🎉 집사 레벨 ${lv[1]}! 참치 +${lt}`), 900); else setTimeout(() => menu.celebrateLevel(lv[1], lt), 400); }
+  else if (cleared >= 2 && !guiding) setTimeout(() => menu.askCloudAfterWin(), 400);
 }
 
 // ───────────── 화면 스케일 (세로 540x960을 화면에 맞춤) ─────────────
@@ -290,7 +294,8 @@ canvas.addEventListener('pointerdown', (e) => {
     for (const b of RESULT_BUTTONS) {
       if (!hit(b.rect, p.x, p.y)) continue;
       pressed = buttonKey(b.id);
-      if (b.id.type === 'lobby') endBattle();
+      if (b.id.type === 'stats') { g.showStats = !g.showStats; return; }
+      if (b.id.type === 'lobby') { const lost = !g.result?.victory; endBattle(); if (lost) menu.openGrow(); }
       else afterResult(g);
       return;
     }
@@ -484,7 +489,7 @@ loading.innerHTML = `
     <div class="ld-bar"><i></i></div>
     <p class="ld-msg">고양이들이 출동 준비 중…</p>
   </div>
-  <p class="ld-links"><a href="about.html">게임 소개</a> · <a href="privacy.html">개인정보처리방침</a></p>`;
+  <p class="ld-links"><a href="#" data-load="1">📥 다른 기기 저장 불러오기</a> · <a href="about.html">게임 소개</a> · <a href="privacy.html">개인정보처리방침</a></p>`;
 document.body.appendChild(loading);
 const titleImg = new Image();
 titleImg.onload = () => { (loading.querySelector('.ld-art') as HTMLElement).style.backgroundImage = `url(${titleImg.src})`; loading.classList.add('has-art'); };
@@ -498,7 +503,9 @@ const tickLoad = (): void => {
 };
 requestAnimationFrame(tickLoad);
 
+let wantLoad = false;
 function enterGame(): void {
+  if (loading.classList.contains('out')) return;
   loading.classList.add('out');
   setTimeout(() => loading.remove(), 500);
   sound.music('lobby');
@@ -510,9 +517,15 @@ function enterGame(): void {
       if (!Object.keys(save.stages).length) startBattle('s1');
     });
   };
-  if (!save.introSeen && !save.heroId && !Object.keys(save.stages).length) {
-    if (cloudEnabled() && cloud.status === 'on') openWelcome(pickHero);
-    else pickHero();
+  if (wantLoad) {
+    // 로딩 화면의 '다른 기기 저장 불러오기'
+    menu.show(save);
+    menu.openCloud('login');
+  } else if (!save.introSeen && !save.heroId && !Object.keys(save.stages).length) {
+    // 처음 온 사람: 설명 없이 바로 첫 집 지키기 (대장 꾸미기·스토리는 첫 승리 뒤에 원할 때)
+    save.introSeen = true;
+    writeSave(save);
+    startBattle('s1');
   } else if (!save.introSeen) playIntro();
   else {
     const snap = loadSnap();
@@ -544,7 +557,8 @@ function offerResume(snap: BattleSnap): void {
 }
 
 /** 맨 처음: 새로 시작할지, 다른 기기에서 하던 저장을 불러올지 */
-function openWelcome(onNew: () => void): void {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function openWelcome(onNew: () => void): void {
   const el = document.createElement('div');
   el.id = 'welcome';
   el.innerHTML = `
@@ -573,7 +587,7 @@ function openWelcome(onNew: () => void): void {
   });
 }
 
-function pickHero(): void {
+export function pickHero(): void {
   const playIntro = (): void => {
     story.play(() => {
       save.introSeen = true;
@@ -649,7 +663,8 @@ void Promise.all([loadArt(), loadWorldArt(), cloudReady]).then(() => {
   (loading.querySelector('.ld-msg') as HTMLElement).textContent = '화면을 터치해서 시작!';
   loading.classList.add('ready');
   // 터치(소리 켜기에도 필요) 한 번으로 시작
-  loading.querySelectorAll('.ld-links a').forEach((a) => a.addEventListener('pointerdown', (e) => e.stopPropagation()));
+  loading.querySelectorAll<HTMLAnchorElement>('.ld-links a').forEach((a) => a.addEventListener('pointerdown', (e) => e.stopPropagation()));
+  loading.querySelector<HTMLAnchorElement>('[data-load]')?.addEventListener('click', (e) => { e.preventDefault(); wantLoad = true; enterGame(); });
   loading.addEventListener('pointerdown', enterGame, { once: true });
 });
 

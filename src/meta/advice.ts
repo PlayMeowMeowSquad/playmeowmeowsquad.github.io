@@ -1,5 +1,5 @@
 // "그래서 뭘 하면 돼?" — 지금 상황에서 가장 도움이 되는 다음 행동을 골라 준다
-import { CATS, HERO_ID } from '../data/cats';
+import { CATS } from '../data/cats';
 import { PULL_COST, today } from './gacha';
 import { canLevelUp, canStarUp } from './progression';
 import { dailyPending } from './daily';
@@ -31,18 +31,15 @@ function betterGear(save: SaveData): number {
 /** 로비용 추천 (점수순) */
 export function lobbyAdvice(save: SaveData): Advice[] {
   const out: Advice[] = [];
-  if (dailyPending(save)) out.push({ text: '📋 출석·미션 보상을 받아요', act: 'daily', score: 90 });
-  if (save.freeDay !== today()) out.push({ text: '🎁 오늘의 무료 상자를 열어요', act: 'tab', arg: 'shop', score: 85 });
+  const cleared = Object.keys(save.stages).filter((k) => !k.endsWith('h')).length;
+  if (cleared >= 1 && !save.heroName) out.push({ text: '🐾 대장을 우리 고양이처럼 꾸며요', act: 'hero', score: 95 });
+  if (cleared >= 1 && dailyPending(save)) out.push({ text: '🎁 보상함에 받을 선물이 있어요', act: 'tab', arg: 'rewards', score: 90 });
+  if (cleared >= 2 && save.freeDay !== today()) out.push({ text: '📦 오늘의 무료 상자를 열어요', act: 'tab', arg: 'shop', score: 85 });
   const star = CATS.find((c) => save.cats[c.id] && canStarUp(save, c.id).ok);
-  if (star) out.push({ text: `⭐ ${star.name} 승급할 수 있어요`, act: 'goto-cat', arg: star.id, score: 80 });
-  const gear = betterGear(save);
-  if (gear) out.push({ text: `🎒 더 좋은 장비 ${gear}개를 끼울 수 있어요`, act: 'tab', arg: 'bag', score: 75 });
-  if (canLevelUp(save, HERO_ID).ok) out.push({ text: '🪙 대장을 레벨 업할 코인이 있어요', act: 'goto-cat', arg: HERO_ID, score: 70 });
-  else {
-    const lv = CATS.find((c) => save.cats[c.id] && canLevelUp(save, c.id).ok);
-    if (lv) out.push({ text: `🪙 ${lv.name} 레벨 업할 코인이 있어요`, act: 'goto-cat', arg: lv.id, score: 60 });
-  }
-  if (save.tuna >= PULL_COST) out.push({ text: '🐟 참치로 새 고양이를 만나요', act: 'tab', arg: 'shop', score: 55 });
+  const gear = cleared >= 5 ? betterGear(save) : 0;
+  const lv = CATS.find((c) => save.cats[c.id] && canLevelUp(save, c.id).ok);
+  if (cleared >= 1 && (star || gear || lv)) out.push({ text: '✨ 고양이를 더 강하게 만들 수 있어요', act: 'tab', arg: 'cats', score: 80 });
+  if (cleared >= 2 && save.tuna >= PULL_COST) out.push({ text: '🐱 참치캔으로 새 고양이를 만나요', act: 'tab', arg: 'shop', score: 55 });
   return out.sort((a, b) => b.score - a.score);
 }
 
