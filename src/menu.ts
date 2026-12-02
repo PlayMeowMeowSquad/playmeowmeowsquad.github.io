@@ -15,6 +15,12 @@ import { baseOf, turretCost, upTurret, upWall, wallNext } from './meta/base';
 import { DECOR, DECOR_SLOTS, GARLANDS, THEMES, decorScore, napDecorBonus } from './data/decor';
 import { buyGarland, buyTheme, decorOf, placeDecor } from './meta/decor';
 
+/** 소품·포탑 그림 (없으면 이모지) */
+function propImg(id: string, emoji: string): string {
+  const src = getWorld(id)?.src;
+  return src ? `<img class="prop-img" src="${src}" alt="">` : emoji;
+}
+
 /** 방어선이나 포탑을 지금 올릴 수 있는지 (로비 버튼 빨간 점) */
 function baseUpReady(s: SaveData): boolean {
   const nx = wallNext(s);
@@ -940,7 +946,7 @@ export class Menu {
         ${unlocked || inf ? '' : `<div class="lock-cover">🔒<small>${st.hard ? '보통을 깨고 이전 판 어려움도 깨면 열려요' : '이전 스테이지를 클리어하면 열려요'}</small></div>`}
         <div class="side left">
           <button class="side-btn" data-act="nap"><span>${iconHtml('btn-nap', '💤')}</span><small>낮잠 보상</small>${nap.coins > 0 ? `<em>${fmt(nap.coins)}</em>` : ''}</button>
-          <button class="side-btn" data-act="base"><span class="emo">🏰</span><small>우리집</small>${baseUpReady(s) ? '<i class="dot"></i>' : ''}</button>
+          <button class="side-btn" data-act="base"><span>${iconHtml('btn-base', '🏰')}</span><small>우리집</small>${baseUpReady(s) ? '<i class="dot"></i>' : ''}</button>
           <button class="side-btn" data-act="daily"><span class="emo">📋</span><small>출석·미션</small>${dailyPending(s) ? '<i class="dot"></i>' : ''}</button>
         </div>
         <div class="side right">
@@ -1258,7 +1264,7 @@ export class Menu {
     const cur = (c: string): string => (c === 'coins' ? COIN() : c === 'yarn' ? '🧶' : TUNA());
     const slots = DECOR_SLOTS.map((x, i) => {
       const it = DECOR.find((k) => k.id === d.slots[i]);
-      return `<button class="dc-slot ${i === this.decorSlot ? 'sel' : ''}" style="left:${x * 100}%" data-act="decor-slot" data-arg="${i}">${it ? it.icon : '＋'}</button>`;
+      return `<button class="dc-slot ${i === this.decorSlot ? 'sel' : ''} ${it ? 'has' : ''}" style="left:${x * 100}%" data-act="decor-slot" data-arg="${i}">${it ? propImg(`decor-${it.id}`, it.icon) : '＋'}</button>`;
     }).join('');
     const garlandDots = gl && gl.colors.length ? `<div class="dc-garland">${Array.from({ length: 14 }, (_, i) => `<i style="--c:${gl.colors[i % gl.colors.length]}" class="g-${gl.id}"></i>`).join('')}</div>` : '';
     const score = decorScore(d);
@@ -1268,7 +1274,7 @@ export class Menu {
       <div class="dc-preview" style="--wall:${th.wall};--trim:${th.trim}">
         ${garlandDots}
         ${slots}
-        <div class="dc-wall"></div>
+        ${((wsrc) => wsrc ? `<img class="dc-wallimg" src="${wsrc}" alt=""><div class="dc-tint"></div>` : '<div class="dc-wall"></div>')(baseOf(s).wall > 0 ? getWorld(`base-tier-${baseOf(s).wall}`)?.src : undefined)}
         ${[HERO_ID, ...Object.keys(s.cats).filter((id) => id !== HERO_ID).sort((a, b) => (s.cats[b].bond ?? 0) - (s.cats[a].bond ?? 0)).slice(0, 3)].map((id, i) => {
           const src = getWorld(`front-${id}`)?.src;
           return src ? `<img class="dc-cat" src="${src}" style="left:${[50, 22, 78, 36][i]}%;animation-delay:${i * 0.4}s" alt="">` : '';
@@ -1279,7 +1285,7 @@ export class Menu {
       <h3>🧸 소품 <small class="muted">${this.decorSlot + 1}번 자리에 놓기</small> ${d.slots[this.decorSlot] ? '<button class="btn small off" data-act="decor-clear">비우기</button>' : ''}</h3>
       <div class="dc-grid">${DECOR.map((it) => {
         const own = d.owned.includes(it.id);
-        return `<button class="dc-item ${own ? 'own' : ''} ${d.slots.includes(it.id) ? 'on' : ''}" data-act="decor-item" data-arg="${it.id}"><span>${it.icon}</span><small>${it.name}</small><em>${own ? (d.slots.includes(it.id) ? '놓음' : '보유') : `${cur(it.cur)}${fmt(it.cost)}`}</em></button>`;
+        return `<button class="dc-item ${own ? 'own' : ''} ${d.slots.includes(it.id) ? 'on' : ''}" data-act="decor-item" data-arg="${it.id}"><span>${propImg(`decor-${it.id}`, it.icon)}</span><small>${it.name}</small><em>${own ? (d.slots.includes(it.id) ? '놓음' : '보유') : `${cur(it.cur)}${fmt(it.cost)}`}</em></button>`;
       }).join('')}</div>
       <h3>🎨 테마</h3>
       <div class="dc-row">${THEMES.map((x) => `<button class="dc-theme ${x.id === d.theme ? 'on' : ''}" style="--wall:${x.wall};--trim:${x.trim}" data-act="decor-theme" data-arg="${x.id}"><i></i><small>${x.name}</small><em>${d.themes.includes(x.id) ? (x.id === d.theme ? '사용 중' : '보유') : `${COIN()}${fmt(x.cost)}`}</em></button>`).join('')}</div>
@@ -1303,7 +1309,7 @@ export class Menu {
       const c = turretCost(s, td.id);
       const ok = !locked && c && s.coins >= c.coins && s.yarn >= c.yarn;
       return `<div class="bt-card ${locked ? 'locked' : ''}">
-        <span class="bt-ic">${td.icon}</span>
+        <span class="bt-ic">${propImg(`turret-${td.id}`, td.icon)}</span>
         <div class="bt-info"><b>${td.name} ${lv ? `<em>Lv.${lv}</em>` : ''}</b><small>${td.desc}</small>
           ${lv ? `<small class="bt-num">피해: 대장 공격력의 ${Math.round(td.dmgK * turretMul(lv) * 100)}% · ${td.every}초마다</small>` : ''}</div>
         ${locked ? `<small class="bt-lock">🔒 방어선 ${td.needWall}단계</small>`

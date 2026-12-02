@@ -105,7 +105,10 @@ for (const id of ['cheese', 'godeungeo', 'huindungi', 'chaos', 'cheesetabby', 't
   'persian', 'mainecoon', 'siamese', 'cow', 'americanshort', 'abyssinian', 'norwegian', 'ragdoll', 'bengal', 'sphynx']) WORLD_FILES[`atk-${id}`] = `attack/${id}.webp`;
 for (const id of ['vacuum', 'web', 'girl-happy', 'girl-worried', 'girl-cry', 'barricade', 'barricade-0', 'barricade-1', 'barricade-2',
   'box', 'box-open', 'boss-ratking', 'boss-roachgen', 'boss-spiderqueen',
-  'boss-toadking', 'boss-crowboss', 'boss-ratemperor', 'badge-ch2']) WORLD_FILES[id] = `props/${id}.webp`;
+  'boss-toadking', 'boss-crowboss', 'boss-ratemperor', 'badge-ch2',
+  'base-tier-1', 'base-tier-2', 'base-tier-3', 'base-tier-4', 'base-tier-5', 'turret-spray', 'turret-ball', 'turret-feather',
+  'mishap-butterfly', 'mishap-sleep', 'mishap-snack',
+  ...['plant', 'tulip', 'sunflower', 'ribbon', 'yarnball', 'fish', 'balloon', 'teddy', 'lamp', 'cake', 'crown', 'castle', 'catbed'].map((d) => `decor-${d}`)]) WORLD_FILES[id] = `props/${id}.webp`;
 for (const id of ['claw', 'spark', 'boom', 'poof', 'splash', 'zap', 'heal', 'notes', 'slime', 'sting', 'tongue', 'feather', 'dirt', 'coins', 'ring', 'meteor']) WORLD_FILES[`fx-${id}`] = `fx/${id}.webp`;
 for (const id of ['lobby', 'map', 'bathroom', 'balcony', 'garden']) WORLD_FILES[`bg-${id}`] = `bg/${id}.jpg`;
 for (const id of ['cheese', 'godeungeo', 'huindungi', 'chaos', 'cheesetabby', 'tuxedo', 'samsaek', 'russianblue', 'scottish', 'munchkin',
@@ -117,7 +120,7 @@ export const ICON_IDS = [
   ...['cheese', 'godeungeo', 'huindungi', 'chaos', 'cheesetabby', 'tuxedo', 'samsaek', 'russianblue', 'scottish', 'munchkin',
     'persian', 'mainecoon', 'siamese', 'cow', 'americanshort', 'abyssinian', 'norwegian', 'ragdoll', 'bengal', 'sphynx'].map((c) => `w-${c}`),
   'g-snack', 'g-tuna', 'g-catnip', 'rally', 'atk', 'def',
-  'tab-shop', 'tab-bag', 'tab-battle', 'tab-cats', 'tab-map', 'btn-nap', 'btn-settings', 'btn-gift',
+  'tab-shop', 'tab-bag', 'tab-battle', 'tab-cats', 'tab-map', 'btn-nap', 'btn-settings', 'btn-gift', 'btn-base',
   'eq-hat-SR', 'eq-hat-SSR', 'eq-toy-N', 'eq-toy-SSR', 'eq-cushion-N', 'eq-cushion-SR', 'eq-cushion-SSR',
   'eq-bowl-N', 'eq-bowl-R', 'eq-bowl-SR', 'eq-bell-N', 'eq-bell-R', 'eq-bell-SR', 'eq-bell-SSR',
   'eq-collar-N', 'eq-collar-R', 'eq-collar-SR', 'eq-collar-SSR', 'eq-hat-N', 'eq-hat-R', 'eq-toy-R', 'eq-toy-SR', 'eq-cushion', 'eq-bowl', 'eq-bell',

@@ -666,7 +666,7 @@ function drawDecor(ctx: Ctx, game: Game, t: number): void {
     const x = W * DECOR_SLOTS[i];
     const art = getWorld(`decor-${id}`);
     const bob = Math.sin(t * 2 + i) * 1.5;
-    if (art) { const h = 34; const w = (art.naturalWidth / art.naturalHeight) * h; ctx.drawImage(art, x - w / 2, y - 30 - h + bob, w, h); }
+    if (art) { const h = 40; const w = (art.naturalWidth / art.naturalHeight) * h; ctx.drawImage(art, x - w / 2, y - 26 - h + bob, w, h); }
     else text(ctx, it.icon, x, y - 46 + bob, 26, '#fff', 'center', false);
   });
   // 문패
@@ -688,9 +688,7 @@ function drawBase(ctx: Ctx, game: Game, t: number): void {
   const y = CONFIG.barricadeY - 6;
   const tierArt = tier > 0 ? getWorld(`base-tier-${tier}`) : null;
   if (tierArt) {
-    const bw = W + 16;
-    const bh = (bw * tierArt.naturalHeight) / tierArt.naturalWidth;
-    ctx.drawImage(tierArt, -8, y + 54 - bh, bw, bh);
+    // 그림은 drawBarricade 에서 바리케이드 대신 그린다
   } else if (tier > 0) {
     // 1+: 양 끝 골판지 상자 더미
     const box = (x: number, by: number, w: number, h: number): void => {
@@ -769,7 +767,8 @@ function drawBarricade(ctx: Ctx, game: Game, t: number): void {
   const w = W / items.length;
   ctx.save();
   if (game.hitFlash > 0) ctx.translate((Math.random() - 0.5) * 3, 0);
-  const bar = getWorld(ratio > 0.6 ? 'barricade-0' : ratio > 0.3 ? 'barricade-1' : 'barricade-2');
+  const tierBar = game.base.wall > 0 ? getWorld(`base-tier-${game.base.wall}`) : null;
+  const bar = tierBar ?? getWorld(ratio > 0.6 ? 'barricade-0' : ratio > 0.3 ? 'barricade-1' : 'barricade-2');
   if (bar) {
     ctx.fillStyle = 'rgba(40,20,20,0.3)';
     ctx.fillRect(0, y + 44, W, 14);
@@ -1307,9 +1306,17 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
     const s = m.slot === 0 ? 40 : 33;
     const cx = m.x + (mh.kind === 'butterfly' ? Math.sin(mh.t * 2.6) * 26 : 0);
     const cy = m.y + (mh.kind === 'snack' ? 46 : 0);
+    const mart = getWorld(`mishap-${mh.kind}`);
     if (mh.kind === 'butterfly') {
       const a = t * 3.2;
-      text(ctx, '🦋', cx + Math.cos(a) * 30, cy - s * 2.4 + Math.sin(a * 2) * 12, 20, '#fff');
+      const bx = cx + Math.cos(a) * 30, by2 = cy - s * 2.4 + Math.sin(a * 2) * 12;
+      if (mart) { const flap = 0.6 + 0.4 * Math.abs(Math.sin(t * 12)); ctx.save(); ctx.translate(bx, by2); ctx.scale(flap, 1); ctx.drawImage(mart, -14, -14, 28, 28); ctx.restore(); }
+      else text(ctx, '🦋', bx, by2, 20, '#fff');
+    } else if (mh.kind === 'sleep' && mart) {
+      const k = (t * 0.5) % 1;
+      ctx.save(); ctx.globalAlpha = 0.5 + 0.5 * Math.sin(k * Math.PI);
+      ctx.drawImage(mart, cx + 6, cy - s * 2.6 - k * 10, 38, 38);
+      ctx.restore();
     } else if (mh.kind === 'sleep') {
       for (let i = 0; i < 3; i++) {
         const k = (t * 0.7 + i / 3) % 1;
@@ -1317,6 +1324,9 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
         text(ctx, 'Z', cx + 16 + k * 16, cy - s * 1.8 - k * 34, 12 + k * 10, '#d8e6ff');
         ctx.restore();
       }
+    } else if (mart) {
+      ctx.save(); ctx.translate(cx + 28 + Math.sin(t * 6) * 4, cy - s * 1.6); ctx.rotate(0.3 + Math.sin(t * 5) * 0.15);
+      ctx.drawImage(mart, -10, -20, 20, 40); ctx.restore();
     } else text(ctx, '🐟', cx + 26 + Math.sin(t * 6) * 4, cy - s * 1.6, 20, '#fff');
     const pulse = (t * 1.6) % 1;
     ctx.save();

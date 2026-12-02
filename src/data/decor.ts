@@ -26,6 +26,7 @@ export const DECOR: DecorItem[] = [
   { id: 'cake', name: '생일 케이크', icon: '🎂', cost: 60, cur: 'tuna' },
   { id: 'crown', name: '왕관 장식', icon: '👑', cost: 120, cur: 'tuna' },
   { id: 'castle', name: '미니 성 모형', icon: '🏰', cost: 150, cur: 'tuna' },
+  { id: 'catbed', name: '라탄 숨숨 침대', icon: '🧺', cost: 45, cur: 'yarn' },
 ];
 /** 벽 전체에 거는 장식 */
 export interface Garland { id: string; name: string; icon: string; cost: number; cur: DecorCur; colors: string[]; }
