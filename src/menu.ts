@@ -218,11 +218,11 @@ export class Menu {
       <h2>📅 출석 체크</h2>
       <div class="att-grid">${cells}</div>
       <div class="row center"><button class="btn ${todayDone ? 'off' : 'gold'}" data-act="attend" ${todayDone ? 'disabled' : ''}>${todayDone ? '오늘 출석 완료! 내일 또 와요' : '출석 보상 받기'}</button></div>
-      <h2>📋 오늘의 미션</h2>
+      <h2>${iconHtml('ui-daily', '📋')} 오늘의 미션</h2>
       ${ms}
       <div class="row center"><button class="btn ${canClaimBonus(s) ? 'gold' : 'off'}" data-act="mission-bonus" ${canClaimBonus(s) ? '' : 'disabled'}>${st.bonusDone ? '올클리어 보상 받음 ✓' : `3개 모두 완료하면 🐟${ALL_CLEAR_TUNA}`}</button></div>
       <p class="muted">미션은 매일 자정에 바뀌어요.</p>
-      ${has(s, 'invite') ? `<button class="btn invite-cta" data-act="invite">💌 친구 초대하고 참치 ${INVITE.inviterTuna}개 받기</button>` : ''}`;
+      ${has(s, 'invite') ? `<button class="btn invite-cta" data-act="invite">${iconHtml('ui-invite', '💌')} 친구 초대하고 참치 ${INVITE.inviterTuna}개 받기</button>` : ''}`;
   }
 
   // ── 보상 탭: 쉬는 동안 보상 + 출석 + 미션 (+ 친구 초대)
@@ -231,7 +231,7 @@ export class Menu {
     const nap = napPending(s);
     return `
       <section class="reward-nap">
-        <div class="rn-ico">${iconHtml('btn-nap', '💤')}</div>
+        <div class="rn-ico">${iconHtml('ui-nap', '💤')}</div>
         <div class="rn-body"><b>쉬는 동안 모은 보상</b><small>고양이들이 낮잠 자며 모았어요 · 최대 ${NAP_MAX_HOURS}시간</small>
           <span class="rn-amt">${COIN()} ${fmt(nap.coins)}${nap.yarn ? ` · ${YARN()} ${nap.yarn}` : ''}</span></div>
         <button class="btn ${nap.coins > 0 ? 'gold' : 'off'}" data-act="nap">${nap.coins > 0 ? '받기' : '모으는 중'}</button>
@@ -948,7 +948,7 @@ export class Menu {
     const s = this.save;
     const pl = playerLevel(s.exp);
     // 하단 메뉴는 4개: 홈 · 고양이 · 상점 · 보상 (아직 안 열린 건 숨김)
-    const tabs = ([['battle', iconHtml('tab-battle', '🏠', 'tab-img'), '홈'], ['cats', iconHtml('tab-cats', '🐱', 'tab-img'), '고양이'], ['shop', iconHtml('tab-shop', '🏪', 'tab-img'), '상점'], ['rewards', iconHtml('btn-gift', '🎁', 'tab-img'), '보상']] as [Tab, string, string][])
+    const tabs = ([['battle', iconHtml('ui-home', '🏠', 'tab-img'), '홈'], ['cats', iconHtml('tab-cats', '🐱', 'tab-img'), '고양이'], ['shop', iconHtml('tab-shop', '🏪', 'tab-img'), '상점'], ['rewards', iconHtml('ui-gift', '🎁', 'tab-img'), '보상']] as [Tab, string, string][])
       .filter(([id]) => id === 'battle' || has(s, id === 'cats' ? 'cats' : id === 'shop' ? 'shop' : 'rewards'));
     const activeTab: Tab = this.tab === 'map' ? 'battle' : this.tab === 'bag' ? 'cats' : this.tab;
     const freeReady = s.freeDay !== today();
@@ -977,7 +977,7 @@ export class Menu {
           <span title="참치캔">${TUNA()} ${fmt(s.tuna)}</span>
           ${has(s, 'shop') ? `<span title="털실">${YARN()} ${fmt(s.yarn)}</span>` : ''}
         </div>
-        <button class="gear-btn" data-act="settings" aria-label="설정">${iconHtml('btn-settings', '⚙️')}</button>
+        <button class="gear-btn" data-act="settings" aria-label="설정">${iconHtml('ui-settings', '⚙️')}</button>
       </header>
       <main class="view tab-${this.tab}">${body}</main>
       ${tabs.length > 1 ? `<nav class="tabs4">
@@ -1051,7 +1051,7 @@ export class Menu {
         <div class="area">🏆 ${weekKey()} · 이번 주 모두 같은 판 · 같은 규칙</div>
         <div class="stage-title"><h1>${esc(wst.name)}</h1></div>
         <div class="pill">🐾 모든 고양이 Lv.${WEEKLY_SYNC.level} ★${WEEKLY_SYNC.stars}로 맞춤 · 장비·우리집 없음 · 실력 승부!</div>
-        <div class="wk-rules">${CH_RULES.slice(1, wst.chLv + 1).map((r) => `<span>${r.icon} ${r.name}</span>`).join('')}</div>
+        <div class="wk-rules">${CH_RULES.slice(1, wst.chLv + 1).map((r, i) => `<span>${iconHtml(`ch-${i + 1}`, r.icon)} ${r.name}</span>`).join('')}</div>
         <div class="pill wk-best">🏅 이번 주 최고 점수 ${fmt(wkRec?.best ?? 0)}${wkRec?.rewarded ? ' · 첫 승리 보상 받음' : ' · 첫 승리 🐟150'}</div>` : inf ? `
         <div class="area">♾️ 끝없이 몰려오는 찍찍 도적단 · ${WAVE_SEC}초마다 다음 웨이브</div>
         ${((hell, best) => `
@@ -1069,16 +1069,16 @@ export class Menu {
           <button class="stage-arrow" data-act="stage-next" ${st.no === STAGES.length ? 'disabled' : ''}>▶</button>
         </div>
         <div class="pill">⏱ ${fmtTime(st.duration)} 버티기${isBoss ? ' · 💀 마지막에 보스' : ''}</div>
-        ${((f) => f ? `<div class="feat-line ${s.feats?.[st.id] ? 'done' : ''}">🎖 ${f.text} ${s.feats?.[st.id] ? '✅' : `<small>🐟${FEAT_TUNA * (st.hard ? 2 : 1)}</small>`}</div>` : '')(featFor(st))}
-        ${has(s, 'modes') && best > 0 ? `<button class="ch-chip" data-act="challenge">🔥 도전 Lv.${Math.min(s.challenge ?? 0, (s.chBest?.[st.id] ?? 0) + 1)} <small>${(s.chBest?.[st.id] ?? 0) ? `최고 Lv.${s.chBest![st.id]}` : '더 어렵게, 보상은 더 많이'}</small></button>` : ''}
-        ${!has(s, 'intel') ? '' : ((w, ln, fm) => `<button class="intel-chip" data-act="intel">🔍 작전 회의 <span>${w.icon} ${w.name}</span><span>${ln.icon} ${ln.name}</span><span>🧭 ${fm.name}</span></button>`)(stageWeather(st, today()), LANE_INFO[stageLane(st)], FORMATIONS.find((f) => f.id === (s.formation ?? 'wide'))!)}`;
+        ${((f) => f ? `<div class="feat-line ${s.feats?.[st.id] ? 'done' : ''}">${iconHtml('ui-feat', '🎖')} ${f.text} ${s.feats?.[st.id] ? '✅' : `<small>🐟${FEAT_TUNA * (st.hard ? 2 : 1)}</small>`}</div>` : '')(featFor(st))}
+        ${has(s, 'modes') && best > 0 ? `<button class="ch-chip" data-act="challenge">${iconHtml('ui-challenge', '🔥')} 도전 Lv.${Math.min(s.challenge ?? 0, (s.chBest?.[st.id] ?? 0) + 1)} <small>${(s.chBest?.[st.id] ?? 0) ? `최고 Lv.${s.chBest![st.id]}` : '더 어렵게, 보상은 더 많이'}</small></button>` : ''}
+        ${!has(s, 'intel') ? '' : ((w, ln, fm) => `<button class="intel-chip" data-act="intel">${iconHtml('ui-intel', '🔍')} 작전 회의 <span>${iconHtml(`w-${w.id}`, w.icon)} ${w.name}</span><span>${ln.icon} ${ln.name}</span><span>${iconHtml(`form-${fm.id}`, '🧭')} ${fm.name}</span></button>`)(stageWeather(st, today()), LANE_INFO[stageLane(st)], FORMATIONS.find((f) => f.id === (s.formation ?? 'wide'))!)}`;
     return `
       <section class="stage-head ${st.hard && !inf ? 'hard' : ''} ${inf ? 'endless' : ''}">
         <div class="mode-toggle" ${has(s, 'modes') ? '' : 'hidden'}>
           <button class="${st.hard || inf || wkSel ? '' : 'on'}" data-act="mode" data-arg="normal">보통</button>
           <button class="${st.hard && !inf && !wkSel ? 'on' : ''}" data-act="mode" data-arg="hard">🔥 어려움</button>
           <button class="${inf ? 'on' : ''} ${infOpen ? '' : 'locked'}" data-act="mode" data-arg="inf">${infOpen ? '♾️ 무한' : '🔒 무한'}</button>
-          <button class="${wkSel ? 'on' : ''}" data-act="mode" data-arg="weekly">🏆 주간</button>
+          <button class="${wkSel ? 'on' : ''}" data-act="mode" data-arg="weekly">${iconHtml('ui-weekly', '🏆')} 주간</button>
         </div>${head}
       </section>
       <section class="diorama">
@@ -1143,20 +1143,20 @@ export class Menu {
           <div>${rarityBadge(def.rarity)} <span class="breed">${esc(def.breed)}</span></div>
           <h2>${esc(def.name)}${def.hero ? ' <button class="rename-btn" data-act="rename">✏️ 이름</button>' : ''}</h2>
           <div class="lv">Lv.${o.level}<small>/${cap}</small> ${stars(o.stars)}</div>
-          ${((b) => `<div class="bond" title="함께 출전할수록 올라요">💞 친밀도 Lv.${b.level}${b.need ? `<span class="bond-bar"><i style="width:${Math.round((b.cur / b.need) * 100)}%"></i></span>` : ' <small>MAX</small>'}<small>공·체 +${Math.round((b.level - 1) * BOND_STAT * 100)}%</small></div>`)(bondLevel(o.bond))}
+          ${((b) => `<div class="bond" title="함께 출전할수록 올라요">${iconHtml('ui-bond', '💞')} 친밀도 Lv.${b.level}${b.need ? `<span class="bond-bar"><i style="width:${Math.round((b.cur / b.need) * 100)}%"></i></span>` : ' <small>MAX</small>'}<small>공·체 +${Math.round((b.level - 1) * BOND_STAT * 100)}%</small></div>`)(bondLevel(o.bond))}
           <button class="role-chip" data-act="role-info" data-arg="${def.id}">${ROLE_INFO[def.role]?.[0] ?? '🐾'} ${esc(def.role)} <small>${synergiesOf(def.id).map((x) => x.icon).join('')} ⓘ</small></button>
           ${((tr) => `<button class="trait-chip" data-act="trait" data-arg="${def.id}">${iconHtml(`trait-${tr.id}`, tr.emoji)} ${tr.name}${def.hero ? ' ✏️' : ''}</button>`)(traitOf(def.id, s.traits))}
-          ${STRENGTHS[def.id] ? `<div class="str-tags">${CAT_VS[def.id] ? `<span class="vs">${FAMILY_INFO[CAT_VS[def.id]].icon} ${FAMILY_INFO[CAT_VS[def.id]].name} +30%</span>` : ''}${STRENGTHS[def.id].good.map((g) => `<span>👍 ${g}</span>`).join('')}</div>` : ''}
+          ${STRENGTHS[def.id] ? `<div class="str-tags">${CAT_VS[def.id] ? `<span class="vs">${iconHtml(`fam-${CAT_VS[def.id]}`, FAMILY_INFO[CAT_VS[def.id]].icon)} ${FAMILY_INFO[CAT_VS[def.id]].name} +30%</span>` : ''}${STRENGTHS[def.id].good.map((g) => `<span>👍 ${g}</span>`).join('')}</div>` : ''}
         </div>
         <div class="cat-stage">
         <canvas class="bigcat" data-anim="cat" data-id="${def.id}"></canvas>
         <div class="side left">
           ${getArt(def.id, 'face') || getArt(def.id, 'full') ? `<button class="side-btn" data-act="album" data-arg="${def.id}"><span>📷</span><small>앨범</small></button>` : ''}
-          ${has(s, 'gear') ? `<button class="side-btn" data-act="tab" data-arg="bag"><span>${iconHtml('tab-bag', '🎒')}</span><small>장비</small></button>` : ''}
+          ${has(s, 'gear') ? `<button class="side-btn" data-act="tab" data-arg="bag"><span>${iconHtml('ui-gear', '🎒')}</span><small>장비</small></button>` : ''}
         </div>
         <div class="side right">
           <button class="side-btn" data-act="skills" data-arg="${def.id}"><span>${wIcon(def)}</span><small>스킬</small></button>
-          <button class="side-btn" data-act="cat-stats" data-arg="${def.id}"><span class="emo">📊</span><small>기록</small></button>
+          <button class="side-btn" data-act="cat-stats" data-arg="${def.id}"><span>${iconHtml('ui-stats', '📊')}</span><small>기록</small></button>
         </div>
         <button class="nav-arrow left" data-act="cat-prev">◀</button>
         <button class="nav-arrow right" data-act="cat-next">▶</button>
@@ -1172,7 +1172,7 @@ export class Menu {
         ${main}
       </section>
       <div class="collect-banner"><span>도감 보너스</span><b>${fmtStat(coll)}</b><small>${owned}/${CATS.length}</small>
-        ${smartCount(s) ? '<button class="starall-btn" data-act="smart-up">✨ 추천 강화</button>' : ''}</div>
+        ${smartCount(s) ? `<button class="starall-btn" data-act="smart-up">${iconHtml('ui-smart', '✨')} 추천 강화</button>` : ''}</div>
       <div class="prow">${row}</div>`;
   }
 
@@ -1262,7 +1262,7 @@ export class Menu {
       </section>
       <section class="shop-card big">
         ${iconHtml('box', '<div class="box"><div class="box-lid"></div><div class="box-body">📦<span>FRAGILE · 냥</span></div><div class="ears"><i></i><i></i></div></div>', 'box-img')}
-        <b class="sc-title">🐱 고양이 만나기</b>
+        <b class="sc-title">${iconHtml('ui-meet', '🐱')} 고양이 만나기</b>
         <small class="muted">골판지 상자에서 새 고양이가 나와요. 이미 있는 고양이면 진화 조각 +10</small>
         <div class="rates">${rates}</div>
         <p class="muted rate-note">등급은 얼마나 귀한지일 뿐! 모든 고양이가 비슷하게 세고, 싸우는 방식이 달라요</p>
@@ -1430,7 +1430,7 @@ export class Menu {
       <div class="ch-list">${CH_RULES.map((r, i) => {
         const lock = i > best + 1;
         return `<button class="ch-row ${i === cur ? 'on' : ''} ${lock ? 'locked' : ''}" ${lock ? 'disabled' : `data-act="ch-set" data-arg="${i}"`}>
-          <b>Lv.${i}</b><span>${r.icon} ${r.name}<small>${r.desc}</small></span><em>${i ? `보상 x${chRewardMul(i).toFixed(2)}` : ''}${i <= best && i ? ' ✅' : ''}${lock ? ' 🔒' : ''}</em></button>`;
+          <b>Lv.${i}</b><span>${iconHtml(`ch-${i}`, r.icon)} ${r.name}<small>${r.desc}</small></span><em>${i ? `보상 x${chRewardMul(i).toFixed(2)}` : ''}${i <= best && i ? ' ✅' : ''}${lock ? ' 🔒' : ''}</em></button>`;
       }).join('')}</div>
       <p class="muted">규칙은 쌓여요. Lv.${CH_MAX}은 모든 규칙이 한꺼번에! 고른 단계는 다른 판에서도 (열린 만큼) 적용돼요.</p>`);
   }
@@ -1488,19 +1488,19 @@ export class Menu {
       <button class="x" data-act="close">✕</button>
       <h2>🔍 St.${st.no} 작전 회의</h2>
       <div class="intel-row">
-        <div class="intel-box"><b>${w.icon} 오늘의 날씨: ${w.name}</b><small>${w.desc}</small></div>
+        <div class="intel-box"><b>${iconHtml(`w-${w.id}`, w.icon)} 오늘의 날씨: ${w.name}</b><small>${w.desc}</small></div>
         <div class="intel-box"><b>${li.icon} 적의 길: ${li.name}</b><small>${li.desc}</small></div>
       </div>
-      <h3>👾 나올 적 <small class="muted">${fams.map((f) => `${FAMILY_INFO[f].icon}${FAMILY_INFO[f].name} ${Math.round((famW[f] / tot) * 100)}%`).join(' · ')}</small></h3>
+      <h3>👾 나올 적 <small class="muted">${fams.map((f) => `${iconHtml(`fam-${f}`, FAMILY_INFO[f].icon)}${FAMILY_INFO[f].name} ${Math.round((famW[f] / tot) * 100)}%`).join(' · ')}</small></h3>
       <div class="intel-enemies">
-        ${kinds.map((k) => `<div class="ie"><span class="ie-face">${face(k)}</span><b>${ENEMIES[k].name}</b><small>${FAMILY_INFO[familyOf(ENEMIES[k])].icon} ${trait(k)}</small></div>`).join('')}
+        ${kinds.map((k) => `<div class="ie"><span class="ie-face">${face(k)}</span><b>${ENEMIES[k].name}</b><small>${iconHtml(`fam-${familyOf(ENEMIES[k])}`, FAMILY_INFO[familyOf(ENEMIES[k])].icon)} ${trait(k)}</small></div>`).join('')}
         ${bossK.map((k) => `<div class="ie boss"><span class="ie-face">${face(k)}</span><b>👑 ${ENEMIES[k].name}</b><small>보스 · ${trait(k) || '마지막에 등장'}</small></div>`).join('')}
       </div>
       <h3>🐱 추천 고양이 <small class="muted">${FAMILY_INFO[top].icon} ${FAMILY_INFO[top].name}에 강한 고양이 (+30%)</small></h3>
       <div class="intel-recs">${recs.length ? recs.map((id) => `<span class="ir">${getWorld(`front-${id}`) ? `<img src="${getWorld(`front-${id}`)!.src}" alt="">` : ''}<small>${esc(CAT_BY_ID[id].name)}</small></span>`).join('') : '<p class="muted">아직 이 적에 강한 고양이가 없어요. 상자를 열어 만나 보세요!</p>'}</div>
       <p class="muted">추천 고양이는 전투 중 NEW 카드로 나오면 먼저 데려가 주세요.</p>
       <h3>🧭 진형 고르기 <small class="muted">모인 쪽 앞 적에게 +25% (반대쪽은 약해져요)</small></h3>
-      <div class="intel-forms">${FORMATIONS.map((f) => `<button class="if ${f.id === fm ? 'on' : ''}" data-act="formation" data-arg="${f.id}"><span>${f.icon}</span><b>${f.name}</b><small>${f.desc}</small>${f.best.includes(lane) ? '<em>👍 추천</em>' : ''}</button>`).join('')}</div>
+      <div class="intel-forms">${FORMATIONS.map((f) => `<button class="if ${f.id === fm ? 'on' : ''}" data-act="formation" data-arg="${f.id}"><span>${iconHtml(`form-${f.id}`, f.icon)}</span><b>${f.name}</b><small>${f.desc}</small>${f.best.includes(lane) ? '<em>👍 추천</em>' : ''}</button>`).join('')}</div>
       <button class="btn gold intel-go" data-act="intel-go" ${isUnlocked(s, st) ? '' : 'disabled'}>⚔️ 이 작전으로 출전!</button>`);
   }
 
@@ -1570,7 +1570,7 @@ export class Menu {
     this.openModal(`
       <button class="x" data-act="close">✕</button>
       <h2>🏰 우리집 방어선</h2>
-      <div class="row center"><button class="btn gold decor-cta" data-act="decor">🎀 우리집 꾸미기${decorScore(s.decor) ? ` <small>점수 ${decorScore(s.decor)}</small>` : ' <small>NEW</small>'}</button></div>
+      <div class="row center"><button class="btn gold decor-cta" data-act="decor">${iconHtml('ui-decor', '🎀')} 우리집 꾸미기${decorScore(s.decor) ? ` <small>점수 ${decorScore(s.decor)}</small>` : ' <small>NEW</small>'}</button></div>
       <div class="base-hero">
         <b>${cur.name}</b>
         <div class="base-pips">${pips}</div>

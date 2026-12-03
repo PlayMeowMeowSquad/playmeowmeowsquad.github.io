@@ -2117,7 +2117,8 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   text(ctx, game.stage.endless ? '♾️ 무한 모드' : `${game.stage.hard ? "🔥" : ""}${game.stage.no}단계 · ${game.stage.name.replace("[보스] ", "")}`, 306, 30, 17, game.stage.hard ? "#ffb3a8" : game.stage.endless ? '#9fe3ff' : "#fff");
   if (game.ffT > 0) {
     roundRect(ctx, 142, 18, 40, 24, 12); ctx.fillStyle = 'rgba(120,200,255,0.75)'; ctx.fill();
-    text(ctx, '⏩', 162, 30, 14, '#fff', 'center', false);
+    const ffi = getWorld('ui-ff');
+    if (ffi) ctx.drawImage(ffi, 148, 19, 28, 22); else text(ctx, '⏩', 162, 30, 14, '#fff', 'center', false);
   }
   if (game.comboLive) {
     const k = 1 - (game.time - game.lastKillT) / 2.5;
@@ -2127,9 +2128,10 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
     ctx.fillStyle = '#ffd84d'; ctx.fillRect(W - 120, 134, 100 * Math.max(0, k), 4);
   }
   if (game.weather.id !== 'clear') {
-    const wt = `${game.weather.icon} ${game.weather.name}`;
     roundRect(ctx, W / 2 - 52, 68, 104, 22, 11); ctx.fillStyle = 'rgba(20,30,60,0.55)'; ctx.fill();
-    text(ctx, wt, W / 2, 79, 12, '#d6ecff');
+    const wi = getWorld(`w-${game.weather.id}`);
+    if (wi) { ctx.drawImage(wi, W / 2 - 48, 67, 24, 24); text(ctx, game.weather.name, W / 2 + 10, 79, 12, '#d6ecff'); }
+    else text(ctx, `${game.weather.icon} ${game.weather.name}`, W / 2, 79, 12, '#d6ecff');
   }
   if (game.heatLv > 0) {
     roundRect(ctx, 10, 70, 112, 24, 12); ctx.fillStyle = 'rgba(120,30,0,0.55)'; ctx.fill();

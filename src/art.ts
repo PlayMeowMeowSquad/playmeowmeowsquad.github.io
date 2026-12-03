@@ -95,12 +95,9 @@ export const WORLD_FILES: Record<string, string> = {};
 const ENEMY_ART = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'ratking', 'fly', 'shieldmouse', 'roachgen', 'spiderqueen',
   'slug', 'centipede', 'pigeon', 'wasp', 'mole', 'frog', 'goldmouse', 'beetle', 'toadking', 'crowboss', 'ratemperor', 'slingrat', 'thief', 'bombmole', 'webmage'];
 /** 걷기 2번째 동작 그림이 있는 적 (보스 몇몇은 디자인이 달라 제외) */
-const WALK_B = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'fly', 'shieldmouse', 'slug', 'centipede', 'pigeon', 'wasp', 'frog', 'goldmouse', 'beetle', 'crowboss', 'slingrat', 'thief', 'bombmole', 'webmage'];
+const WALK_B = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'fly', 'shieldmouse', 'slug', 'centipede', 'pigeon', 'wasp', 'frog', 'goldmouse', 'beetle', 'crowboss', 'slingrat', 'thief', 'bombmole', 'webmage', 'mole'];
 for (const id of ['slingrat', 'bombmole', 'webmage']) WORLD_FILES[`enemy-${id}-aim`] = `enemies/${id}-aim.webp`; // 공격 직전 포즈
-// 디자인이 서로 다르게 그려진 적 맞추기: 걷기 2번째 그림이 다른 캐릭터처럼 보이면 쓰지 않는다
-// (개미·모기·거미·파리·방패쥐는 2번째·쓰러짐 그림이 서로 같은 디자인이라 그쪽을 기본으로)
-for (const id of ['ant', 'mosquito', 'spider', 'fly', 'shieldmouse']) { WORLD_FILES[`enemy-${id}`] = `enemies/${id}-b.webp`; delete WORLD_FILES[`enemy-${id}-b`]; }
-for (const id of ['mouse', 'goldmouse']) delete WORLD_FILES[`enemy-${id}-b`];
+// 생쥐·황금쥐·방패쥐·개미·모기·거미·파리·두더지는 한 장에서 같이 그린 세트(기본·걷기2·쓰러짐)로 통일됨
 for (const b of ['ratking', 'roachgen', 'spiderqueen', 'toadking', 'crowboss', 'ratemperor']) WORLD_FILES[`enemy-${b}-rage`] = `enemies/${b}-rage.webp`; // 보스 분노
 for (const id of ENEMY_ART) {
   WORLD_FILES[`enemy-${id}`] = `enemies/${id}.webp`;
@@ -130,6 +127,11 @@ export const ICON_IDS = [
     'persian', 'mainecoon', 'siamese', 'cow', 'americanshort', 'abyssinian', 'norwegian', 'ragdoll', 'bengal', 'sphynx'].map((c) => `w-${c}`),
   'g-snack', 'g-tuna', 'g-catnip', 'rally', 'atk', 'def',
   'tab-shop', 'tab-bag', 'tab-battle', 'tab-cats', 'tab-map', 'btn-nap', 'btn-settings', 'btn-gift', 'btn-base',
+  ...['home', 'gift', 'daily', 'stats', 'invite', 'settings', 'intel', 'smart', 'decor', 'base', 'gear', 'meet', 'nap', 'time', 'ff', 'reroll', 'heal', 'mvp',
+    'challenge', 'weekly', 'feat', 'bond', 'alert', 'retreat'].map((k) => `ui-${k}`),
+  ...['clear', 'rain', 'blackout', 'cleaning', 'fishparty', 'windy', 'festival'].map((k) => `w-${k}`),
+  ...['bug', 'beast', 'flyer', 'heavy'].map((k) => `fam-${k}`), ...['wide', 'left', 'center', 'right'].map((k) => `form-${k}`),
+  ...[1, 2, 3, 4, 5, 6, 7, 9, 10].map((k) => `ch-${k}`),
   'trait-scaredy', 'trait-foodie', 'trait-sleepy', 'trait-hunter', 'trait-sweetie', 'emg-bell', 'emg-bomb', 'emg-crisis', 'emg-button', 'emg-trophy',
   'eq-hat-SR', 'eq-hat-SSR', 'eq-toy-N', 'eq-toy-SSR', 'eq-cushion-N', 'eq-cushion-SR', 'eq-cushion-SSR',
   'eq-bowl-N', 'eq-bowl-R', 'eq-bowl-SR', 'eq-bell-N', 'eq-bell-R', 'eq-bell-SR', 'eq-bell-SSR',
