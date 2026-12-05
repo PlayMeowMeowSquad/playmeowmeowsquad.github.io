@@ -542,6 +542,8 @@ canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 1
 #loading .ld-logo { position: absolute; top: max(48px, 9vh); left: 0; right: 0; text-align: center; animation: stPop 0.7s cubic-bezier(.3, 1.6, .5, 1) both; }
 #loading .ld-logo b { display: block; font-weight: normal; font-size: 52px; color: #ffcf5a; text-shadow: 0 4px 0 #8a4300, 0 0 3px #3b2228, 3px 3px 0 #3b2228, -3px 3px 0 #3b2228, 3px -3px 0 #3b2228, -3px -3px 0 #3b2228, 0 8px 18px #000a; transform: rotate(-3deg); }
 #loading .ld-logo small { display: inline-block; margin-top: 6px; font-size: 16px; letter-spacing: 6px; color: #fff; background: #ff5f8a; border: 3px solid #3b2228; border-radius: 99px; padding: 2px 14px; }
+html:lang(en) #loading .ld-logo b { font-size: 46px; line-height: 1.05; }
+html:lang(en) #loading .ld-logo small { letter-spacing: 1px; }
 #loading .ld-bottom { position: absolute; left: 30px; right: 30px; bottom: max(40px, 7vh); text-align: center; }
 #loading .ld-bar { height: 16px; border-radius: 99px; background: #0007; border: 3px solid #fff; overflow: hidden; }
 #loading .ld-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffcf5a, #ff9f43); transition: width 0.3s; }

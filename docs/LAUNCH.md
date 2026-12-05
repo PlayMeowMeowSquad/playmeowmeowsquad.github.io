@@ -47,11 +47,12 @@
 ### A. CrazyGames 출시
 1. https://developer.crazygames.com 가입
 2. `npm run build` 결과 `dist/` 폴더를 zip으로 업로드 (HTML5, 세로형, 모바일 지원 체크)
-3. 썸네일: `docs/marketing/` 의 이미지 사용 (요구 크기에 맞춰 잘라 쓰기)
-   - 게임 이름: **Cat Defense Squad**
+3. 게임 정보 입력
+   - 게임 이름: **Meow Meow Squad** (한국어: 냥냥 방위대)
+   - 표지 3종: `docs/marketing/en/` (가로 1920x1080, 세로 800x1200, 정사각 800x800). 다시 만들기: `python3 tools/make-covers.py`
    - 짧은 소개: *Collect cute cats and defend your home from the Squeak Gang in this vertical survivor-defense game!*
    - 긴 소개:
-     > Rats, roaches and bugs are swarming the house! Lead the Cat Defense Squad with Cheese the ginger cat and hold the barricade.
+     > Rats, roaches and bugs are swarming the house! Lead the Meow Meow Squad with Cheese the ginger cat and hold the barricade.
      > Collect 20 cats with unique skills, pick upgrade cards every level, build combos and formations, and take on bosses, Endless and weekly challenges.
      > Controls: cats attack automatically. Tap cards to choose upgrades, hold and drag to focus fire, tap cat faces for ultimates.
    - 카테고리: Casual / Tower Defense, 태그: cats, defense, idle, roguelite, cute
