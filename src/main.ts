@@ -18,6 +18,7 @@ import { ENEMIES } from './data/enemies';
 import { ART_V } from './art';
 import { powerSave } from './perf';
 import { ch2Cuts, story } from './story';
+import { isKo } from './lang';
 import { adLeft, adUse, adsGameplay, adsLoading, maybeInterstitial, noteBattleEnd, showRewarded } from './ads';
 import { cloud, cloudEnabled, cloudFlush, cloudInit, cloudPush, track, sendInvite, claimInvites } from './cloud';
 import * as gacha from './meta/gacha';
@@ -521,7 +522,7 @@ loading.innerHTML = `
     <div class="ld-bar"><i></i></div>
     <p class="ld-msg">고양이들이 출동 준비 중…</p>
   </div>
-  <p class="ld-links"><a href="#" data-load="1">📥 다른 기기 저장 불러오기</a> · <a href="about.html">게임 소개</a> · <a href="privacy.html">개인정보처리방침</a></p>`;
+  <p class="ld-links"><a href="#" data-load="1">📥 다른 기기 저장 불러오기</a> · ${isKo() ? '<a href="about.html">게임 소개</a> · ' : ''}<a href="privacy.html${isKo() ? '' : '#en'}">개인정보처리방침</a></p>`;
 document.body.appendChild(loading);
 const titleImg = new Image();
 titleImg.onload = () => { (loading.querySelector('.ld-art') as HTMLElement).style.backgroundImage = `url(${titleImg.src})`; loading.classList.add('has-art'); };

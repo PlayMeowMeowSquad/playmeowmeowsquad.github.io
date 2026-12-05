@@ -23,6 +23,14 @@
   - 조절: `ADS.interstitialAfterCleared / interstitialGapSec / interstitialEveryBattles`
 - 광고 차단기 등으로 광고가 안 뜨면 6초 안에 "광고 없음"으로 끝나 게임이 멈추지 않음.
 
+## 다국어 (한국어 / 영어)
+
+- 브라우저 언어가 한국어면 한국어, 그 밖은 영어. 설정 ⚙️ 의 🌐 버튼으로 바꿀 수 있고, 주소에 `?lang=en` / `?lang=ko`로 강제할 수도 있음.
+- 코드에는 지금처럼 **한국어로만** 쓰면 됨. 빌드할 때 `tools/i18n.mjs`가 한국어 문장을 찾아 `src/i18n/en.json`의 영어로 바꿔 끼움.
+- **새 문장을 추가했으면**: `npm run i18n` → `src/i18n/en.json`에 빈 칸(`""`)으로 추가됨 → 영어를 채움 → `npm run i18n:check`로 빠진 것 확인.
+- 번역이 빠진 문장은 영어 화면에서 한국어 그대로 보임 (게임이 깨지지는 않음).
+- 전투 화면(캔버스) 글은 줄바꿈이 안 되니 영어를 짧게.
+
 ## 출시 전략 (추천 순서)
 
 **1단계 — 웹 게임 포털 출시 (CrazyGames, 가장 빠른 수익)**
@@ -40,6 +48,13 @@
 1. https://developer.crazygames.com 가입
 2. `npm run build` 결과 `dist/` 폴더를 zip으로 업로드 (HTML5, 세로형, 모바일 지원 체크)
 3. 썸네일: `docs/marketing/` 의 이미지 사용 (요구 크기에 맞춰 잘라 쓰기)
+   - 게임 이름: **Cat Defense Squad**
+   - 짧은 소개: *Collect cute cats and defend your home from the Squeak Gang in this vertical survivor-defense game!*
+   - 긴 소개:
+     > Rats, roaches and bugs are swarming the house! Lead the Cat Defense Squad with Cheese the ginger cat and hold the barricade.
+     > Collect 20 cats with unique skills, pick upgrade cards every level, build combos and formations, and take on bosses, Endless and weekly challenges.
+     > Controls: cats attack automatically. Tap cards to choose upgrades, hold and drag to focus fire, tap cat faces for ultimates.
+   - 카테고리: Casual / Tower Defense, 태그: cats, defense, idle, roguelite, cute
 4. 심사 통과 후 수익 정산 정보 입력
 
 ### B. Google AdSense

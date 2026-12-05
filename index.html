@@ -22,6 +22,17 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="냥냥 방위대" />
     <title>Catwar 냥냥 방위대</title>
+    <script>
+      // 언어: 주소 ?lang= → 직접 고른 언어 → 브라우저 언어 (한국어가 아니면 영어)
+      (function () {
+        var l = null;
+        try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('catwar.lang'); } catch (e) {}
+        if (l !== 'ko' && l !== 'en') l = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
+        window.__ko = l === 'ko';
+        document.documentElement.lang = l;
+        if (l !== 'ko') document.title = 'Cat Defense Squad - Catwar';
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />

@@ -1,4 +1,5 @@
 // 처음 시작할 때 보여주는 스토리 컷씬 (터치로 넘기기, 건너뛰기 가능)
+import { isKo } from './lang';
 import { ART_V, getArt } from './art';
 import { sound } from './audio';
 import { CAT_BY_ID, HERO_ID } from './data/cats';
@@ -62,10 +63,13 @@ const CHEESE_CUTS: Cut[] = [
 /** 대장 이름으로 대사를 바꾼다 ('치즈' → 고른 이름, 받침에 맞게 조사도) */
 function named(cuts: Cut[]): Cut[] {
   const n = CAT_BY_ID[HERO_ID].name;
+  // '치즈'는 영어 화면에선 번역된 이름(Cheese)이 된다: 같은 글자를 찾아 바꾼다
+  const base = '치즈';
+  const re = new RegExp(base, 'g');
   return cuts.map((c) => ({
     ...c,
-    speaker: c.speaker === '치즈' ? n : c.speaker,
-    text: c.text.replace(/치즈가/g, n + josa(n, '이', '가')).replace(/치즈/g, n),
+    speaker: c.speaker === base ? n : c.speaker,
+    text: isKo() ? c.text.replace(/치즈가/g, n + josa(n, '이', '가')).replace(re, n) : c.text.replace(re, n),
   }));
 }
 function josa(w: string, withBatchim: string, without: string): string {

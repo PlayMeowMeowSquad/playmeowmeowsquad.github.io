@@ -4,6 +4,7 @@ import { sound } from './audio';
 import { story } from './story';
 import { openHeroPicker } from './heroPick';
 import { adLeft, adUse, onPortal, showRewarded } from './ads';
+import { isKo, setLang } from './lang';
 import { inviteLink, track } from './cloud';
 import { powerSave, setPowerSave } from './perf';
 import { lobbyAdvice } from './meta/advice';
@@ -732,6 +733,7 @@ export class Menu {
         break;
       case 'close': this.closeModal(); break;
       case 'daily': this.openDaily(); break;
+      case 'lang': setLang(!isKo()); break;
       case 'toggle-power': setPowerSave(!powerSave()); window.dispatchEvent(new Event('resize')); this.openSettings(); break;
       case 'invite': {
         const link = inviteLink();
@@ -1630,6 +1632,7 @@ export class Menu {
         <button class="btn ${sound.sfxOn ? 'blue' : 'off'}" data-act="toggle-sfx">${sound.sfxOn ? '🔊 효과음 켜짐' : '🔇 효과음 꺼짐'}</button>
         <button class="btn ${sound.musicOn ? 'blue' : 'off'}" data-act="toggle-music">${sound.musicOn ? '🎵 배경음악 켜짐' : '🎵 배경음악 꺼짐'}</button>
       </div>
+      <div class="row center gap"><button class="btn" data-act="lang">🌐 ${isKo() ? 'English' : '한국어'}</button></div>
       <div class="row center gap"><button class="btn ${powerSave() ? 'gold' : 'off'}" data-act="toggle-power">${powerSave() ? '🔋 절전 모드 켜짐' : '🔋 절전 모드 꺼짐'}</button></div>
       <p class="muted" style="margin-top:-4px">폰이 뜨겁거나 배터리가 빨리 닳으면 켜 주세요. 화면 움직임이 조금 덜 부드러워져요.</p>
       ${onPortal ? '' : '<div class="row center gap"><button class="btn gold" data-act="invite">💌 친구 초대</button></div>'}
@@ -1647,7 +1650,7 @@ export class Menu {
       <div class="row center gap"><button class="btn small" data-act="save-export">💾 저장 코드 복사</button><button class="btn small" data-act="save-import">📥 저장 코드 불러오기</button></div>
       ${errorLog().length ? `<div class="row center gap"><button class="btn small" data-act="copy-errors">🐞 오류 기록 복사 (${errorLog().length})</button></div>` : ''}
       <p class="muted">진행 상황은 이 브라우저에 자동 저장돼요.</p>
-      <p class="muted"><a href="about.html" target="_blank">게임 소개</a> · <a href="privacy.html" target="_blank">개인정보처리방침</a></p>
+      <p class="muted">${isKo() ? '<a href="about.html" target="_blank">게임 소개</a> · ' : ''}<a href="privacy.html${isKo() ? '' : '#en'}" target="_blank">개인정보처리방침</a></p>
       <p class="muted">낮잠 보상: 시간당 ${COIN()}${napRate(this.save)} (최대 ${NAP_MAX_HOURS}시간 쌓임)</p>
       <button class="btn ${this.resetArmed ? 'danger' : 'off'}" data-act="reset">${this.resetArmed ? '정말 초기화할까요? 한 번 더 누르면 삭제돼요' : '진행 상황 초기화'}</button>`);
   }
