@@ -3,7 +3,7 @@ import { drawFaceArtCircle, drawFaceArtSquare, getArt, getWorld, iconHtml } from
 import { sound } from './audio';
 import { story } from './story';
 import { openHeroPicker } from './heroPick';
-import { adLeft, adUse, showRewarded } from './ads';
+import { adLeft, adUse, onPortal, showRewarded } from './ads';
 import { inviteLink, track } from './cloud';
 import { powerSave, setPowerSave } from './perf';
 import { lobbyAdvice } from './meta/advice';
@@ -222,7 +222,7 @@ export class Menu {
       ${ms}
       <div class="row center"><button class="btn ${canClaimBonus(s) ? 'gold' : 'off'}" data-act="mission-bonus" ${canClaimBonus(s) ? '' : 'disabled'}>${st.bonusDone ? '올클리어 보상 받음 ✓' : `3개 모두 완료하면 🐟${ALL_CLEAR_TUNA}`}</button></div>
       <p class="muted">미션은 매일 자정에 바뀌어요.</p>
-      ${has(s, 'invite') ? `<button class="btn invite-cta" data-act="invite">${iconHtml('ui-invite', '💌')} 친구 초대하고 참치 ${INVITE.inviterTuna}개 받기</button>` : ''}`;
+      ${has(s, 'invite') && !onPortal ? `<button class="btn invite-cta" data-act="invite">${iconHtml('ui-invite', '💌')} 친구 초대하고 참치 ${INVITE.inviterTuna}개 받기</button>` : ''}`;
   }
 
   // ── 보상 탭: 쉬는 동안 보상 + 출석 + 미션 (+ 친구 초대)
@@ -1632,7 +1632,7 @@ export class Menu {
       </div>
       <div class="row center gap"><button class="btn ${powerSave() ? 'gold' : 'off'}" data-act="toggle-power">${powerSave() ? '🔋 절전 모드 켜짐' : '🔋 절전 모드 꺼짐'}</button></div>
       <p class="muted" style="margin-top:-4px">폰이 뜨겁거나 배터리가 빨리 닳으면 켜 주세요. 화면 움직임이 조금 덜 부드러워져요.</p>
-      <div class="row center gap"><button class="btn gold" data-act="invite">💌 친구 초대</button></div>
+      ${onPortal ? '' : '<div class="row center gap"><button class="btn gold" data-act="invite">💌 친구 초대</button></div>'}
       <div class="row center gap"><button class="btn" data-act="story">📖 스토리 다시 보기</button><button class="btn" data-act="hero">👑 대장 바꾸기·이름</button></div>
       ${cloudEnabled() ? `<div class="cloud-box">
         <b>☁️ 클라우드 저장 ${cloud.status === 'on' ? '<em class="ok">켜짐</em>' : cloud.status === 'connecting' ? '<em>연결 중…</em>' : '<em class="bad">연결 안 됨</em>'}</b>

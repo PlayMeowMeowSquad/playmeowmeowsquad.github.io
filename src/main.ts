@@ -18,7 +18,7 @@ import { ENEMIES } from './data/enemies';
 import { ART_V } from './art';
 import { powerSave } from './perf';
 import { ch2Cuts, story } from './story';
-import { adLeft, adUse, showRewarded } from './ads';
+import { adLeft, adUse, adsGameplay, adsLoading, maybeInterstitial, noteBattleEnd, showRewarded } from './ads';
 import { cloud, cloudEnabled, cloudFlush, cloudInit, cloudPush, track, sendInvite, claimInvites } from './cloud';
 import * as gacha from './meta/gacha';
 import * as baseMeta from './meta/base';
@@ -96,6 +96,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
     else { clearSnap(); menu.toastMsg('이어 할 수 없는 전투라 처음부터 시작해요'); }
   } else clearSnap();
   track('stage_start', { stage: stage.id, lv: playerLevel(save.exp).level });
+  adsGameplay(true);
   reward = null;
   adPending = false;
   reviveAsked = false;
@@ -119,6 +120,21 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
 function wantsCloudAsk(g: Game): boolean {
   const lv = reward && (reward as { levelUp?: [number, number] | null }).levelUp;
   return !lv && !!g.result?.victory && cloudEnabled() && cloud.status === 'on' && !cloud.email && !save.cloudAsked;
+}
+
+/** 결과 화면에서 나갈 때: 조건이 맞으면 판 사이 전면 광고를 먼저 보여 준다 */
+let leaving = false;
+async function leaveResult(g: Game, toLobby: boolean): Promise<void> {
+  if (leaving) return;
+  leaving = true;
+  try {
+    clearAdUi();
+    const shown = await maybeInterstitial(save, toLobby ? 'result_lobby' : 'result_next');
+    if (shown) track('ad', { kind: 'interstitial', ok: true, stage: g.stage.id });
+    if (game !== g) return;
+    if (toLobby) { const lost = !g.result?.victory; endBattle(); if (lost) menu.openGrow(); }
+    else afterResult(g);
+  } finally { leaving = false; }
 }
 
 function afterResult(g: Game): void {
@@ -199,6 +215,7 @@ function offerDouble(g: Game, r: { coins: number; tuna: number; yarn: number }):
 
 function endBattle(): void {
   clearAdUi();
+  adsGameplay(false);
   clearSnap();
   const lv = reward && (reward as { levelUp?: [number, number] | null }).levelUp;
   const lt = reward ? (reward as { levelTuna?: number }).levelTuna ?? 0 : 0;
@@ -308,8 +325,7 @@ canvas.addEventListener('pointerdown', (e) => {
       if (!hit(b.rect, p.x, p.y)) continue;
       pressed = buttonKey(b.id);
       if (b.id.type === 'stats') { g.showStats = !g.showStats; return; }
-      if (b.id.type === 'lobby') { const lost = !g.result?.victory; endBattle(); if (lost) menu.openGrow(); }
-      else afterResult(g);
+      void leaveResult(g, b.id.type === 'lobby');
       return;
     }
     return;
@@ -438,9 +454,12 @@ function frameBody(now: number): void {
     if (g.phase === 'playing' && (snapT += dt) > 3) { snapT = 0; snapBattle(g, battleArg, battleBest); }
     for (const ev of g.events) sound.play(ev);
     g.events.length = 0;
+    adsGameplay(g.phase === 'playing' && !g.paused && !g.choice);
     if (g.phase === 'defeat' && !reward && !adPending && !reviveAsked && !g.tutorial) { reviveAsked = true; offerRevive(g); }
     if (g.phase !== 'playing' && !reward && !adPending) {
       clearSnap();
+      adsGameplay(false);
+      noteBattleEnd();
       reward = applyResult(save, g.stage, g.result!);
       // 초대받은 친구: 3스테이지를 깨면 초대한 친구에게 알리고 참치 선물
       if (g.result!.victory && !g.stage.endless && g.stage.no >= INVITE.inviteeStage && save.invitedBy && !save.inviteSent) {
@@ -669,8 +688,10 @@ function checkInvites(): void {
   });
 }
 
+adsLoading(true);
 void Promise.all([loadArt(), loadWorldArt(), cloudReady]).then(() => {
   loaded = true;
+  adsLoading(false);
   bar.style.width = '100%';
   menu.refresh();
   (loading.querySelector('.ld-msg') as HTMLElement).textContent = '화면을 터치해서 시작!';

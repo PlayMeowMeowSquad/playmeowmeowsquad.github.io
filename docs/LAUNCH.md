@@ -1,0 +1,82 @@
+# 냥냥 방위대 출시·운영 가이드 (광고 수익형)
+
+## 한눈에 보는 구조
+
+| 항목 | 상태 |
+| --- | --- |
+| 게임 배포 | GitHub Pages (`claude/catwar-prototype` 브랜치에 push → 자동 배포) |
+| 저장·분석 | Supabase (게스트 자동 로그인, `events` 표에 플레이 기록) |
+| 광고 | `src/ads.ts` — 실행 위치에 따라 자동 선택 |
+| 개인정보처리방침 | `public/privacy.html` (광고 쿠키 안내 포함) |
+
+### 광고 사업자 자동 선택 (`src/ads.ts`)
+
+1. **CrazyGames 안에서 실행** (또는 주소에 `?portal=crazygames`) → CrazyGames SDK 광고
+2. **`ADS.client`에 `ca-pub-…`가 있으면** → Google AdSense H5 게임 광고
+3. 둘 다 아니면 → 테스트 광고 (흐름 확인용, 수익 없음)
+
+광고 종류:
+- **보상형**: 부활, 보상 2배(하루 5회), 고양이 뽑기(3회), 장비(3회). 이용자가 직접 고름.
+- **전면(판 사이)**: 결과 화면에서 나갈 때. 아래 조건을 모두 만족할 때만:
+  - 스테이지 3개 이상 깬 이용자 (신규 이탈 방지)
+  - 마지막 광고 후 3분 이상, 전투 2판 이상
+  - 조절: `ADS.interstitialAfterCleared / interstitialGapSec / interstitialEveryBattles`
+- 광고 차단기 등으로 광고가 안 뜨면 6초 안에 "광고 없음"으로 끝나 게임이 멈추지 않음.
+
+## 출시 전략 (추천 순서)
+
+**1단계 — 웹 게임 포털 출시 (CrazyGames, 가장 빠른 수익)**
+애드센스 승인 없이 바로 광고 수익이 나고, 포털이 트래픽도 줍니다. 코드는 이미 대응되어 있습니다.
+
+**2단계 — 자체 사이트 + AdSense**
+자체 트래픽(SNS, 커뮤니티, 친구 초대)은 AdSense로 수익화. 승인에 몇 주 걸리므로 1단계와 동시에 신청.
+
+**3단계(선택) — 앱 스토어**
+지표가 좋으면 PWA → Google Play(TWA) 포장 + AdMob 검토.
+
+## ✅ 운영자가 직접 해야 하는 일
+
+### A. CrazyGames 출시
+1. https://developer.crazygames.com 가입
+2. `npm run build` 결과 `dist/` 폴더를 zip으로 업로드 (HTML5, 세로형, 모바일 지원 체크)
+3. 썸네일: `docs/marketing/` 의 이미지 사용 (요구 크기에 맞춰 잘라 쓰기)
+4. 심사 통과 후 수익 정산 정보 입력
+
+### B. Google AdSense
+1. https://adsense.google.com 가입 → 사이트 `francisp1569.github.io` 추가
+2. **H5 게임 광고(Ad Placement API) 사용 신청** — 게임 사이트는 이 프로그램 승인이 필요
+3. 게시자 ID(`ca-pub-…`)를 받으면 **알려 주세요** → `src/ads.ts`의 `ADS.client`에 넣고 배포
+4. **ads.txt**: AdSense는 도메인 최상위(`https://francisp1569.github.io/ads.txt`)에서 찾습니다.
+   지금 게임은 `/Catwar/` 아래에 있어서, 아래 둘 중 하나가 필요합니다:
+   - (쉬움) GitHub에 `francisp1569.github.io` 이름의 저장소를 만들고 루트에 `ads.txt` 한 줄:
+     `google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0`
+   - (권장, 장기) 개인 도메인 구입 후 GitHub Pages에 연결 → `public/ads.txt`에 넣으면 끝
+5. **개인정보 동의(CMP)**: AdSense → 개인정보 보호 및 메시지 → 유럽(EEA·영국·스위스)용 Google 동의 메시지 켜기 (코드 수정 불필요)
+6. 아동 대상 설정: "아동 대상 아님(전체 이용가)"으로 두는 것을 권장 (아동 대상으로 하면 광고 단가가 크게 낮아짐)
+
+### C. Supabase
+- `docs/supabase-events.sql`, `docs/supabase-invites.sql`을 SQL Editor에서 한 번 실행했는지 확인
+- 무료 플랜 일시정지 방지 워크플로(`supabase-keepalive.yml`)가 매일 돌고 있음
+
+## 📊 매일 볼 숫자 (`docs/supabase-events.sql` 쿼리)
+
+| 지표 | 쿼리 | 목표(초기) |
+| --- | --- | --- |
+| DAU | 1번 | 증가 추세 |
+| 다음 날 재방문율(D1) | 5번 | 25% 이상 |
+| 스테이지별 이탈 | 2·3번 | 특정 판에서 급락 없음 |
+| 이용자당 광고 수 | 6번 | 3~5회 |
+| 보상형 광고 실패율 | 7번 | 20% 미만 |
+| 전면 광고가 재방문에 주는 영향 | 8번 | 본/안 본 그룹 차이 5%p 이내 |
+
+### 판단 규칙
+- **D1이 떨어지고 8번에서 '본 그룹'이 확실히 낮다** → `interstitialGapSec`를 늘리거나 `interstitialAfterCleared`를 올림
+- **Ads/DAU < 2** → 보상형 광고 혜택을 키움 (예: 보상 2배 하루 횟수, 광고 상자 품질)
+- **보상형 실패율 > 30%** → 광고 공급 부족. CrazyGames 비중을 늘리거나 AdSense 승인 상태 확인
+- **특정 스테이지 승률 < 40%** → `src/data/stages.ts` 난이도 하향 또는 부활 광고 노출 확인
+
+## 운영 루틴
+
+- **매일**: 위 지표 확인, 오류 제보(catwar1569@gmail.com) 확인
+- **매주**: 주간 도전 자동 갱신 확인, 밸런스 1건 조정, SNS에 플레이 영상/짤 1개
+- **매달**: 새 고양이 또는 이벤트 1개 (재방문 이유 만들기), 광고 단가(eCPM) 추이 확인
