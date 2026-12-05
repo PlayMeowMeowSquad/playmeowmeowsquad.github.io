@@ -55,7 +55,15 @@
      > Collect 20 cats with unique skills, pick upgrade cards every level, build combos and formations, and take on bosses, Endless and weekly challenges.
      > Controls: cats attack automatically. Tap cards to choose upgrades, hold and drag to focus fire, tap cat faces for ultimates.
    - 카테고리: Casual / Tower Defense, 태그: cats, defense, idle, roguelite, cute
-4. 심사 통과 후 수익 정산 정보 입력
+4. 수익 정산 정보 입력: 개발자 포털 → Account → Billing (1~4단계: 주소, 세금 서류, 지급 방법). 업로드 전에 해야 함 (지급 방법은 '보류'로 두고 나중에 넣어도 됨)
+
+#### CrazyGames 수익 구조 (공식 문서·약관 확인, 2026-12-05)
+- **출시 2단계**: Basic Launch(시험 출시)는 **수익 없음**. 지표가 좋아 Full Launch에 선정되어야 광고 수익 배분 시작.
+- **배분 방식**: 고정 비율이 공개돼 있지 않음. 매달 그 게임의 방문자 수와 광고 노출 수로 계산 (약관 5.4).
+- **수익 조건**: CrazyGames SDK 광고만 사용(다른 광고 금지), 다른 게임 포털 브랜딩 금지, 독창성.
+- **독점 옵션**: CrazyGames에만 2개월 독점 공개 + SDK 광고 + 다른 포털 재배포 허용 → 그 2개월 수익 **+50%**. 독점은 '브라우저 게임 사이트' 기준이라 자체 웹사이트가 걸릴 수 있음 → 하려면 CrazyGames에 먼저 문의.
+- **지급**: Tipalti로 매달 (보통 다음 달 10일경). **최소 €100** 쌓여야 지급, 모자라면 다음 달로 이월. 방법: 해외 송금(Wire), PayPal 등(국가별 다름). 환전·중개은행 수수료는 본인 부담. 세금 서류는 Tipalti 안내를 따름.
+- **Full Launch 요구사항 중 남은 일**: 이메일 로그인 등 외부 로그인 금지 → 포털에서는 숨겨야 함, 진행 저장을 CrazyGames 계정과 연결, 첫 화면에서 바로 게임 시작. (SDK·광고 차단기 대응·음소거는 이미 됨)
 
 ### B. Google AdSense
 1. https://adsense.google.com 가입 → 사이트 `francisp1569.github.io` 추가
