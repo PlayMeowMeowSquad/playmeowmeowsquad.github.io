@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [claude/catwar-prototype]
+    branches: [claude/catwar-prototype, main]
   workflow_dispatch:
 
 permissions:
