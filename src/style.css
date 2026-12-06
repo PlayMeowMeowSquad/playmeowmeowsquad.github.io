@@ -966,3 +966,13 @@ html:lang(en) #loading .ld-logo small { letter-spacing: 1px; }
 .sheet .row { flex-wrap: wrap; }
 .btn { word-break: keep-all; overflow-wrap: anywhere; }
 .sheet .row.center > .btn.small { flex: 0 1 auto; }
+/* 모바일 브라우저 주소창: vh는 주소창이 숨은 '가장 큰 화면' 기준이라 창 위쪽이 주소창 밑으로 들어간다.
+   보이는 화면 높이(dvh) 기준으로 맞춘다 (dvh를 모르는 옛 브라우저는 vh 그대로) */
+#modal { padding-top: max(10px, env(safe-area-inset-top)); box-sizing: border-box; }
+.sheet { max-height: 90vh; max-height: calc(100dvh - 24px); }
+.sheet.celebrate { margin-bottom: 28vh; margin-bottom: 28dvh; }
+#loading .ld-logo { top: max(48px, 9dvh); }
+#loading .ld-bottom { bottom: max(40px, 7dvh); }
+.hp-full { max-height: 30dvh; }
+.st-table { max-height: 38dvh; }
+.ch-list { max-height: 52dvh; }
