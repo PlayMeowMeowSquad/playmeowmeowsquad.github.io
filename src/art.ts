@@ -18,6 +18,19 @@ function track<T>(p: Promise<T>): Promise<T> {
   artProgress.total++;
   return p.finally(() => { artProgress.done++; });
 }
+/**
+ * 첫 전투 전에 꼭 필요하지 않은 그림 (큰 전신 그림·스토리 컷·뒤쪽 스테이지 배경)은 게임이 시작된 뒤에 받는다.
+ * 포털은 '첫 플레이까지 받은 용량'을 보고 노출을 정한다 (모바일 홈 20MB 이하).
+ */
+const later: (() => void)[] = [];
+let laterStarted = false;
+const isLaterWorld = (id: string): boolean => id.startsWith('story-') || ['bg-kitchen', 'bg-attic', 'bg-bathroom', 'bg-balcony', 'bg-garden', 'bg-map'].includes(id);
+/** 미뤄 둔 그림 받기 시작 (한 번만) */
+export function loadDeferredArt(): void {
+  if (laterStarted) return;
+  laterStarted = true;
+  for (const f of later.splice(0)) f();
+}
 const focus = new Map<string, [number, number, number]>();
 const fullFocus = new Map<string, [number, number, number]>();
 
@@ -35,9 +48,11 @@ export async function loadArt(): Promise<void> {
       if (!Array.isArray(entry) && entry.fullFocus) fullFocus.set(id, entry.fullFocus);
       for (const [kind, file] of files) {
         const img = new Image();
-        loads.push(track(new Promise((ok) => { img.onload = () => ok(); img.onerror = () => ok(); })));
-        img.src = `art/cats/${file}?v=${ART_V}`;
         images.set(`${id}-${kind}`, img);
+        const go = (): void => { img.src = `art/cats/${file}?v=${ART_V}`; };
+        if (kind === 'full' && !laterStarted) { later.push(go); continue; }
+        loads.push(track(new Promise((ok) => { img.onload = () => ok(); img.onerror = () => ok(); })));
+        go();
       }
     }
     await Promise.all(loads);
@@ -142,12 +157,18 @@ for (const id of ICON_IDS) WORLD_FILES[id] = `icons/${id}.webp`;
 const world = new Map<string, HTMLImageElement>();
 
 export async function loadWorldArt(): Promise<void> {
-  await Promise.all(Object.entries(WORLD_FILES).map(([id, file]) => track(new Promise<void>((ok) => {
+  const load = (id: string, file: string): Promise<void> => new Promise<void>((ok) => {
     const img = new Image();
     img.onload = () => { world.set(id, img); ok(); };
     img.onerror = () => ok();
     img.src = `art/world/${file}?v=${ART_V}`;
-  }))));
+  });
+  const now = Object.entries(WORLD_FILES).filter(([id, file]) => {
+    if (!isLaterWorld(id) || laterStarted) return true;
+    later.push(() => { void load(id, file); });
+    return false;
+  });
+  await Promise.all(now.map(([id, file]) => track(load(id, file))));
 }
 
 export function getWorld(id: string): HTMLImageElement | null {

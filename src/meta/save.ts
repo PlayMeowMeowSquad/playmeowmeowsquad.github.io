@@ -1,4 +1,5 @@
 // 플레이어 진행 상황 (브라우저 localStorage에 저장)
+import { store } from '../store';
 import { CAT_BY_ID, HERO_ID, STARTER_IDS, type Rarity } from '../data/cats';
 import { SLOTS, type Slot } from '../data/items';
 
@@ -102,7 +103,7 @@ export function importSave(code: string): boolean {
     const body = code.trim().replace(/^CATWAR1:/, '');
     const data = JSON.parse(decodeURIComponent(escape(atob(body))));
     if (!data || typeof data !== 'object' || !data.cats || !data.cats.cheese) return false;
-    localStorage.setItem(KEY, JSON.stringify(data));
+    store.setItem(KEY, JSON.stringify(data));
     return true;
   } catch {
     return false;
@@ -123,7 +124,7 @@ export function newSave(): SaveData {
 
 export function loadSave(): SaveData {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = store.getItem(KEY);
     if (raw) {
       const data = JSON.parse(raw) as SaveData;
       if (data && data.version === 1 && data.cats && data.cats[data.heroId ?? HERO_ID]) {
@@ -157,7 +158,7 @@ export function setOnWrite(fn: (data: SaveData) => void): void { onWrite = fn; }
 export function writeSave(data: SaveData): void {
   data.savedAt = Date.now();
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
+    store.setItem(KEY, JSON.stringify(data));
   } catch {
     /* 사생활 보호 모드 등 */
   }
@@ -166,10 +167,10 @@ export function writeSave(data: SaveData): void {
 
 /** 다른 곳(클라우드)에서 받은 저장으로 이 기기 저장을 바꾼다 */
 export function replaceLocalSave(data: SaveData): void {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* */ }
+  try { store.setItem(KEY, JSON.stringify(data)); } catch { /* */ }
 }
 
 export function resetSave(): SaveData {
-  try { localStorage.removeItem(KEY); } catch { /* noop */ }
+  try { store.removeItem(KEY); } catch { /* noop */ }
   return newSave();
 }

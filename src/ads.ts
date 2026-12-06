@@ -7,6 +7,7 @@
 import { sound } from './audio';
 import { today } from './meta/gacha';
 import type { SaveData } from './meta/save';
+import { initPortal, onPortal, portal, type CgSdk } from './portal';
 
 export const ADS = {
   /** AdSense 게시자 ID (예: 'ca-pub-1234567890123456'). 비우면 테스트 광고 */
@@ -30,27 +31,14 @@ export type AdKind = 'revive' | 'double' | 'cat' | 'item';
 export type AdProvider = 'crazygames' | 'adsense' | 'test';
 
 type AdBreak = (o: Record<string, unknown>) => void;
-interface CgSdk {
-  init(): Promise<void>;
-  environment?: string;
-  ad: { requestAd(type: 'rewarded' | 'midgame', cb: { adStarted?: () => void; adFinished?: () => void; adError?: (e: unknown) => void }): void };
-  game: { gameplayStart(): void; gameplayStop(): void; loadingStart?(): void; loadingStop?(): void };
-}
-interface AdWindow { adsbygoogle?: unknown[]; adBreak?: AdBreak; adConfig?: AdBreak; CrazyGames?: { SDK: CgSdk } }
+interface AdWindow { adsbygoogle?: unknown[]; adBreak?: AdBreak; adConfig?: AdBreak }
 const w = window as unknown as AdWindow;
 
-function detectProvider(): AdProvider {
-  const q = new URLSearchParams(location.search).get('portal');
-  let ref = '';
-  try { ref = document.referrer; } catch { /* noop */ }
-  if (q === 'crazygames' || /crazygames\./i.test(location.hostname) || /crazygames\./i.test(ref)) return 'crazygames';
-  if (ADS.client) return 'adsense';
-  return 'test';
-}
+// 포털은 광고 간격을 SDK가 알아서 조절한다 (최대 3분에 1번) → 판 수 조건만 가볍게
+if (portal) { ADS.interstitialAfterCleared = 2; ADS.interstitialEveryBattles = 1; }
 
-export const adProvider: AdProvider = detectProvider();
-/** 게임 포털 안에서 실행 중 (포털 규칙: 외부 사이트로 보내는 링크·자체 초대 링크 숨김) */
-export const onPortal = adProvider === 'crazygames';
+export const adProvider: AdProvider = portal === 'crazygames' ? 'crazygames' : ADS.client ? 'adsense' : 'test';
+export { onPortal };
 export const adsReal = (): boolean => adProvider !== 'test';
 
 /** 마지막 광고 시각(ms): 전면 광고 간격 계산용 */
@@ -60,26 +48,9 @@ let busy = false;
 
 // ───── 불러오기 ─────
 let cg: CgSdk | null = null;
-let cgReady: Promise<boolean> = Promise.resolve(false);
+const cgReady: Promise<boolean> = adProvider === 'crazygames' ? initPortal().then((s) => { cg = s; return !!s; }) : Promise.resolve(false);
 
-function loadScript(src: string, attrs: Record<string, string> = {}): Promise<boolean> {
-  return new Promise((ok) => {
-    const sc = document.createElement('script');
-    sc.async = true;
-    sc.src = src;
-    for (const [k, v] of Object.entries(attrs)) sc.setAttribute(k, v);
-    sc.onload = () => ok(true);
-    sc.onerror = () => ok(false);
-    document.head.appendChild(sc);
-  });
-}
-
-if (adProvider === 'crazygames') {
-  cgReady = loadScript('https://sdk.crazygames.com/crazygames-sdk-v3.js').then(async (ok) => {
-    if (!ok || !w.CrazyGames) return false;
-    try { await w.CrazyGames.SDK.init(); cg = w.CrazyGames.SDK; return true; } catch { return false; }
-  });
-} else if (adProvider === 'adsense') {
+if (adProvider === 'adsense') {
   const sc = document.createElement('script');
   sc.async = true;
   sc.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADS.client}`;
@@ -131,7 +102,8 @@ export async function showRewarded(name: string): Promise<boolean> {
 
 async function cgAd(type: 'rewarded' | 'midgame'): Promise<boolean> {
   const ready = await Promise.race([cgReady, new Promise<boolean>((r) => setTimeout(() => r(false), ADS.timeoutMs))]);
-  if (!ready || !cg) { if (type === 'rewarded') noAd(); return false; }
+  // CrazyGames 규칙: 광고가 없을 때(시험 출시 기간·광고 차단·재고 없음) 보상 버튼이 헛돌면 안 된다 → 보상은 그대로 준다
+  if (!ready || !cg) return type === 'rewarded';
   const wasPlaying = playing;
   if (wasPlaying) adsGameplay(false);
   return new Promise((done) => {
@@ -141,7 +113,7 @@ async function cgAd(type: 'rewarded' | 'midgame'): Promise<boolean> {
       cg!.ad.requestAd(type, {
         adStarted: () => muteNow(),
         adFinished: () => end(true),
-        adError: () => { if (type === 'rewarded') noAd(); end(false); },
+        adError: () => end(type === 'rewarded'),
       });
     } catch { end(false); }
   });

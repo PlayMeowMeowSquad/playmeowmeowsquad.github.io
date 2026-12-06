@@ -1,5 +1,5 @@
 import './style.css';
-import { artProgress, loadArt, loadWorldArt } from './art';
+import { artProgress, loadArt, loadDeferredArt, loadWorldArt } from './art';
 import { sound } from './audio';
 import { CONFIG, applyLayout } from './data/config';
 import { STAGES, endlessStage, getStage } from './data/stages';
@@ -19,6 +19,8 @@ import { ART_V } from './art';
 import { powerSave } from './perf';
 import { ch2Cuts, story } from './story';
 import { isKo } from './lang';
+import { store } from './store';
+import { cg, onPortal } from './portal';
 import { adLeft, adUse, adsGameplay, adsLoading, maybeInterstitial, noteBattleEnd, showRewarded } from './ads';
 import { cloud, cloudEnabled, cloudFlush, cloudInit, cloudPush, track, sendInvite, claimInvites } from './cloud';
 import * as gacha from './meta/gacha';
@@ -130,7 +132,8 @@ async function leaveResult(g: Game, toLobby: boolean): Promise<void> {
   leaving = true;
   try {
     clearAdUi();
-    const shown = await maybeInterstitial(save, toLobby ? 'result_lobby' : 'result_next');
+    // 포털 규칙: 메뉴로 나가는 버튼에는 광고를 걸지 않는다 (다음 판·다시 하기 때만)
+    const shown = onPortal && toLobby ? false : await maybeInterstitial(save, toLobby ? 'result_lobby' : 'result_next');
     if (shown) track('ad', { kind: 'interstitial', ok: true, stage: g.stage.id });
     if (game !== g) return;
     if (toLobby) { const lost = !g.result?.victory; endBattle(); if (lost) menu.openGrow(); }
@@ -294,11 +297,11 @@ let pressed: string | null = null;
 
 /** 배속: 기본 2배, 바꾼 값은 기억한다 */
 function savedSpeed(): number {
-  try { const v = Number(localStorage.getItem('catwar.speed')); return v === 1 || v === 1.5 || v === 2 ? v : 2; } catch { return 2; }
+  try { const v = Number(store.getItem('catwar.speed')); return v === 1 || v === 1.5 || v === 2 ? v : 2; } catch { return 2; }
 }
 function cycleSpeed(g: Game): void {
   g.speed = g.speed === 1 ? 1.5 : g.speed === 1.5 ? 2 : 1;
-  try { localStorage.setItem('catwar.speed', String(g.speed)); } catch { /* noop */ }
+  try { store.setItem('catwar.speed', String(g.speed)); } catch { /* noop */ }
 }
 
 function press(g: Game, b: Button): void {
@@ -496,8 +499,8 @@ function frameBody(now: number): void {
       writeSave(save);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#2b1d2e';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (offX > 24) ctx.clearRect(0, 0, canvas.width, canvas.height); // 넓은 화면(PC): 양옆은 투명 → 뒤 배경 그림이 보인다
+    else { ctx.fillStyle = '#2b1d2e'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
     ctx.save();
     ctx.beginPath();
@@ -522,7 +525,7 @@ loading.innerHTML = `
     <div class="ld-bar"><i></i></div>
     <p class="ld-msg">고양이들이 출동 준비 중…</p>
   </div>
-  <p class="ld-links"><a href="#" data-load="1">📥 다른 기기 저장 불러오기</a> · ${isKo() ? '<a href="about.html">게임 소개</a> · ' : ''}<a href="privacy.html${isKo() ? '' : '#en'}">개인정보처리방침</a></p>`;
+  <p class="ld-links">${onPortal ? '' : '<a href="#" data-load="1">📥 다른 기기 저장 불러오기</a> · '}${isKo() && !onPortal ? '<a href="about.html">게임 소개</a> · ' : ''}<a href="privacy.html${isKo() ? '' : '#en'}">개인정보처리방침</a></p>`;
 document.body.appendChild(loading);
 const titleImg = new Image();
 titleImg.onload = () => { (loading.querySelector('.ld-art') as HTMLElement).style.backgroundImage = `url(${titleImg.src})`; loading.classList.add('has-art'); };
@@ -539,6 +542,8 @@ requestAnimationFrame(tickLoad);
 let wantLoad = false;
 function enterGame(): void {
   if (loading.classList.contains('out')) return;
+  // 미뤄 둔 큰 그림은 게임에 들어간 뒤 조금 있다가 받는다 (첫 전투 시작을 방해하지 않게)
+  setTimeout(loadDeferredArt, 1500);
   loading.classList.add('out');
   setTimeout(() => loading.remove(), 500);
   sound.music('lobby');
@@ -690,6 +695,13 @@ function checkInvites(): void {
 }
 
 adsLoading(true);
+// 포털 음소거 설정 따르기 (바뀌면 바로 반영)
+{
+  const sdk = cg();
+  const apply = (st?: { muteAudio?: boolean }): void => sound.setForcedMute(!!st?.muteAudio);
+  apply(sdk?.game.settings);
+  try { sdk?.game.addSettingsChangeListener?.(apply); } catch { /* noop */ }
+}
 void Promise.all([loadArt(), loadWorldArt(), cloudReady]).then(() => {
   loaded = true;
   adsLoading(false);
@@ -701,6 +713,8 @@ void Promise.all([loadArt(), loadWorldArt(), cloudReady]).then(() => {
   loading.querySelectorAll<HTMLAnchorElement>('.ld-links a').forEach((a) => a.addEventListener('pointerdown', (e) => e.stopPropagation()));
   loading.querySelector<HTMLAnchorElement>('[data-load]')?.addEventListener('click', (e) => { e.preventDefault(); wantLoad = true; enterGame(); });
   loading.addEventListener('pointerdown', enterGame, { once: true });
+  // 포털 규칙: 새 이용자는 바로 게임으로 (터치 한 번도 기다리지 않는다)
+  if (onPortal) setTimeout(enterGame, 300);
 });
 
 // 디버그/테스트용 훅

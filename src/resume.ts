@@ -1,4 +1,5 @@
 // 전투 이어하기: 진행 중인 전투를 몇 초마다 기기에 적어 두었다가, 앱을 다시 켜면 그 자리부터 이어 한다
+import { store } from './store';
 import { CATS } from './data/cats';
 import { ENEMIES } from './data/enemies';
 import type { Game } from './game';
@@ -36,12 +37,12 @@ export function snapBattle(g: Game, stageArg: string, best: number): void {
     return v;
   });
   const label = g.stage.endless ? `무한 모드 WAVE ${g.wave}` : `St.${g.stage.no} ${g.stage.name}`;
-  try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), stageArg, best, label, state } satisfies BattleSnap)); } catch { /* 저장 공간 부족 */ }
+  try { store.setItem(KEY, JSON.stringify({ at: Date.now(), stageArg, best, label, state } satisfies BattleSnap)); } catch { /* 저장 공간 부족 */ }
 }
 
 export function loadSnap(): BattleSnap | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = store.getItem(KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as BattleSnap;
     if (!s.state || Date.now() - s.at > MAX_AGE) { clearSnap(); return null; }
@@ -50,7 +51,7 @@ export function loadSnap(): BattleSnap | null {
 }
 
 export function clearSnap(): void {
-  try { localStorage.removeItem(KEY); } catch { /* 무시 */ }
+  try { store.removeItem(KEY); } catch { /* 무시 */ }
 }
 
 /** 새로 만든 전투(g)에 저장해 둔 상태를 덮어씌운다 */

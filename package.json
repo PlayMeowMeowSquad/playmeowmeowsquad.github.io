@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "i18n": "node tools/i18n-extract.mjs",
-    "i18n:check": "node tools/i18n-extract.mjs --check"
+    "i18n:check": "node tools/i18n-extract.mjs --check",
+    "build:crazygames": "tsc --noEmit && vite build --mode crazygames --outDir dist-crazygames"
   },
   "devDependencies": {
     "typescript": "^5.6.3",

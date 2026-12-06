@@ -1,6 +1,7 @@
 // 효과음·배경음악
 // - public/audio 의 음원 파일(모두 CC0, 출처는 public/audio/CREDITS.md)을 우선 쓰고
 // - 파일이 없거나 아직 못 받았으면 Web Audio로 직접 합성한 소리를 쓴다
+import { store } from './store';
 import { ART_V } from './art';
 type Wave = OscillatorType;
 
@@ -44,14 +45,14 @@ class Sound {
 
   constructor() {
     try {
-      const p = JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}');
+      const p = JSON.parse(store.getItem(PREF_KEY) ?? '{}');
       if (typeof p.sfx === 'boolean') this.sfxOn = p.sfx;
       if (typeof p.music === 'boolean') this.musicOn = p.music;
     } catch { /* noop */ }
   }
 
   private savePrefs(): void {
-    try { localStorage.setItem(PREF_KEY, JSON.stringify({ sfx: this.sfxOn, music: this.musicOn })); } catch { /* noop */ }
+    try { store.setItem(PREF_KEY, JSON.stringify({ sfx: this.sfxOn, music: this.musicOn })); } catch { /* noop */ }
   }
 
   /** 브라우저 정책상 첫 터치 때 오디오를 켠다 */
@@ -71,10 +72,10 @@ class Sound {
     const comp = ctx.createDynamicsCompressor();
     this.master.connect(comp).connect(ctx.destination);
     this.sfxBus = ctx.createGain();
-    this.sfxBus.gain.value = this.sfxOn ? 0.55 : 0;
+    this.sfxBus.gain.value = this.sfxOn && !this.forcedMute ? 0.55 : 0;
     this.sfxBus.connect(this.master);
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = this.musicOn ? 0.32 : 0;
+    this.musicBus.gain.value = this.musicOn && !this.forcedMute ? 0.32 : 0;
     this.musicBus.connect(this.master);
     const len = ctx.sampleRate;
     this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -166,15 +167,24 @@ class Sound {
     } catch { /* noop */ }
   }
 
+  /** 포털(CrazyGames) 음소거 설정: 게임 안 소리 설정보다 우선한다 (설정값은 그대로 둔다) */
+  forcedMute = false;
+  setForcedMute(m: boolean): void {
+    this.forcedMute = m;
+    if (!this.ctx) return;
+    this.sfxBus.gain.value = this.sfxOn && !m ? 0.55 : 0;
+    this.musicBus.gain.value = this.musicOn && !m ? 0.32 : 0;
+  }
+
   setSfx(on: boolean): void {
     this.sfxOn = on;
-    if (this.ctx) this.sfxBus.gain.value = on ? 0.55 : 0;
+    if (this.ctx) this.sfxBus.gain.value = on && !this.forcedMute ? 0.55 : 0;
     this.savePrefs();
   }
 
   setMusic(on: boolean): void {
     this.musicOn = on;
-    if (this.ctx) this.musicBus.gain.value = on ? 0.32 : 0;
+    if (this.ctx) this.musicBus.gain.value = on && !this.forcedMute ? 0.32 : 0;
     this.savePrefs();
   }
 

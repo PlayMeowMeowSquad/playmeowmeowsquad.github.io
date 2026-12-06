@@ -3,6 +3,7 @@
 // - 이메일로 '저장 지키기'를 하면 다른 기기·브라우저에서 숫자 코드로 이어 하기
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { CLOUD } from './cloudConfig';
+import { onPortal } from './portal';
 import type { SaveData } from './meta/save';
 
 export type CloudStatus = 'off' | 'connecting' | 'on' | 'error';
@@ -19,7 +20,8 @@ let pushTimer = 0;
 let pending: SaveData | null = null;
 
 export function cloudEnabled(): boolean {
-  return !!(CLOUD.url && CLOUD.anonKey);
+  // 게임 포털 안에서는 외부 로그인·자체 서버 저장을 쓰지 않는다 (진행은 포털 계정에 저장)
+  return !onPortal && !!(CLOUD.url && CLOUD.anonKey);
 }
 
 /** 로그인 정보를 완전히 지우고 연결을 새로 만든다 (낡은 계정 복구용) */
@@ -39,6 +41,7 @@ function client(): SupabaseClient {
 }
 
 async function ensureUser(): Promise<string> {
+  if (!cloudEnabled()) throw new Error('cloud off');
   const c = client();
   const { data } = await c.auth.getSession();
   let user = data.session?.user ?? null;

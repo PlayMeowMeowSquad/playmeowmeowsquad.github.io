@@ -18,6 +18,10 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); }
+/* PC·가로 화면: 세로 게임 양옆에 흐린 배경 그림 */
+@media (min-aspect-ratio: 4/5) {
+  body { background: linear-gradient(rgba(20, 10, 22, 0.35), rgba(20, 10, 22, 0.35)), url('/backdrop.jpg') center / cover no-repeat fixed, var(--bg); }
+}
 body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overflow: hidden; }
 [hidden] { display: none !important; }
 button { font-family: inherit; color: inherit; cursor: pointer; }

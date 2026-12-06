@@ -46,7 +46,12 @@
 
 ### A. CrazyGames 출시
 1. https://developer.crazygames.com 가입
-2. `npm run build` 결과 `dist/` 폴더를 zip으로 업로드 (HTML5, 세로형, 모바일 지원 체크)
+2. **`npm run build:crazygames`** → `dist-crazygames/` 폴더 안의 내용을 zip으로 묶어 업로드 (HTML5, 세로형, 모바일 지원 체크)
+   - zip 만들기: `cd dist-crazygames && zip -r ../docs/marketing/meow-meow-squad-crazygames.zip .` (용량이 커서 git에는 안 올림)
+   - 제출 화면의 **Progress Save** 항목에서 **"Data module"(SDK 저장)** 을 고를 것
+   - 이 빌드는 자동으로 '포털 모드': 이메일 로그인·클라우드 저장·친구 초대·외부 링크 숨김, 저장은 CrazyGames 계정(SDK 데이터 모듈), 언어는 CrazyGames 설정(한국어 아니면 영어), 첫 화면에서 바로 전투 시작, PC에서는 양옆에 흐린 배경
+   - 광고가 없을 때(광고 차단·재고 없음) 보상형 버튼은 **보상을 그냥 줌** (CrazyGames 규칙: 보상 버튼이 먹통이면 안 됨)
+   - 자체 사이트(`npm run build`)는 그대로: 이메일 로그인·클라우드 저장 유지
 3. 게임 정보 입력
    - 게임 이름: **Meow Meow Squad** (한국어: 냥냥 방위대)
    - 표지 3종: `docs/marketing/en/` (가로 1920x1080, 세로 800x1200, 정사각 800x800). 다시 만들기: `python3 tools/make-covers.py`
@@ -64,7 +69,7 @@
 - **수익 조건**: CrazyGames SDK 광고만 사용(다른 광고 금지), 다른 게임 포털 브랜딩 금지, 독창성.
 - **독점 옵션**: CrazyGames에만 2개월 독점 공개 + SDK 광고 + 다른 포털 재배포 허용 → 그 2개월 수익 **+50%**. 독점은 '브라우저 게임 사이트' 기준이라 자체 웹사이트가 걸릴 수 있음 → 하려면 CrazyGames에 먼저 문의.
 - **지급**: Tipalti로 매달 (보통 다음 달 10일경). **최소 €100** 쌓여야 지급, 모자라면 다음 달로 이월. 방법: 해외 송금(Wire), PayPal 등(국가별 다름). 환전·중개은행 수수료는 본인 부담. 세금 서류는 Tipalti 안내를 따름.
-- **Full Launch 요구사항 중 남은 일**: 이메일 로그인 등 외부 로그인 금지 → 포털에서는 숨겨야 함, 진행 저장을 CrazyGames 계정과 연결, 첫 화면에서 바로 게임 시작. (SDK·광고 차단기 대응·음소거는 이미 됨)
+- **Full Launch 요구사항**: 외부 로그인 없음, 진행 저장을 CrazyGames 계정에, 첫 화면에서 바로 게임, 음소거 설정 따르기, 영어, 광고 차단기 대응 → 모두 `build:crazygames`에 반영됨 (2026-12-06).
 
 ### B. Google AdSense
 1. https://adsense.google.com 가입 → 사이트 `francisp1569.github.io` 추가
