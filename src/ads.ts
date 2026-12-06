@@ -25,8 +25,8 @@ export const ADS = {
 };
 
 /** 하루에 광고로 받을 수 있는 횟수 */
-export const AD_LIMIT: Record<AdKind, number> = { revive: 99, double: 5, cat: 3, item: 3 };
-export type AdKind = 'revive' | 'double' | 'cat' | 'item';
+export const AD_LIMIT: Record<AdKind, number> = { revive: 99, double: 5, cat: 3, item: 3, energy: 6 };
+export type AdKind = 'revive' | 'double' | 'cat' | 'item' | 'energy';
 
 export type AdProvider = 'crazygames' | 'adsense' | 'test';
 

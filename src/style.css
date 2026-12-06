@@ -964,7 +964,7 @@ html:lang(en) #loading .ld-logo small { letter-spacing: 1px; }
 .btn.small { white-space: nowrap; }
 /* 창 안 버튼 줄: 넘치면 다음 줄로, 한글은 낱말 단위로만 줄바꿈 */
 .sheet .row { flex-wrap: wrap; }
-.btn { word-break: keep-all; overflow-wrap: anywhere; }
+.btn { word-break: keep-all; overflow-wrap: break-word; }
 .sheet .row.center > .btn.small { flex: 0 1 auto; }
 /* 모바일 브라우저 주소창: vh는 주소창이 숨은 '가장 큰 화면' 기준이라 창 위쪽이 주소창 밑으로 들어간다.
    보이는 화면 높이(dvh) 기준으로 맞춘다 (dvh를 모르는 옛 브라우저는 vh 그대로) */
@@ -976,3 +976,24 @@ html:lang(en) #loading .ld-logo small { letter-spacing: 1px; }
 .hp-full { max-height: 30dvh; }
 .st-table { max-height: 38dvh; }
 .ch-list { max-height: 52dvh; }
+
+/* ───────── 사냥본능(전투 에너지) ───────── */
+.start-wrap { position: relative; display: flex; flex-direction: column; }
+.energy-pill {
+  position: absolute; right: 18px; top: -14px; z-index: 3; display: flex; align-items: center; gap: 5px;
+  min-height: 32px; padding: 3px 4px 3px 10px; border: 2px solid #ffd84d; border-radius: 99px;
+  background: #2a1420f2; color: #fff; font: inherit; box-shadow: 0 2px 6px #0007;
+}
+.energy-pill b { font-weight: normal; font-size: 15px; color: #ffe98a; white-space: nowrap; }
+.energy-pill small { font-size: 11px; opacity: 0.85; white-space: nowrap; }
+.energy-pill i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; background: var(--gold); color: #5a2c00; display: grid; place-items: center; font-size: 15px; }
+.en-big { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 4px 0 8px; }
+.en-big b { font-weight: normal; font-size: 44px; color: #ffe98a; text-shadow: var(--outline); }
+.en-big b::before { content: '⚡ '; }
+.en-big small { font-size: 14px; opacity: 0.85; }
+.en-actions { display: flex; flex-direction: column; gap: 10px; align-items: stretch; margin: 12px 8px 4px; }
+.en-actions .btn { width: 100%; }
+
+/* 가독성: 한글은 기본으로 글자(음절)마다 줄이 바뀌어 낱말이 쪼개진다 → 띄어쓰기에서만 줄바꿈.
+   아주 긴 낱말만 넘칠 때 잘라서 칸 밖으로 나가지 않게 */
+body, #modal, #menu, #story, #loading, #heropick, #toast { word-break: keep-all; overflow-wrap: break-word; }

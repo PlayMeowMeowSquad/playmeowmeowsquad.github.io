@@ -45,6 +45,8 @@ export interface SaveData {
   base?: import('../data/base').BaseState;
   /** 우리집 꾸미기 (테마·소품·장식·문패) */
   decor?: import('../data/decor').DecorState;
+  /** 사냥본능(전투 에너지): 개수, 마지막으로 계산한 시각(ms) */
+  energy?: { n: number; at: number };
   inviteSent?: boolean;
   inviteRewards?: number;
   coins: number;   // 🪙 레벨업 재화

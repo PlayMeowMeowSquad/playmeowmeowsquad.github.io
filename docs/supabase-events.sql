@@ -73,3 +73,20 @@ create policy "insert own events" on public.events
 -- from d a left join i on i.user_id = a.user_id and i.day = a.day
 -- left join d b on b.user_id = a.user_id and b.day = a.day + 1
 -- where a.day < current_date group by 1;
+
+-- 9) 사냥본능(에너지): 바닥난 사람 수, 그중 광고/참치로 채운 비율 — 바닥나도 안 채우고 떠나면 너무 빡빡한 것
+-- with e as (select user_id, created_at::date as day from events where name = 'energy_empty' group by 1, 2),
+--      f as (select user_id, created_at::date as day from events
+--            where (name = 'ad' and data->>'kind' = 'energy' and (data->>'ok')::bool) or name = 'energy_tuna' group by 1, 2)
+-- select e.day, count(*) as ran_out, count(f.user_id) as refilled,
+--        round(100.0 * count(f.user_id) / count(*), 1) as refill_pct
+-- from e left join f using (user_id, day) group by 1 order by 1 desc;
+
+-- 10) 바닥난 사람의 다음 날 재방문율 vs 안 바닥난 사람 (에너지가 이탈을 부르는지)
+-- with d as (select user_id, created_at::date as day from events where name = 'session' group by 1, 2),
+--      e as (select distinct user_id, created_at::date as day from events where name = 'energy_empty')
+-- select (e.user_id is not null) as ran_out, count(*) as player_days,
+--        round(100.0 * count(b.user_id) / count(*), 1) as d1_return_pct
+-- from d a left join e on e.user_id = a.user_id and e.day = a.day
+-- left join d b on b.user_id = a.user_id and b.day = a.day + 1
+-- where a.day < current_date group by 1;

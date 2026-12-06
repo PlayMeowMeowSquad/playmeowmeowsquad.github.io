@@ -29,6 +29,7 @@ import * as items from './meta/items';
 import * as progression from './meta/progression';
 import { playerLevel } from './meta/items';
 import { bump } from './meta/daily';
+import { energyNow, spendEnergy } from './meta/energy';
 import { defeatAdvice } from './meta/advice';
 import * as rewards from './meta/rewards';
 import * as saveMod from './meta/save';
@@ -47,12 +48,20 @@ setHero(save.heroId ?? 'cheese', save.heroName);
 let game: Game | null = null;
 let reward: RewardView | null = null;
 
-const menu = new Menu(save, startBattle);
+const menu = new Menu(save, requestBattle);
 
 /** 지금 전투를 다시 만들 때 필요한 정보 (이어하기 저장용) */
 let battleArg = '';
 let battleBest = 0;
 let snapT = 0;
+
+/** 사냥본능을 1 쓰고 전투를 시작한다. 모자라면 로비로 나가 충전 창을 띄운다 */
+function requestBattle(stageId: string): void {
+  if (spendEnergy(save)) { writeSave(save); startBattle(stageId); return; }
+  track('energy_empty', { stage: stageId, lv: playerLevel(save.exp).level, n: energyNow(save).n });
+  if (game) endBattle();
+  menu.openEnergy(stageId);
+}
 
 function startBattle(stageId: string, resume?: BattleSnap): void {
   const best = resume ? resume.best : Math.max(0, ...Object.keys(save.stages).filter((k) => !k.endsWith('h')).map((k) => Number(k.slice(1)) || 0));
@@ -148,7 +157,7 @@ function afterResult(g: Game): void {
   const lv = reward && (reward as { levelUp?: [number, number] | null }).levelUp;
   const target = (g.result?.victory && g.nextId ? getStage(g.nextId) : null) ?? g.stage;
   pressed = null;
-  startBattle(target.id);
+  requestBattle(target.id);
   if (lv) setTimeout(() => sound.play('levelup'), 200);
 }
 

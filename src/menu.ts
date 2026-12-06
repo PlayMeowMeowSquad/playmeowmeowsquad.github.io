@@ -6,6 +6,7 @@ import { openHeroPicker } from './heroPick';
 import { adLeft, adUse, onPortal, showRewarded } from './ads';
 import { isKo, setLang } from './lang';
 import { inviteLink, track } from './cloud';
+import { ENERGY, addEnergy, energyActive, energyNow, fmtWait, refillWithTuna } from './meta/energy';
 import { powerSave, setPowerSave } from './perf';
 import { lobbyAdvice } from './meta/advice';
 import { synergiesOf } from './data/synergy';
@@ -158,6 +159,7 @@ export class Menu {
     this.modal = document.getElementById('modal')!;
     this.root.addEventListener('click', (e) => this.onClick(e));
     this.modal.addEventListener('click', (e) => this.onClick(e));
+    window.setInterval(() => this.tickEnergy(), 1000);
   }
 
   /** 전투 후 집사 레벨업 연출 */
@@ -223,7 +225,7 @@ export class Menu {
       ${ms}
       <div class="row center"><button class="btn ${canClaimBonus(s) ? 'gold' : 'off'}" data-act="mission-bonus" ${canClaimBonus(s) ? '' : 'disabled'}>${st.bonusDone ? '올클리어 보상 받음 ✓' : `3개 모두 완료하면 🐟${ALL_CLEAR_TUNA}`}</button></div>
       <p class="muted">미션은 매일 자정에 바뀌어요.</p>
-      ${has(s, 'invite') && !onPortal ? `<button class="btn invite-cta" data-act="invite">${iconHtml('ui-invite', '💌')} 친구 초대하고 참치 ${INVITE.inviterTuna}개 받기</button>` : ''}`;
+      ${has(s, 'invite') && !onPortal ? `<button class="btn invite-cta" data-act="invite"><span>${iconHtml('ui-invite', '💌')} 친구 초대하고 참치 ${INVITE.inviterTuna}개 받기</span></button>` : ''}`;
   }
 
   // ── 보상 탭: 쉬는 동안 보상 + 출석 + 미션 (+ 친구 초대)
@@ -271,6 +273,54 @@ export class Menu {
   private commit(): void {
     writeSave(this.save);
     this.render();
+  }
+
+  // ── 사냥본능(전투 에너지)
+  private energyPending: string | null = null;
+
+  private energyText(): { n: string; t: string } {
+    const e = energyNow(this.save);
+    return { n: `${e.n}/${e.max}`, t: e.nextSec ? `${fmtWait(e.nextSec)} 후 +1` : '가득!' };
+  }
+
+  private energyRow(): string {
+    const t = this.energyText();
+    return `<button class="energy-pill" data-act="energy" aria-label="사냥본능"><b>⚡<span data-en-n>${t.n}</span></b><small data-en-t>${t.t}</small><i>＋</i></button>`;
+  }
+
+  /** 사냥본능 충전 창. pending이 있으면 충전 뒤 그 판을 바로 시작 */
+  openEnergy(pending: string | null = null): void {
+    const s = this.save;
+    this.energyPending = pending;
+    const e = energyNow(s);
+    const t = this.energyText();
+    const left = adLeft(s, 'energy');
+    this.openModal(`
+      <button class="x" data-act="close">✕</button>
+      <h2>⚡ 사냥본능</h2>
+      <div class="en-big"><b data-en-n>${t.n}</b><small data-en-t>${t.t}</small></div>
+      <p class="muted center">${e.n < 1 ? '사냥본능이 바닥났어요! 고양이들이 잠깐 쉬어야 해요.' : `전투 한 판에 ⚡1을 써요. ${ENERGY.regenMin}분마다 ⚡1씩 저절로 차요.`}</p>
+      <div class="en-actions">
+        <button class="btn ${left ? 'gold' : 'off'}" data-act="energy-ad">📺 광고 보고 ⚡+${ENERGY.adGain}<small>오늘 ${left}회 남음</small></button>
+        <button class="btn ${s.tuna >= ENERGY.tunaCost && e.n < ENERGY.max ? 'blue' : 'off'}" data-act="energy-tuna"><span>${TUNA()} ${ENERGY.tunaCost}개로 가득 채우기</span><small>보유 ${fmt(s.tuna)}</small></button>
+      </div>
+      <p class="muted center">${e.fullSec ? `기다리면 ${fmtWait(e.fullSec)} 뒤에 가득 차요` : ''}</p>`, 'energy-sheet');
+  }
+
+  private afterRefill(): void {
+    const go = this.energyPending;
+    this.energyPending = null;
+    this.closeModal();
+    this.render();
+    if (go && energyNow(this.save).n >= 1) this.onStart(go);
+  }
+
+  /** 1초마다 남은 시간 표시만 바꾼다 (화면 전체를 다시 그리지 않음) */
+  private tickEnergy(): void {
+    const els = document.querySelectorAll<HTMLElement>('[data-en-n], [data-en-t]');
+    if (!els.length) return;
+    const t = this.energyText();
+    els.forEach((el) => { el.textContent = el.hasAttribute('data-en-n') ? t.n : t.t; });
   }
 
   toastMsg(msg: string): void { this.toast(msg); }
@@ -466,6 +516,28 @@ export class Menu {
         this.closeModal();
         this.commit();
         this.toast(`이제부터 「${CAT_BY_ID[HERO_ID].name}」라고 불러요!`);
+        break;
+      }
+      case 'energy': this.openEnergy(); break;
+      case 'energy-ad': {
+        if (adLeft(s, 'energy') <= 0) { this.toast('오늘 광고 충전은 다 썼어요. 시간이 지나면 다시 차요!'); break; }
+        const ok = await showRewarded('energy');
+        track('ad', { kind: 'energy', ok, n: energyNow(s).n });
+        if (!ok) break;
+        adUse(s, 'energy');
+        bump(s, 'ad');
+        addEnergy(s, ENERGY.adGain);
+        writeSave(s);
+        this.toast(`⚡ 사냥본능 +${ENERGY.adGain}!`);
+        this.afterRefill();
+        break;
+      }
+      case 'energy-tuna': {
+        if (!refillWithTuna(s)) { this.toast(s.tuna < ENERGY.tunaCost ? '참치캔이 모자라요' : '이미 가득 찼어요'); break; }
+        track('energy_tuna', {});
+        writeSave(s);
+        this.toast('⚡ 사냥본능이 가득 찼어요!');
+        this.afterRefill();
         break;
       }
       case 'pull': track('gacha', { type: 'cat', n: Number(arg) }); bump(s, 'gacha'); this.doPull(arg === '10' ? 10 : 1); break;
@@ -1102,9 +1174,10 @@ export class Menu {
         ${chest(3, `${TUNA()}20 · 장비+1`)}
       </section>`}
  ${(() => { const a = lobbyAdvice(s)[0]; return a ? `<button class="next-step" data-act="${a.act}" data-arg="${a.arg ?? ''}"><span>다음 할 일</span>${a.text}<b>›</b></button>` : ''; })()}
+      <div class="start-wrap">${energyActive(s) ? this.energyRow() : ''}
       <button class="start-btn" data-act="start" data-arg="${wkSel ? 'weekly' : inf ? 'inf' : st.id}" ${unlocked || inf || wkSel ? '' : 'disabled'}>
-        <span>${wkSel ? '주간 도전!' : inf ? '도전!' : '집 지키러 출동!'}</span><small>🐾 ${esc(CAT_BY_ID[HERO_ID].name)}${team.length > 1 ? ` 외 ${team.length - 1}마리` : ''}</small>
-      </button>
+        <span>${wkSel ? '주간 도전!' : inf ? '도전!' : '집 지키러 출동!'}</span><small>🐾 ${esc(CAT_BY_ID[HERO_ID].name)}${team.length > 1 ? ` 외 ${team.length - 1}마리` : ''}${energyActive(s) ? ' · ⚡1' : ''}</small>
+      </button></div>
       ${team.length <= 1 ? '' : `<button class="team-strip" data-act="tab" data-arg="cats">
         <canvas class="mini-face" data-face="${HERO_ID}"></canvas>
         <span class="team-note"><b>함께 싸울 고양이</b><small>싸우다가 카드로 한 마리씩 합류해요</small></span>
@@ -1572,7 +1645,7 @@ export class Menu {
     this.openModal(`
       <button class="x" data-act="close">✕</button>
       <h2>🏰 우리집 방어선</h2>
-      <div class="row center"><button class="btn gold decor-cta" data-act="decor">${iconHtml('ui-decor', '🎀')} 우리집 꾸미기${decorScore(s.decor) ? ` <small>점수 ${decorScore(s.decor)}</small>` : ' <small>NEW</small>'}</button></div>
+      <div class="row center"><button class="btn gold decor-cta" data-act="decor"><span>${iconHtml('ui-decor', '🎀')} 우리집 꾸미기</span>${decorScore(s.decor) ? ` <small>점수 ${decorScore(s.decor)}</small>` : ' <small>NEW</small>'}</button></div>
       <div class="base-hero">
         <b>${cur.name}</b>
         <div class="base-pips">${pips}</div>
@@ -1688,7 +1761,7 @@ export class Menu {
       </div>
       <div class="row center gap">
         <button class="btn ${eq ? 'off' : ''}" data-act="item-equip" data-arg="${it.uid}">${eq ? '장착 해제' : '장착하기'}</button>
-        <button class="btn small danger" data-act="item-break" data-arg="${it.uid}">분해 (${YARN()}+${dismantleValue(it)})</button>
+        <button class="btn small danger" data-act="item-break" data-arg="${it.uid}"><span>분해 (${YARN()}+${dismantleValue(it)})</span></button>
       </div>
       <div class="same-row">${same.map((x) => this.itemCard(x, x.uid === it.uid ? 'data-sel="1"' : '')).join('')}</div>`, 'workbench');
   }
