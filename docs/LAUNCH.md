@@ -112,7 +112,7 @@
 
 ## 주소 이사: playmeowmeowsquad.github.io (2026-12-06 결정)
 
-- 새 주소: **https://playplaymeowmeowsquad.github.io/** (GitHub 조직 `PlayMeowMeowSquad`의 저장소 `playmeowmeowsquad.github.io`)
+- 새 주소: **https://playmeowmeowsquad.github.io/** (GitHub 조직 `PlayMeowMeowSquad`의 저장소 `playmeowmeowsquad.github.io`)
 - 옛 주소(`francisp1569.github.io/Catwar`)는 그대로 두면 됨: 새 주소가 열리면 들어온 이용자를 **이 기기의 저장과 함께** 새 주소로 자동으로 보냄 (`src/move.ts`). 새 주소에 이미 저장이 있으면 덮어쓰지 않음.
 - 이메일 로그인은 링크가 아니라 숫자 코드 방식이라 Supabase 주소 설정은 바꿀 필요 없음.
 - 새 주소가 열린 뒤 할 일: `index.html`의 og:url / og:image 주소 바꾸기, AdSense 사이트를 새 주소로 등록, `public/ads.txt` 추가(이제 도메인 최상위라 바로 됨).
