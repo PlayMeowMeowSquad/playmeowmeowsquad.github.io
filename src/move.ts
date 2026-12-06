@@ -1,8 +1,8 @@
-// 주소 이사: francisp1569.github.io/Catwar → meowmeowsquad.github.io
+// 주소 이사: francisp1569.github.io/Catwar → playmeowmeowsquad.github.io
 // - 옛 주소: 새 주소가 열려 있으면 이 기기의 저장(catwar.*)을 주소 뒤(#)에 실어 새 주소로 보낸다
 // - 새 주소: 실려 온 저장을 받아 둔다 (이 기기에 이미 저장이 있으면 덮어쓰지 않음)
 // 브라우저 저장은 주소(도메인)마다 따로라서, 이렇게 옮기지 않으면 옛 이용자의 진행이 사라진다.
-export const NEW_HOME = 'https://meowmeowsquad.github.io/';
+export const NEW_HOME = 'https://playplaymeowmeowsquad.github.io/';
 const OLD_HOST = 'francisp1569.github.io';
 const KEY = 'move=';
 
