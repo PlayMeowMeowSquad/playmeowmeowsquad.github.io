@@ -1432,7 +1432,7 @@ export class Menu {
       <div class="ch-list">${CH_RULES.map((r, i) => {
         const lock = i > best + 1;
         return `<button class="ch-row ${i === cur ? 'on' : ''} ${lock ? 'locked' : ''}" ${lock ? 'disabled' : `data-act="ch-set" data-arg="${i}"`}>
-          <b>Lv.${i}</b><span>${iconHtml(`ch-${i}`, r.icon)} ${r.name}<small>${r.desc}</small></span><em>${i ? `보상 x${chRewardMul(i).toFixed(2)}` : ''}${i <= best && i ? ' ✅' : ''}${lock ? ' 🔒' : ''}</em></button>`;
+          <b>Lv.${i}</b><span><i class="ch-t">${iconHtml(`ch-${i}`, r.icon)} ${r.name}</i><small>${r.desc}</small></span><em>${i ? `보상 x${chRewardMul(i).toFixed(2)}` : ''}${i <= best && i ? ' ✅' : ''}${lock ? ' 🔒' : ''}</em></button>`;
       }).join('')}</div>
       <p class="muted">규칙은 쌓여요. Lv.${CH_MAX}은 모든 규칙이 한꺼번에! 고른 단계는 다른 판에서도 (열린 만큼) 적용돼요.</p>`);
   }
@@ -1634,7 +1634,7 @@ export class Menu {
       </div>
       <div class="row center gap"><button class="btn" data-act="lang">🌐 ${isKo() ? 'English' : '한국어'}</button></div>
       <div class="row center gap"><button class="btn ${powerSave() ? 'gold' : 'off'}" data-act="toggle-power">${powerSave() ? '🔋 절전 모드 켜짐' : '🔋 절전 모드 꺼짐'}</button></div>
-      <p class="muted" style="margin-top:-4px">폰이 뜨겁거나 배터리가 빨리 닳으면 켜 주세요. 화면 움직임이 조금 덜 부드러워져요.</p>
+      <p class="muted" style="margin-top:8px">폰이 뜨겁거나 배터리가 빨리 닳으면 켜 주세요. 화면 움직임이 조금 덜 부드러워져요.</p>
       ${onPortal ? '' : '<div class="row center gap"><button class="btn gold" data-act="invite">💌 친구 초대</button></div>'}
       <div class="row center gap"><button class="btn" data-act="story">📖 스토리 다시 보기</button><button class="btn" data-act="hero">👑 대장 바꾸기·이름</button></div>
       ${cloudEnabled() ? `<div class="cloud-box">

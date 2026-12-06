@@ -924,3 +924,45 @@ html:lang(en) #loading .ld-logo small { letter-spacing: 1px; }
 .ch-row em { font-style: normal; font-size: 11px; color: #ffe98a; }
 .ch-row.on { outline: 2px solid #ff8a5a; background: rgba(255,138,90,0.15); }
 .ch-row.locked { opacity: 0.4; }
+
+/* ───────── 겹침·누르기 불편 정리 (2026-12-06) ───────── */
+/* 스크롤 목록 안의 줄이 찌그러져 서로 겹치지 않게 */
+.ch-list > *, .st-table > * { flex-shrink: 0; }
+.ch-row .ch-t { font-style: normal; display: flex; align-items: center; gap: 4px; }
+/* 창 제목이 오른쪽 ✕ 버튼 밑으로 들어가지 않게 */
+.sheet > h2 { padding-right: 44px; }
+/* 위쪽 바: 좁은 화면에서 '레벨 집사'가 재화 칸 밑에 깔리지 않게 */
+.profile { flex-shrink: 1; }
+.pinfo { min-width: 0; overflow: hidden; }
+.pinfo b { white-space: nowrap; }
+.res { flex-shrink: 0; }
+@media (max-width: 400px) {
+  .topbar { gap: 4px; padding-left: 8px; padding-right: 8px; }
+  .pinfo b span { display: none; }
+  .xpbar { width: 48px; }
+  .avatar { width: 38px; height: 38px; }
+  .res { gap: 3px; }
+  .res span { padding: 3px 6px; font-size: 12px; }
+  .gear-btn { width: 36px; height: 36px; }
+}
+/* 손가락으로 누르기 편하게: 작은 버튼 최소 높이 */
+.rename-btn, .role-chip, .trait-chip, .starall-btn, .intel-chip { min-height: 32px; }
+.nav-arrow { min-width: 36px; min-height: 44px; }
+/* 무대 그림 양옆 버튼(우리집·지도): 한쪽에 하나뿐이라 키워서 누르기 쉽게 */
+.diorama .side-btn { height: min(62px, max(40px, calc(100cqh - 16px))); width: 58px; }
+.diorama .side-btn span { font-size: min(22px, 24cqh); }
+.diorama .side-btn span .ico-img { width: min(28px, 26cqh); height: min(28px, 26cqh); }
+.diorama .side-btn small { font-size: 10px; }
+/* 장비 가방: 좁은 화면에서는 필터 줄과 버튼 줄을 나눠 필터가 버튼 밑에 숨지 않게 */
+@media (max-width: 440px) {
+  .inv-head { flex-wrap: wrap; }
+  .inv-head .filters { flex: 1 1 100%; justify-content: space-between; }
+  .inv-head .filters button { flex: 1; min-height: 36px; }
+  .inv-head > .btn { flex: 1; }
+}
+/* 작은 버튼 글자가 어중간하게 두 줄로 꺾이지 않게 */
+.btn.small { white-space: nowrap; }
+/* 창 안 버튼 줄: 넘치면 다음 줄로, 한글은 낱말 단위로만 줄바꿈 */
+.sheet .row { flex-wrap: wrap; }
+.btn { word-break: keep-all; overflow-wrap: anywhere; }
+.sheet .row.center > .btn.small { flex: 0 1 auto; }

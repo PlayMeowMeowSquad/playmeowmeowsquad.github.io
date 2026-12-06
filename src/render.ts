@@ -69,6 +69,13 @@ function measureCtx(): CanvasRenderingContext2D {
   return _mctx;
 }
 
+/** 글이 maxW 안에 들어가는 글자 크기 (size보다 커지지 않음, 최소 min) */
+function fitSize(ctx: Ctx, s: string, size: number, maxW: number, min = 10): number {
+  ctx.font = `bold ${size}px ${FONT}`;
+  const w = ctx.measureText(s).width + Math.max(3, size / 4.5);
+  return w <= maxW ? size : Math.max(min, Math.floor(size * maxW / w));
+}
+
 function text(ctx: Ctx, s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center', outline = true): void {
   const font = `bold ${size}px ${FONT}`;
   const lw = outline ? Math.max(3, size / 4.5) : 0;
@@ -174,16 +181,22 @@ function numText(ctx: Ctx, s: string, size: number, color: string): void {
 }
 
 function wrap(ctx: Ctx, s: string, maxW: number, size: number): string[] {
+  // 낱말(띄어쓰기) 단위로 줄을 나눈다. 한 낱말이 한 줄보다 길 때만 글자 단위로 자른다.
   ctx.font = `bold ${size}px ${FONT}`;
+  const fits = (t: string): boolean => ctx.measureText(t).width <= maxW;
   const lines: string[] = [];
   let cur = '';
-  for (const ch of s) {
-    if (ctx.measureText(cur + ch).width > maxW && cur) {
-      lines.push(cur.trim());
-      cur = ch;
-    } else cur += ch;
+  for (const word of s.split(/\s+/).filter(Boolean)) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (fits(next)) { cur = next; continue; }
+    if (cur) lines.push(cur);
+    if (fits(word)) { cur = word; continue; }
+    cur = '';
+    for (const ch of word) {
+      if (cur && !fits(cur + ch)) { lines.push(cur); cur = ch; } else cur += ch;
+    }
   }
-  if (cur.trim()) lines.push(cur.trim());
+  if (cur) lines.push(cur);
   return lines;
 }
 
@@ -2113,8 +2126,9 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   ctx.fillRect(0, 0, W, 64);
   roundRect(ctx, 60, 14, 78, 32, 16); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
   if (game.stage.endless) text(ctx, `🌊 ${game.wave}`, 99, 30, 17, '#9fe3ff');
-  else text(ctx, game.time >= game.stage.duration ? 'BOSS' : fmtTime(game.timeLeft), 99, 30, 17, game.timeLeft < 15 ? '#ff8a8a' : '#fff');
-  text(ctx, game.stage.endless ? '♾️ 무한 모드' : `${game.stage.hard ? "🔥" : ""}${game.stage.no}단계 · ${game.stage.name.replace("[보스] ", "")}`, 306, 30, 17, game.stage.hard ? "#ffb3a8" : game.stage.endless ? '#9fe3ff' : "#fff");
+  else text(ctx, game.time >= game.stage.duration ? '보스' : fmtTime(game.timeLeft), 99, 30, 17, game.timeLeft < 15 ? '#ff8a8a' : '#fff');
+  const title = game.stage.endless ? '♾️ 무한 모드' : `${game.stage.hard ? "🔥" : ""}${game.stage.no}단계 · ${game.stage.name.replace("[보스] ", "")}`;
+  text(ctx, title, 334, 30, fitSize(ctx, title, 17, 292, 11), game.stage.hard ? "#ffb3a8" : game.stage.endless ? '#9fe3ff' : "#fff");
   if (game.ffT > 0) {
     roundRect(ctx, 142, 18, 40, 24, 12); ctx.fillStyle = 'rgba(120,200,255,0.75)'; ctx.fill();
     const ffi = getWorld('ui-ff');
@@ -2123,9 +2137,11 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   if (game.comboLive) {
     const k = 1 - (game.time - game.lastKillT) / 2.5;
     const big = Math.min(1.3, 1 + game.combo / 300);
-    text(ctx, `COMBO ${game.combo}`, W - 70, 120, 18 * big, game.combo >= 50 ? '#ff8a3d' : '#ffd84d');
-    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(W - 120, 134, 100, 4);
-    ctx.fillStyle = '#ffd84d'; ctx.fillRect(W - 120, 134, 100 * Math.max(0, k), 4);
+    // 오른쪽 위 (조합 칩 위쪽 칸): 글자는 오른쪽 끝에 맞춰 커져도 화면 밖/칩과 겹치지 않게
+    const ctext = `콤보 ${game.combo}`;
+    text(ctx, ctext, W - 10, 82, fitSize(ctx, ctext, 18 * big, 150, 12), game.combo >= 50 ? '#ff8a3d' : '#ffd84d', 'right');
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(W - 110, 98, 100, 4);
+    ctx.fillStyle = '#ffd84d'; ctx.fillRect(W - 110, 98, 100 * Math.max(0, k), 4);
   }
   if (game.weather.id !== 'clear') {
     roundRect(ctx, W / 2 - 52, 68, 104, 22, 11); ctx.fillStyle = 'rgba(20,30,60,0.55)'; ctx.fill();
@@ -2134,8 +2150,10 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
     else text(ctx, `${game.weather.icon} ${game.weather.name}`, W / 2, 79, 12, '#d6ecff');
   }
   if (game.heatLv > 0) {
-    roundRect(ctx, 10, 70, 112, 24, 12); ctx.fillStyle = 'rgba(120,30,0,0.55)'; ctx.fill();
-    text(ctx, `🔥 경보 ${game.heatLv}단계`, 66, 82, 13, '#ffc27a');
+    const hy = game.weather.id !== 'clear' ? 94 : 68;
+    roundRect(ctx, W / 2 - 60, hy, 120, 24, 12); ctx.fillStyle = 'rgba(120,30,0,0.6)'; ctx.fill();
+    const ht = `🔥 경보 ${game.heatLv}단계`;
+    text(ctx, ht, W / 2, hy + 12, fitSize(ctx, ht, 13, 112, 10), '#ffc27a');
   }
   // 진행 바
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -2256,11 +2274,13 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   if (game.banner && game.banner.t > 0) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, game.banner.t * 2);
-    const bw = Math.min(W - 30, 60 + game.banner.text.length * 18);
+    const bs = fitSize(ctx, game.banner.text, 19, W - 190, 12);
+    ctx.font = `bold ${bs}px ${FONT}`;
+    const bw = Math.min(W - 150, ctx.measureText(game.banner.text).width + 48);
     roundRect(ctx, W / 2 - bw / 2, 180, bw, 48, 24);
     ctx.fillStyle = 'rgba(255,95,158,0.92)';
     ctx.fill();
-    text(ctx, game.banner.text, W / 2, 204, 19, '#fff');
+    text(ctx, game.banner.text, W / 2, 204, bs, '#fff');
     ctx.restore();
   }
 }
@@ -2378,7 +2398,7 @@ function drawBossIntro(ctx: Ctx, game: Game): void {
   });
   const names = bi.kinds.map((kd) => ENEMIES[kd].name).join(' & ');
   const tx = 24 - (1 - ease) * 200;
-  text(ctx, 'WARNING', tx + 70, cy - 36, 22, '#ff8fa3', 'center');
+  text(ctx, '⚠ 경고', tx + 70, cy - 36, 22, '#ff8fa3', 'center');
   text(ctx, names, tx, cy + 4, n > 1 ? 24 : 30, '#fff', 'left');
   text(ctx, '쓰러뜨리면 승리!', tx, cy + 40, 16, '#ffe98a', 'left');
   ctx.restore();
@@ -2663,11 +2683,17 @@ function drawCard(ctx: Ctx, game: Game, c: Card, r: Rect, t: number, _glow: numb
   ctx.fillRect(r.x, r.y + 112, r.w, 50);
   ctx.fillStyle = '#7a4430';
   ctx.fillRect(r.x, r.y + 112, r.w, 3);
-  text(ctx, info.title, r.x + r.w / 2, r.y + 131, 17, '#fff', 'center', false);
-  text(ctx, info.sub, r.x + r.w / 2, r.y + 151, 11, '#ffd9a8', 'center', false);
-  const lines = wrap(ctx, info.desc, r.w - 18, 14);
+  text(ctx, info.title, r.x + r.w / 2, r.y + 131, fitSize(ctx, info.title, 17, r.w - 12, 12), '#fff', 'center', false);
+  text(ctx, info.sub, r.x + r.w / 2, r.y + 151, fitSize(ctx, info.sub, 11, r.w - 10, 9), '#ffd9a8', 'center', false);
   const tags = c.type === 'new' ? synergiesOf(game.squad[c.slot].def.id) : [];
-  lines.slice(0, tags.length ? 3 : 5).forEach((ln, i) => text(ctx, ln, r.x + r.w / 2, r.y + 186 + i * 21, 14, '#4a3a40', 'center', false));
+  // 설명: 아래 조합 띠와 겹치지 않는 칸 안에 다 들어가도록 글자를 줄인다
+  const descTop = r.y + 172;
+  const descBottom = tags.length ? r.y + r.h - 20 - (tags.length - 1) * 24 - 14 : r.y + r.h - 8;
+  let ds = 14;
+  let lines = wrap(ctx, info.desc, r.w - 18, ds);
+  while (ds > 10 && lines.length * ds * 1.45 > descBottom - descTop) { ds -= 1; lines = wrap(ctx, info.desc, r.w - 16, ds); }
+  const lh = ds * 1.45;
+  lines.slice(0, Math.floor((descBottom - descTop) / lh)).forEach((ln, i) => text(ctx, ln, r.x + r.w / 2, descTop + lh / 2 + 2 + i * lh, ds, '#4a3a40', 'center', false));
   // 새 고양이가 합류하면 채워지는 조합
   tags.forEach((def, i) => {
     const st = game.synergies.find((x) => x.def.id === def.id)!;
@@ -2678,7 +2704,8 @@ function drawCard(ctx: Ctx, game: Game, c: Card, r: Rect, t: number, _glow: numb
     ctx.fillStyle = reach ? '#ffe9a8' : '#efe6dc';
     roundRect(ctx, r.x + 8, y - 10, r.w - 16, 20, 10);
     ctx.fill();
-    text(ctx, `${def.icon} ${def.name} ${next}/${need}${reach ? ' 달성!' : ''}`, r.x + r.w / 2, y, 12, reach ? '#c25a00' : '#6b5560', 'center', false);
+    const tg = `${def.icon} ${def.name} ${next}/${need}${reach ? ' 달성!' : ''}`;
+    text(ctx, tg, r.x + r.w / 2, y, fitSize(ctx, tg, 12, r.w - 22, 9), reach ? '#c25a00' : '#6b5560', 'center', false);
   });
 }
 
