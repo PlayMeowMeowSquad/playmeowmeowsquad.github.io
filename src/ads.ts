@@ -11,7 +11,8 @@ import { initPortal, onPortal, portal, type CgSdk } from './portal';
 
 export const ADS = {
   /** AdSense 게시자 ID (예: 'ca-pub-1234567890123456'). 비우면 테스트 광고 */
-  client: '',
+  // CrazyGames 빌드에는 넣지 않는다(외부 광고 금지). vite.config.ts 의 ADSENSE_CLIENT 와 같은 값
+  client: import.meta.env.VITE_PORTAL === 'crazygames' ? '' : 'ca-pub-4900004470210546',
   /** 테스트 광고 길이(초) */
   testSeconds: 4,
   /** 전면 광고: 이 스테이지 수를 깨기 전(신규 이용자)에는 안 보여 준다 */
@@ -51,12 +52,15 @@ let cg: CgSdk | null = null;
 const cgReady: Promise<boolean> = adProvider === 'crazygames' ? initPortal().then((s) => { cg = s; return !!s; }) : Promise.resolve(false);
 
 if (adProvider === 'adsense') {
-  const sc = document.createElement('script');
-  sc.async = true;
-  sc.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADS.client}`;
-  sc.crossOrigin = 'anonymous';
-  sc.dataset.adFrequencyHint = '30s';
-  document.head.appendChild(sc);
+  // 자체 사이트 빌드는 index.html <head>에 이미 AdSense 코드가 있다(사이트 소유권 확인용). 없을 때만 붙인다
+  if (!document.querySelector('script[src*="adsbygoogle.js"]')) {
+    const sc = document.createElement('script');
+    sc.async = true;
+    sc.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADS.client}`;
+    sc.crossOrigin = 'anonymous';
+    sc.dataset.adFrequencyHint = '30s';
+    document.head.appendChild(sc);
+  }
   w.adsbygoogle = w.adsbygoogle || [];
   w.adBreak = w.adConfig = (o) => { w.adsbygoogle!.push(o); };
   w.adConfig({ preloadAdBreaks: 'on', sound: 'on' });
