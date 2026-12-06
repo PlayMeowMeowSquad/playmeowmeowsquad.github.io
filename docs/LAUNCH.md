@@ -109,3 +109,10 @@
 - **매일**: 위 지표 확인, 오류 제보(catwar1569@gmail.com) 확인
 - **매주**: 주간 도전 자동 갱신 확인, 밸런스 1건 조정, SNS에 플레이 영상/짤 1개
 - **매달**: 새 고양이 또는 이벤트 1개 (재방문 이유 만들기), 광고 단가(eCPM) 추이 확인
+
+## 주소 이사: meowmeowsquad.github.io (2026-12-06 결정)
+
+- 새 주소: **https://meowmeowsquad.github.io/** (GitHub 조직 `meowmeowsquad`의 저장소 `meowmeowsquad.github.io`)
+- 옛 주소(`francisp1569.github.io/Catwar`)는 그대로 두면 됨: 새 주소가 열리면 들어온 이용자를 **이 기기의 저장과 함께** 새 주소로 자동으로 보냄 (`src/move.ts`). 새 주소에 이미 저장이 있으면 덮어쓰지 않음.
+- 이메일 로그인은 링크가 아니라 숫자 코드 방식이라 Supabase 주소 설정은 바꿀 필요 없음.
+- 새 주소가 열린 뒤 할 일: `index.html`의 og:url / og:image 주소 바꾸기, AdSense 사이트를 새 주소로 등록, `public/ads.txt` 추가(이제 도메인 최상위라 바로 됨).
