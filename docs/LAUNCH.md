@@ -116,3 +116,5 @@
 - 옛 주소(`francisp1569.github.io/Catwar`)는 그대로 두면 됨: 새 주소가 열리면 들어온 이용자를 **이 기기의 저장과 함께** 새 주소로 자동으로 보냄 (`src/move.ts`). 새 주소에 이미 저장이 있으면 덮어쓰지 않음.
 - 이메일 로그인은 링크가 아니라 숫자 코드 방식이라 Supabase 주소 설정은 바꿀 필요 없음.
 - 새 주소가 열린 뒤 할 일: `index.html`의 og:url / og:image 주소 바꾸기, AdSense 사이트를 새 주소로 등록, `public/ads.txt` 추가(이제 도메인 최상위라 바로 됨).
+- **2026-12-06 이사 완료**: 코드가 `PlayMeowMeowSquad/playmeowmeowsquad.github.io` 저장소의 `main`에 올라가 있고, `main`에 push하면 새 주소로 자동 배포됨.
+  옛 저장소(`francisp1569/catwar`)의 `claude/catwar-prototype`는 옛 주소용(이사 안내 겸)으로 남겨 둠. 앞으로 작업은 새 저장소에서 하고, 가끔 옛 저장소에도 같은 내용을 올려 두면 됨(필수 아님: 옛 주소는 이사만 시키면 되니까).
