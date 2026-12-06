@@ -24,6 +24,16 @@ function unpack(t: string): Record<string, string> {
   return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, string>;
 }
 
+/** 저장의 진행 정도 (없으면 -1): 깬 스테이지·별 > 경험치 > 뽑기 수 */
+function progress(raw: string | null): number {
+  if (!raw) return -1;
+  try {
+    const d = JSON.parse(raw) as { stages?: Record<string, number>; exp?: number; pulls?: number };
+    const stars = Object.values(d.stages ?? {}).reduce((a, b) => a + (Number(b) || 0), 0);
+    return Object.keys(d.stages ?? {}).length * 1e7 + stars * 1e5 + (Number(d.exp) || 0) * 10 + (Number(d.pulls) || 0);
+  } catch { return -1; }
+}
+
 /** 새 주소에서: 실려 온 저장 받기 */
 function receive(): void {
   const h = location.hash;
@@ -31,7 +41,8 @@ function receive(): void {
   if (i < 0) return;
   try {
     const data = unpack(h.slice(i + KEY.length));
-    if (!localStorage.getItem('catwar.save.v1')) {
+    // 이 기기의 새 주소 저장보다 진행이 많을 때만 옮긴다 (새 주소를 먼저 열어 생긴 빈 저장은 덮어씀)
+    if (progress(data['catwar.save.v1'] ?? null) > progress(localStorage.getItem('catwar.save.v1'))) {
       for (const [k, v] of Object.entries(data)) if (k.startsWith('catwar')) localStorage.setItem(k, v);
     }
   } catch { /* 깨진 주소: 무시 */ }
