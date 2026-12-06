@@ -997,3 +997,13 @@ html:lang(en) #loading .ld-logo small { letter-spacing: 1px; }
 /* 가독성: 한글은 기본으로 글자(음절)마다 줄이 바뀌어 낱말이 쪼개진다 → 띄어쓰기에서만 줄바꿈.
    아주 긴 낱말만 넘칠 때 잘라서 칸 밖으로 나가지 않게 */
 body, #modal, #menu, #story, #loading, #heropick, #toast { word-break: keep-all; overflow-wrap: break-word; }
+
+/* 홈(전투) 탭: 줄이 많아 화면보다 길어지면 잘리지 않고 스크롤 (무대 그림은 최소 크기까지만 줄어듦) */
+.tab-battle { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+.tab-battle > .diorama { min-height: 96px; }
+.tab-battle { padding-bottom: 12px; }
+/* 사냥본능 배지는 출동 버튼 윗변에 걸치게 (버튼 글자를 가리지 않게) */
+.start-wrap { margin-top: 10px; }
+.energy-pill { top: -22px; min-height: 28px; padding: 2px 3px 2px 9px; }
+.energy-pill b { font-size: 14px; }
+.energy-pill i { width: 20px; height: 20px; font-size: 14px; }
