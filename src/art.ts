@@ -1,3 +1,4 @@
+import { HERO_ID, STARTER_IDS } from './data/cats';
 declare const __ART_V__: string;
 /** 그림 캐시 꼬리표 (빌드마다 바뀜) */
 export const ART_V = __ART_V__;
@@ -24,7 +25,17 @@ function track<T>(p: Promise<T>): Promise<T> {
  */
 const later: (() => void)[] = [];
 let laterStarted = false;
-const isLaterWorld = (id: string): boolean => id.startsWith('story-') || ['bg-kitchen', 'bg-attic', 'bg-bathroom', 'bg-balcony', 'bg-garden', 'bg-map'].includes(id);
+// 첫 판(1장 초반)에 안 나오는 그림은 게임 시작 뒤에 받는다 → 첫 화면까지 받는 양을 줄인다
+const EARLY_ENEMIES = ['mouse', 'ant', 'roach', 'mosquito', 'spider', 'thief'];
+const isLaterWorld = (id: string): boolean => {
+  if (id.startsWith('story-') || ['bg-kitchen', 'bg-attic', 'bg-bathroom', 'bg-balcony', 'bg-garden', 'bg-map'].includes(id)) return true;
+  if (id.startsWith('decor-') || id.startsWith('eq-') || id.startsWith('ch-') || id.startsWith('trait-')) return true;
+  const en = /^enemy-([a-z]+)/.exec(id);
+  if (en) return !EARLY_ENEMIES.includes(en[1]);
+  const cat = /^(?:atk|front)-([a-z]+)$/.exec(id);
+  if (cat) return cat[1] !== HERO_ID && !STARTER_IDS.includes(cat[1]);
+  return false;
+};
 /** 미뤄 둔 그림 받기 시작 (한 번만) */
 export function loadDeferredArt(): void {
   if (laterStarted) return;
