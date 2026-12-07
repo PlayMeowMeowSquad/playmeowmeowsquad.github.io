@@ -35,8 +35,8 @@ type AdBreak = (o: Record<string, unknown>) => void;
 interface AdWindow { adsbygoogle?: unknown[]; adBreak?: AdBreak; adConfig?: AdBreak }
 const w = window as unknown as AdWindow;
 
-// 포털은 광고 간격을 SDK가 알아서 조절한다 (최대 3분에 1번) → 판 수 조건만 가볍게
-if (portal) { ADS.interstitialAfterCleared = 2; ADS.interstitialEveryBattles = 1; }
+// 포털: 게임에 빠진 뒤(5스테이지)부터, 2판마다, 4분 넘게 지났을 때만 (SDK 자체 제한 3분보다 넉넉히)
+if (portal) { ADS.interstitialAfterCleared = 5; ADS.interstitialEveryBattles = 2; ADS.interstitialGapSec = 240; }
 
 export const adProvider: AdProvider = portal === 'crazygames' ? 'crazygames' : ADS.client ? 'adsense' : 'test';
 export { onPortal };
@@ -161,9 +161,11 @@ export function noteBattleEnd(): void { battlesSinceAd++; }
  * 판 사이 전면 광고: 조건이 맞을 때만 보여 주고, 끝나면(또는 건너뛰면) resolve.
  * 신규 이용자 보호 + 간격 + 판 수 조건을 모두 만족해야 한다.
  */
-export async function maybeInterstitial(save: SaveData, name: string): Promise<boolean> {
-  const cleared = Object.keys(save.stages ?? {}).length;
+export async function maybeInterstitial(save: SaveData, name: string, won = true): Promise<boolean> {
+  const cleared = Object.entries(save.stages ?? {}).filter(([k, v]) => /^s\d+$/.test(k) && (v ?? 0) > 0).length;
   if (busy || adProvider === 'test') return false;
+  // 지고 난 직후에는 광고를 띄우지 않는다 (이탈이 커진다)
+  if (!won) return false;
   if (cleared < ADS.interstitialAfterCleared) return false;
   if (battlesSinceAd < ADS.interstitialEveryBattles) return false;
   if (Date.now() - lastAdAt < ADS.interstitialGapSec * 1000) return false;

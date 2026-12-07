@@ -143,7 +143,7 @@ async function leaveResult(g: Game, toLobby: boolean): Promise<void> {
   try {
     clearAdUi();
     // 포털 규칙: 메뉴로 나가는 버튼에는 광고를 걸지 않는다 (다음 판·다시 하기 때만)
-    const shown = onPortal && toLobby ? false : await maybeInterstitial(save, toLobby ? 'result_lobby' : 'result_next');
+    const shown = onPortal && toLobby ? false : await maybeInterstitial(save, toLobby ? 'result_lobby' : 'result_next', !!g.result?.victory);
     if (shown) track('ad', { kind: 'interstitial', ok: true, stage: g.stage.id });
     if (game !== g) return;
     if (toLobby) { const lost = !g.result?.victory; endBattle(); if (lost) menu.openGrow(); }
