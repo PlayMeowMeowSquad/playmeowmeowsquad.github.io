@@ -35,7 +35,33 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
 // 테두리 글씨(strokeText)는 매 프레임 그리면 아주 비싸다. 같은 글자·크기·색은 한 번만 그려 두고 그림처럼 찍는다.
 const textCache = new Map<string, { c: HTMLCanvasElement; w: number; h: number }>();
 let textK = 2;
-if (typeof document !== 'undefined' && document.fonts) document.fonts.addEventListener?.('loadingdone', () => textCache.clear());
+if (typeof document !== 'undefined' && document.fonts) document.fonts.addEventListener?.('loadingdone', () => clearTextCache());
+
+// ───── 캔버스 메모리 ─────
+// 아이폰(사파리)은 모든 캔버스를 합친 메모리에 한도가 있다. 넘으면 새 캔버스의 getContext가 null을 돌려줘서
+// 그리던 중에 오류가 나고, 결과 화면이 어두운 막만 덮인 채 멈춘 것처럼 보였다.
+// → 버린 캔버스는 크기를 0으로 만들어 메모리를 바로 돌려주고, 한도에 걸리면 캐시를 비운 뒤 다시 시도한다.
+function releaseCanvas(c: HTMLCanvasElement): void { c.width = 0; c.height = 0; }
+function clearTextCache(): void { for (const e of textCache.values()) releaseCanvas(e.c); textCache.clear(); }
+function releaseAll(m: Map<unknown, HTMLCanvasElement>): void { for (const c of m.values()) releaseCanvas(c); m.clear(); }
+/** 구워 둔 그림을 모두 버린다 (필요하면 다시 굽는다). 판을 시작할 때와 메모리가 모자랄 때 */
+export function freeCanvasMemory(): void {
+  clearTextCache();
+  releaseAll(faceCache);
+  releaseAll(floorCache);
+  releaseAll(tintCache);
+  releaseAll(shadowCache);
+  for (const m of scaledCache.values()) releaseAll(m);
+  scaledCache.clear();
+  for (const sp of enemySprites.values()) releaseCanvas(sp.c);
+  enemySprites.clear();
+}
+function get2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
+  let cc = c.getContext('2d');
+  if (!cc) { freeCanvasMemory(); cc = c.getContext('2d'); }
+  if (!cc) throw new Error('canvas memory full');
+  return cc;
+}
 
 function bakedText(font: string, s: string, size: number, color: string, stroke: string | null, lw: number) {
   const key = `${font}|${s}|${color}|${stroke ?? ''}|${lw}|${textK}`;
@@ -50,7 +76,8 @@ function bakedText(font: string, s: string, size: number, color: string, stroke:
   const c = document.createElement('canvas');
   c.width = Math.ceil(w * textK);
   c.height = Math.ceil(h * textK);
-  const cc = c.getContext('2d')!;
+  let cc: CanvasRenderingContext2D;
+  try { cc = get2d(c); } catch { return null; } // 못 구우면 그냥 바로 쓴다 (조금 느려도 화면은 나온다)
   cc.scale(textK, textK);
   cc.font = font;
   cc.textAlign = 'center';
@@ -60,12 +87,16 @@ function bakedText(font: string, s: string, size: number, color: string, stroke:
   cc.fillText(s, w / 2, h / 2);
   e = { c, w, h };
   textCache.set(key, e);
-  if (textCache.size > 500) textCache.delete(textCache.keys().next().value!);
+  if (textCache.size > 300) {
+    const old = textCache.keys().next().value!;
+    releaseCanvas(textCache.get(old)!.c);
+    textCache.delete(old);
+  }
   return e;
 }
 let _mctx: CanvasRenderingContext2D | null = null;
 function measureCtx(): CanvasRenderingContext2D {
-  if (!_mctx) _mctx = document.createElement('canvas').getContext('2d')!;
+  if (!_mctx) _mctx = get2d(document.createElement('canvas'));
   return _mctx;
 }
 
@@ -212,7 +243,9 @@ function iconFace(ctx: Ctx, id: string, cx: number, cy: number, r: number, fallb
     c = document.createElement('canvas');
     const px = Math.ceil(r * 2 * textK);
     c.width = c.height = px;
-    drawFaceArtCircle(c.getContext('2d')!, id, art, px / 2, px / 2, px / 2);
+    let fc: CanvasRenderingContext2D;
+    try { fc = get2d(c); } catch { fallback(); return; } // 메모리가 모자라면 코드로 그린 얼굴
+    drawFaceArtCircle(fc, id, art, px / 2, px / 2, px / 2);
     faceCache.set(key, c);
   }
   ctx.drawImage(c, cx - r, cy - r, r * 2, r * 2);
@@ -343,7 +376,7 @@ function tinted(img: HTMLImageElement | HTMLCanvasElement, filter: string): HTML
     c = document.createElement('canvas');
     c.width = (img as HTMLImageElement).naturalWidth || img.width;
     c.height = (img as HTMLImageElement).naturalHeight || img.height;
-    const cc = c.getContext('2d')!;
+    const cc = get2d(c);
     cc.filter = filter;
     cc.drawImage(img, 0, 0);
     tintCache.set(key, c);
@@ -383,7 +416,7 @@ function buildFloor(area: Area, h: number, k: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = Math.ceil(W * k);
   c.height = Math.ceil(h * k);
-  const ctx = c.getContext('2d')!;
+  const ctx = get2d(c);
   ctx.setTransform(k, 0, 0, k, 0, 0);
   const bgArt = bgArtFor(area);
   if (bgArt) {
@@ -599,7 +632,7 @@ function drawDecals(ctx: Ctx, decals: Decal[]): void {
       const R = d.r * 1.65;
       c = document.createElement('canvas');
       c.width = c.height = Math.ceil(R * 2 * textK);
-      const cc = c.getContext('2d')!;
+      const cc = get2d(c);
       cc.scale(textK, textK);
       cc.translate(R, R);
       cc.fillStyle = d.color;
@@ -923,8 +956,13 @@ const enemySprites = new Map<string, { c: HTMLCanvasElement; box: { x: number; y
 let spriteK = 2;
 export function setSpriteScale(pxPerUnit: number): void {
   const k = Math.min(4, Math.max(1, Math.round(pxPerUnit * 2) / 2));
-  if (k !== spriteK) { spriteK = k; enemySprites.clear(); }
-  if (k !== textK) { textK = k; textCache.clear(); faceCache.clear(); scaledCache.clear(); shadowCache.clear(); }
+  if (k !== spriteK) { spriteK = k; for (const sp of enemySprites.values()) releaseCanvas(sp.c); enemySprites.clear(); }
+  if (k !== textK) {
+    textK = k;
+    clearTextCache(); releaseAll(faceCache); releaseAll(shadowCache);
+    for (const m of scaledCache.values()) releaseAll(m);
+    scaledCache.clear();
+  }
 }
 
 /** 전투 시작 전에 이번 판 적 그림을 미리 구워 둔다 (시작하자마자 버벅이지 않게) */
@@ -955,7 +993,7 @@ function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'whi
     const c = document.createElement('canvas');
     c.width = Math.ceil(box.w * k);
     c.height = Math.ceil(box.h * k);
-    const cc = c.getContext('2d')!;
+    const cc = get2d(c);
     cc.imageSmoothingQuality = 'high';
     cc.setTransform(k, 0, 0, k, -box.x * k, -box.y * k);
     const ph = frame >= 6 ? 0 : (frame / 6) * Math.PI * 2;
@@ -983,7 +1021,7 @@ function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'whi
   const c = document.createElement('canvas');
   c.width = Math.ceil(box.w * k + 8);
   c.height = Math.ceil(box.h * k + 8);
-  const cc = c.getContext('2d')!;
+  const cc = get2d(c);
   cc.setTransform(k, 0, 0, k, -box.x * k, -box.y * k);
   const period = (Math.PI * 2) / Math.max(1, d.speed / 4);
   const t = frame >= 6 ? 0 : (frame / 6) * period;
@@ -1155,7 +1193,7 @@ function shadowSprite(s: number): HTMLCanvasElement {
     c = document.createElement('canvas');
     c.width = Math.ceil(s * 1.8 * textK) + 2;
     c.height = Math.ceil(s * 0.9 * textK) + 2;
-    const cc = c.getContext('2d')!;
+    const cc = get2d(c);
     cc.fillStyle = 'rgba(40,20,10,0.22)';
     cc.beginPath(); cc.ellipse(c.width / 2, c.height / 2, c.width / 2 - 1, c.height / 2 - 1, 0, 0, Math.PI * 2); cc.fill();
     shadowCache.set(key, c);
@@ -2421,10 +2459,11 @@ function scaledTo(img: HTMLImageElement | HTMLCanvasElement, w: number, h: numbe
     c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(iw * k));
     c.height = Math.max(1, Math.round(ih * k));
-    const cc = c.getContext('2d')!;
+    let cc: CanvasRenderingContext2D;
+    try { cc = get2d(c); } catch { return img; } // 메모리가 모자라면 원본 그림을 그대로 쓴다
     cc.imageSmoothingQuality = 'high';
     cc.drawImage(img, 0, 0, c.width, c.height);
-    m.set(bucket, c);
+    scaledCache.get(img)?.set(bucket, c);
   }
   return c;
 }
@@ -2926,6 +2965,27 @@ export function nextStageNo(game: Game): number | null {
 }
 
 export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, reward: RewardView | null): void {
+  const tf = ctx.getTransform();
+  try {
+    drawScene(ctx, game, t, pressed);
+  } catch (err) {
+    // 전투가 끝난 뒤엔 배경이 못 그려져도 결과 화면(버튼)은 꼭 보여 준다 (안 그러면 멈춘 것처럼 보인다)
+    if (game.phase === 'playing') throw err;
+    console.error(err);
+    ctx.setTransform(tf);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+  }
+  pressedKey = pressed;
+  if (game.phase !== 'playing') drawResult(ctx, game, t, reward);
+  else if (game.choice || game.pickAnim) drawChoice(ctx, game, t, pressed);
+  else if (game.paused) drawPause(ctx, pressed);
+  drawOverlays(ctx, game, t);
+}
+
+/** 전투 화면 (바닥·적·고양이·HUD) */
+function drawScene(ctx: Ctx, game: Game, t: number, pressed: string | null): void {
   ctx.save();
   if (game.shake > 0) ctx.translate((Math.random() - 0.5) * 8 * game.shake * 2, (Math.random() - 0.5) * 8 * game.shake * 2);
   drawField(ctx, game.stage.area, t);
@@ -3019,10 +3079,10 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
   drawHud(ctx, game, t, pressed);
   if (!game.choice && !game.pickAnim) drawSynergyHud(ctx, game);
   if (game.bossIntro && game.phase === 'playing') drawBossIntro(ctx, game);
-  pressedKey = pressed;
-  if (game.phase !== 'playing') drawResult(ctx, game, t, reward);
-  else if (game.choice || game.pickAnim) drawChoice(ctx, game, t, pressed);
-  else if (game.paused) drawPause(ctx, pressed);
+}
+
+/** 맨 위에 얹는 안내 (튜토리얼·새 기능 힌트) */
+function drawOverlays(ctx: Ctx, game: Game, t: number): void {
   if (game.tutorial && game.phase === 'playing' && !game.paused) drawTutorial(ctx, game, t);
   else if (game.aimHint && !game.aimUsed && game.phase === 'playing' && !game.paused && !game.choice && game.time > 3 && game.time < 14) {
     tutBubble(ctx, 40, CONFIG.height * 0.3, W - 80, ['✨ 새 기능: 화면을 꾹 누르고 끌어 봐요!', '대장이 그곳을 집중 공격해요 (공격력 UP)'], t);

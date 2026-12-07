@@ -13,7 +13,7 @@ import { WEEKLY_SYNC, weeklyStage } from './data/challenge';
 import { today } from './meta/gacha';
 import { applySnap, clearSnap, loadSnap, snapBattle, type BattleSnap } from './resume';
 import { loadSave, writeSave, type SaveData } from './meta/save';
-import { chipAt, prewarmEnemies, render, setSpriteScale, type RewardView } from './render';
+import { chipAt, freeCanvasMemory, prewarmEnemies, render, setSpriteScale, type RewardView } from './render';
 import { ENEMIES } from './data/enemies';
 import { ART_V } from './art';
 import { powerSave } from './perf';
@@ -123,6 +123,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   const kinds = new Set<string>([...Object.keys(stage.early), ...Object.keys(stage.late), ...stage.bursts.map((b) => b.kind)]);
   if (stage.boss) { kinds.add(stage.boss.kind); if (stage.boss.with) kinds.add(stage.boss.with); }
   for (const k of [...kinds]) { const sm = ENEMIES[k as keyof typeof ENEMIES]?.summon; if (sm) kinds.add(sm.kind); }
+  freeCanvasMemory(); // 지난 판에 구워 둔 그림을 버린다: 여러 판을 이어 해도 아이폰 캔버스 메모리가 쌓이지 않게
   prewarmEnemies(ctx, [...kinds].map((k) => ENEMIES[k as keyof typeof ENEMIES]).filter(Boolean));
   sound.music('battle');
 }

@@ -565,8 +565,9 @@ export function drawToon(ctx: Ctx, key: string, box: { x: number; y: number; w: 
   const ph = Math.ceil(box.h * k);
   if (pw <= 0 || ph <= 0) return;
   const { a, b } = buf(key, pw, ph);
-  const ac = a.getContext('2d')!;
-  const bc = b.getContext('2d')!;
+  const ac = a.getContext('2d');
+  const bc = b.getContext('2d');
+  if (!ac || !bc) { toonBufs.delete(key); return; } // 아이폰 캔버스 메모리 한도: 이번엔 건너뛴다 (멈추지 않게)
   ac.setTransform(1, 0, 0, 1, 0, 0);
   ac.globalCompositeOperation = 'source-over';
   ac.clearRect(0, 0, pw, ph);
