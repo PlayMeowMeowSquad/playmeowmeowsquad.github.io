@@ -465,60 +465,82 @@ function frameBody(now: number): void {
     g.update(dt);
     // 몇 초마다 전투 상황을 적어 둔다 (앱을 꺼도 이어 할 수 있게)
     if (g.phase === 'playing' && (snapT += dt) > 3) { snapT = 0; snapBattle(g, battleArg, battleBest); }
-    for (const ev of g.events) sound.play(ev);
-    g.events.length = 0;
+    // 효과음 하나가 오류를 내도 목록은 꼭 비운다: 안 비우면 매 프레임 같은 오류가 나서 그림이 그 자리에 멈춘다
+    for (const ev of g.events.splice(0)) { try { sound.play(ev); } catch (err) { reportError(err); } }
     adsGameplay(g.phase === 'playing' && !g.paused && !g.choice);
     if (g.phase === 'defeat' && !reward && !adPending && !reviveAsked && !g.tutorial) { reviveAsked = true; offerRevive(g); }
     if (g.phase !== 'playing' && !reward && !adPending) {
       clearSnap();
       adsGameplay(false);
       noteBattleEnd();
-      reward = applyResult(save, g.stage, g.result!);
-      // 초대받은 친구: 3스테이지를 깨면 초대한 친구에게 알리고 참치 선물
-      if (g.result!.victory && !g.stage.endless && g.stage.no >= INVITE.inviteeStage && save.invitedBy && !save.inviteSent) {
-        const from = save.invitedBy;
-        void sendInvite(from).then((ok) => {
-          if (!ok || save.inviteSent) return;
-          save.inviteSent = true;
-          save.tuna += INVITE.inviteeTuna;
-          writeSave(save);
-          menu.toastMsg(`💌 친구 초대 보상! 참치 +${INVITE.inviteeTuna}`);
-        });
+      try {
+        reward = applyResult(save, g.stage, g.result!);
+      } catch (err) {
+        // 보상 계산이 실패해도 결과 화면으로는 넘어가야 한다 (안 그러면 매 프레임 다시 시도하다 클리어 순간에 멈춘다)
+        reportError(err);
+        reward = { coins: 0, tuna: 0, yarn: 0, exp: 0, heroShards: 0, firstClear: false, newStars: 0, items: [], discovered: 0, levelUp: null, levelTuna: 0 } as unknown as RewardView;
       }
-      if (g.aimUsed) save.aimLearned = true;
-      // 졌을 때 다음에 해 볼 것 (결과 화면에 표시)
-      if (!g.result!.victory && !g.stage.endless) (reward as { tips?: string[] }).tips = defeatAdvice(save, { ultUses: g.ultUses, rallyUses: g.rallyUses, aimUsed: g.aimUsed, progress: g.result!.progress });
-      bump(save, 'battle');
-      if (g.result!.victory) bump(save, 'win');
-      bump(save, 'kill', g.result!.kills);
-      bump(save, 'ult', g.ultUses);
-      track('stage_end', { stage: g.stage.id, win: g.result!.victory, stars: g.result!.stars, prog: Math.round(g.result!.progress * 100) / 100, time: Math.round(g.time), lv: g.level, revived: g.revived, minHp: Math.round(g.minHpRatio * 100) / 100 });
-      if (g.result!.victory) offerDouble(g, reward as unknown as { coins: number; tuna: number; yarn: number });
-      if (g.tutorial && g.tutStep >= 1) save.tutorialDone = true;
-      // 승리하면 로비에서도 다음 스테이지가 선택되어 있게
-      if (g.result!.victory) {
-        const next = STAGES.find((s) => s.no === g.stage.no + 1);
-        if (next) {
-          save.selectedStage = next.id;
-          // 같은 모드(보통/어려움)의 다음 판이 열려 있으면 결과 화면에서 바로 이어 하기
-          const cand = getStage(next.id + (g.stage.hard ? 'h' : ''))!;
-          g.nextId = isUnlocked(save, cand) ? cand.id : null;
-        }
-      }
-      writeSave(save);
+      try { afterBattle(g); } catch (err) { reportError(err); }
     }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (offX > 24) ctx.clearRect(0, 0, canvas.width, canvas.height); // 넓은 화면(PC): 양옆은 투명 → 뒤 배경 그림이 보인다
-    else { ctx.fillStyle = '#2b1d2e'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
-    ctx.save();
+    try { drawFrame(g); } catch (err) { reportError(err); }
+  }
+}
+
+/** 전투가 끝난 직후 한 번: 통계·초대·다음 판 준비·저장 (중간에 오류가 나도 저장은 한다) */
+function afterBattle(g: Game): void {
+  try {
+    // 초대받은 친구: 3스테이지를 깨면 초대한 친구에게 알리고 참치 선물
+    if (g.result!.victory && !g.stage.endless && g.stage.no >= INVITE.inviteeStage && save.invitedBy && !save.inviteSent) {
+      const from = save.invitedBy;
+      void sendInvite(from).then((ok) => {
+        if (!ok || save.inviteSent) return;
+        save.inviteSent = true;
+        save.tuna += INVITE.inviteeTuna;
+        writeSave(save);
+        menu.toastMsg(`💌 친구 초대 보상! 참치 +${INVITE.inviteeTuna}`);
+      });
+    }
+    if (g.aimUsed) save.aimLearned = true;
+    // 졌을 때 다음에 해 볼 것 (결과 화면에 표시)
+    if (!g.result!.victory && !g.stage.endless) (reward as { tips?: string[] }).tips = defeatAdvice(save, { ultUses: g.ultUses, rallyUses: g.rallyUses, aimUsed: g.aimUsed, progress: g.result!.progress });
+    bump(save, 'battle');
+    if (g.result!.victory) bump(save, 'win');
+    bump(save, 'kill', g.result!.kills);
+    bump(save, 'ult', g.ultUses);
+    track('stage_end', { stage: g.stage.id, win: g.result!.victory, stars: g.result!.stars, prog: Math.round(g.result!.progress * 100) / 100, time: Math.round(g.time), lv: g.level, revived: g.revived, minHp: Math.round(g.minHpRatio * 100) / 100 });
+    if (g.result!.victory) offerDouble(g, reward as unknown as { coins: number; tuna: number; yarn: number });
+    if (g.tutorial && g.tutStep >= 1) save.tutorialDone = true;
+    // 승리하면 로비에서도 다음 스테이지가 선택되어 있게
+    if (g.result!.victory) {
+      const next = STAGES.find((s) => s.no === g.stage.no + 1);
+      if (next) {
+        save.selectedStage = next.id;
+        // 같은 모드(보통/어려움)의 다음 판이 열려 있으면 결과 화면에서 바로 이어 하기
+        const cand = getStage(next.id + (g.stage.hard ? 'h' : ''));
+        g.nextId = cand && isUnlocked(save, cand) ? cand.id : null;
+      }
+    }
+  } finally {
+    writeSave(save);
+  }
+}
+
+/** 전투 화면 그리기 */
+function drawFrame(g: Game): void {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (offX > 24) ctx.clearRect(0, 0, canvas.width, canvas.height); // 넓은 화면(PC): 양옆은 투명 → 뒤 배경 그림이 보인다
+  else { ctx.fillStyle = '#2b1d2e'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+  ctx.save();
+  try {
     ctx.beginPath();
     ctx.rect(0, 0, CONFIG.width, CONFIG.height);
     ctx.clip();
     render(ctx, g, elapsed, pressed, reward);
+  } finally {
     ctx.restore();
   }
-  }
+}
 requestAnimationFrame(frame);
 
 canvas.hidden = true;

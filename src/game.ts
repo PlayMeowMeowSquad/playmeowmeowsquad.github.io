@@ -710,10 +710,22 @@ export class Game {
     if (this.hp <= 0) {
       this.hp = 0;
       this.finish(false);
-    } else if (this.time >= this.stage.duration && this.bossSpawned && !this.enemies.some((e) => !e.dead)) {
-      this.finish(true);
+    } else if (this.time >= this.stage.duration && this.bossSpawned) {
+      const left = this.enemies.filter((e) => !e.dead);
+      if (!left.length) this.finish(true);
+      else if (!left.some((e) => e.def.boss)) {
+        // 안전장치: 보스까지 쓰러뜨렸는데 졸개가 끝나지 않으면(화면 위로 밀려나 공격이 안 닿거나 숨은 채로 남는 등)
+        // 클리어가 영영 안 되어 멈춘 것처럼 보인다 → 8초 기다렸다가 남은 졸개를 정리하고 승리
+        this.mopT += dt;
+        if (this.mopT > 8) {
+          for (const e of left) { e.dead = true; e.deathT = 0; this.kills += Math.round(e.worth ?? 1); }
+          this.finish(true);
+        }
+      } else this.mopT = 0;
     }
   }
+  /** 보스를 쓰러뜨린 뒤 졸개만 남아 있는 시간 (안전장치) */
+  private mopT = 0;
 
   private updateHeat(dt: number): void {
     const st = this.stage;
