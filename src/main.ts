@@ -253,10 +253,13 @@ let offX = 0;
 let offY = 0;
 let dpr = 1;
 /**
- * 화면 선명도 상한: 처음엔 최대 2배, 프레임이 버벅이면 스스로 낮춘다 (1.25까지).
+ * 화면 선명도 상한: 처음엔 최대 2배(휴대폰 1.5배), 프레임이 버벅이면 스스로 낮춘다 (1배까지, 그래도 버벅이면 초당 30번).
  * 폰 화면은 픽셀이 아주 많아서(아이폰 3배) 그대로 그리면 GPU가 힘들어한다.
  */
-let dprCap = 2;
+// 휴대폰(손가락 터치)은 1.5배에서 시작: 픽셀이 2배일 때보다 약 44% 적어 후반 난전에서도 덜 버벅인다
+let dprCap = matchMedia('(pointer: coarse)').matches ? 1.5 : 2;
+/** 선명도를 최저(1배)까지 낮춰도 버벅이면 이번 실행 동안 초당 30번만 그린다 (절전 모드와 같은 효과) */
+let autoLow = false;
 let avgDt = 1 / 60;
 let slowT = 0;
 let fastT = 0;
@@ -268,12 +271,16 @@ function adaptQuality(dt: number): void {
   avgDt += (dt - avgDt) * 0.05; // 순간 튐이 아니라 평균으로 판단
   const fps = targetFps() || 60;
   if (avgDt > 1.45 / fps) { slowT += dt; fastT = 0; } else { fastT += dt; slowT = Math.max(0, slowT - dt); }
-  if (slowT > 3 && dprCap > 1.5) {
+  if (slowT > 3 && dprCap > 1) {
     dprCap -= 0.25;
     slowT = 0;
     graceT = 2;
     resize();
-  } else if (fastT > 15 && dprCap < 2) {
+  } else if (slowT > 3 && !autoLow) {
+    autoLow = true;
+    slowT = 0;
+    graceT = 2;
+  } else if (fastT > 15 && dprCap < 2 && !autoLow) {
     dprCap = Math.min(2, dprCap + 0.25);
     fastT = 0;
     graceT = 2;
@@ -423,7 +430,7 @@ function targetFps(): number {
   if (!g) return 0; // 로비는 메뉴가 따로 그린다
   if (g.paused || g.phase !== 'playing') return 20;
   if (g.choice) return 30;
-  return powerSave() ? 30 : 60;
+  return powerSave() || autoLow ? 30 : 60;
 }
 
 function frame(now: number): void {

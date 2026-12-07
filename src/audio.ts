@@ -79,7 +79,11 @@ class Sound {
     this.master.connect(comp).connect(limiter).connect(ctx.destination);
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = this.sfxOn && !this.forcedMute ? 0.55 : 0;
-    this.sfxBus.connect(this.master);
+    // 효과음의 아주 낮은 저음(100Hz 아래)은 휴대폰 스피커가 내지 못하고 볼륨을 올리면 찢어지는 소리만 낸다 → 깎는다
+    // (대장 발도장 '쾅' 소리가 깨지던 원인)
+    const sfxHp = ctx.createBiquadFilter();
+    sfxHp.type = 'highpass'; sfxHp.frequency.value = 100; sfxHp.Q.value = 0.7;
+    this.sfxBus.connect(sfxHp).connect(this.master);
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = this.musicOn && !this.forcedMute ? 0.32 : 0;
     this.musicBus.connect(this.master);
@@ -199,7 +203,8 @@ class Sound {
   /** 휴대폰 성능 보호: 동시에 울리는 소리 수 제한 */
   private voices = 0;
   private voice(dur: number, music = false): boolean {
-    if (!music && this.voices > 22) return false;
+    // 22개까지 겹치면 합친 소리가 너무 커져서 리미터가 세게 눌러 지지직거렸다 → 12개로
+    if (!music && this.voices > 12) return false;
     this.voices++;
     setTimeout(() => { this.voices--; }, (dur + 0.05) * 1000);
     return true;
@@ -407,7 +412,7 @@ const SAMPLE_FILES: Record<string, string[]> = {
   click: ['click'], card: ['card'], heal: ['heal'], discover: ['discover'],
 };
 /** 음원별 음량 (자주 나는 소리는 작게) */
-const SAMPLE_VOL: Record<string, number> = { hit: 0.35, crit: 0.5, click: 0.6, boom: 0.55, thud: 0.7, hurt: 0.5, meow: 0.9, 'meow-hi': 0.8, pounce: 0.5 };
+const SAMPLE_VOL: Record<string, number> = { hit: 0.35, crit: 0.5, click: 0.6, boom: 0.45, thud: 0.45, hurt: 0.5, meow: 0.9, 'meow-hi': 0.8, pounce: 0.5 };
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
