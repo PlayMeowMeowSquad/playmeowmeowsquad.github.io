@@ -42,6 +42,18 @@ export function loadDeferredArt(): void {
   laterStarted = true;
   for (const f of later.splice(0)) f();
 }
+/** 큰 전신 그림을 받기 시작하는 함수 (고양이 id별) */
+const fullGo = new Map<string, () => void>();
+/** 이번 판에 나올 고양이들의 큰 그림은 미루지 않고 지금 받는다 (이어하기로 바로 스킬 카드가 뜰 때 대비) */
+export function loadFullArtNow(ids: string[]): void {
+  for (const id of ids) fullGo.get(id)?.();
+}
+/** 그림이 있긴 한데 아직 받는 중인지 (받는 동안 코드 그림 대신 비워 두려고) */
+export function artPending(id: string, kind: ArtKind): boolean {
+  const img = images.get(`${id}-${kind}`);
+  if (!img || img.dataset.err) return false;
+  return !img.src || !img.complete || img.naturalWidth === 0;
+}
 const focus = new Map<string, [number, number, number]>();
 const fullFocus = new Map<string, [number, number, number]>();
 
@@ -60,9 +72,13 @@ export async function loadArt(): Promise<void> {
       for (const [kind, file] of files) {
         const img = new Image();
         images.set(`${id}-${kind}`, img);
-        const go = (): void => { img.src = `art/cats/${file}?v=${ART_V}`; };
-        if (kind === 'full' && !laterStarted) { later.push(go); continue; }
-        loads.push(track(new Promise((ok) => { img.onload = () => ok(); img.onerror = () => ok(); })));
+        const go = (): void => { if (!img.src) img.src = `art/cats/${file}?v=${ART_V}`; };
+        if (kind === 'full') {
+          img.onerror = () => { img.dataset.err = '1'; };
+          fullGo.set(id, go);
+          if (!laterStarted) { later.push(go); continue; }
+        }
+        loads.push(track(new Promise((ok) => { img.onload = () => ok(); img.onerror = () => { img.dataset.err = '1'; ok(); }; })));
         go();
       }
     }

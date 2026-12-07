@@ -1,5 +1,5 @@
 import './style.css';
-import { artProgress, loadArt, loadDeferredArt, loadWorldArt } from './art';
+import { artProgress, loadArt, loadDeferredArt, loadFullArtNow, loadWorldArt } from './art';
 import { sound } from './audio';
 import { CONFIG, applyLayout } from './data/config';
 import { STAGES, endlessStage, getStage } from './data/stages';
@@ -92,6 +92,8 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
     // 별 3개 받은 판을 다시 하면 냥냥 경보가 5단계까지 오른다 (강한 팀일수록 더 바쁘고 보상도 크게)
     if ((save.stages[stage.id] ?? 0) >= 3) game.heatCap = 5;
   }
+  // 스킬 카드에 쓰는 큰 그림: 미뤄 두지 말고 이번 판 고양이 것부터 지금 받는다
+  loadFullArtNow(game.squad.map((m) => m.def.id));
   game.tutorial = !save.tutorialDone;
   // 첫 튜토리얼 판은 천천히(1배), 그다음부터는 기본 2배
   game.speed = game.tutorial ? 1 : savedSpeed();

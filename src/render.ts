@@ -3,7 +3,7 @@ import { TURRETS } from './data/base';
 import { ELITE_INFO } from './game';
 import { DECOR, DECOR_SLOTS, GARLANDS, THEMES } from './data/decor';
 import { drawCatBackToon, drawCatFaceToon, drawCatLookToon, drawToon, ellipse as vellipse, heart, IDLE_POSE, shadeHex } from './catdraw';
-import { drawBustArt, drawFaceArtCircle, getArt, getWorld } from './art';
+import { artPending, drawBustArt, drawFaceArtCircle, getArt, getWorld } from './art';
 import { sound } from './audio';
 import { CAT_BY_ID, HERO_ID, RARITY_COLOR, type CatLook } from './data/cats';
 import { CONFIG } from './data/config';
@@ -2654,6 +2654,8 @@ function drawCard(ctx: Ctx, game: Game, c: Card, r: Rect, t: number, _glow: numb
       const h = 150;
       const w = (art.naturalWidth / art.naturalHeight) * h;
       ctx.drawImage(art, r.x + r.w / 2 - w / 2, r.y + 40 - h, w, h);
+    } else if (cid && artPending(cid, 'full')) {
+      // 일러스트를 아직 받는 중: 옛 코드 그림을 잠깐 보여 주지 말고 빛만 (받으면 바로 그려진다)
     } else {
       ctx.translate(r.x + r.w / 2 - 14, r.y + 40);
       ctx.scale(2.9, 2.9);
