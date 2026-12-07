@@ -1454,18 +1454,31 @@ export class Menu {
     if (!st) return;
     const el = this.root.querySelector<HTMLElement>(st[0]);
     if (!el) { if (g === 2 && this.tab === 'cats') { this.save.guide = 3; writeSave(this.save); } return; }
-    const r = el.getBoundingClientRect();
+    // 아래 메뉴가 아닌 버튼(상점의 '1회' 등)은 목록 아래쪽에 숨어 있을 수 있다 → 먼저 화면 가운데로 굴려 온다
+    // (예전엔 안 보이는 자리를 그대로 표시해서, 링이 엉뚱하게 아래 메뉴 '고양이' 위에 떴다)
+    if (!el.closest('nav')) el.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
     const ring = document.createElement('div');
     ring.className = 'guide-ring';
-    Object.assign(ring.style, { left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px` });
     const tip = document.createElement('div');
     tip.className = 'guide-tip';
     tip.innerHTML = `${st[1]}<button data-gskip>안내 끄기</button>`;
-    const below = r.top < window.innerHeight / 2;
-    tip.style[below ? 'top' : 'bottom'] = below ? `${r.bottom + 16}px` : `${window.innerHeight - r.top + 16}px`;
-    tip.classList.add(below ? 'below' : 'above');
+    const place = (): void => {
+      if (!ring.isConnected) { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); return; }
+      const r = el.getBoundingClientRect();
+      Object.assign(ring.style, { left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px` });
+      const below = r.top + r.height / 2 < window.innerHeight / 2;
+      tip.style.top = below ? `${r.bottom + 16}px` : '';
+      tip.style.bottom = below ? '' : `${window.innerHeight - r.top + 16}px`;
+      tip.classList.toggle('below', below);
+      tip.classList.toggle('above', !below);
+    };
     tip.querySelector('[data-gskip]')!.addEventListener('click', () => { this.guideStep('guide-skip', ''); this.drawGuide(); });
     document.body.append(ring, tip);
+    place();
+    // 굴리거나 화면 크기가 바뀌어도 링·말풍선이 버튼을 따라간다 (그림이 늦게 떠서 자리가 밀리는 경우 포함)
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    setTimeout(place, 300);
   }
 
   private openSkills(id: string): void {
