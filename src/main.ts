@@ -490,9 +490,41 @@ function frameBody(now: number): void {
       }
       try { afterBattle(g); } catch (err) { reportError(err); }
     }
-    try { drawFrame(g); } catch (err) { reportError(err); }
+    try { drawFrame(g); lastFrameOk = performance.now(); } catch (err) { reportError(err); }
   }
 }
+
+// ───── 마지막 안전장치: 전투가 끝났는데 화면이 몇 초째 새로 그려지지 않으면 ─────
+// (그리기 오류든 루프가 멈췄든) 캔버스와 상관없는 HTML 버튼을 따로 띄워서 빠져나갈 수 있게 한다.
+let lastFrameOk = 0;
+let rescueEl: HTMLElement | null = null;
+setInterval(() => {
+  const g = game;
+  if (!g || g.phase === 'playing' || document.visibilityState !== 'visible') return;
+  if (rescueEl?.isConnected || performance.now() - lastFrameOk < 3000) return;
+  let last = '';
+  try { const list: string[] = JSON.parse(localStorage.getItem('catwar.errors') ?? '[]'); last = list[list.length - 1] ?? ''; } catch { /* noop */ }
+  track('result_rescue', { stage: g.stage.id, err: last.slice(25, 120) });
+  const el = document.createElement('div');
+  el.className = 'adoffer revive';
+  el.innerHTML = `<div class="ao-card">
+      <h2>${g.result?.victory ? '승리! 🎉' : '전투 끝!'}</h2>
+      <p>결과 화면을 그리지 못했어요. 보상은 저장됐어요.</p>
+      <div class="row center gap">
+        <button class="btn off" data-rs="lobby">🏠 홈으로</button>
+        <button class="btn gold" data-rs="next">🔁 다시 하기</button>
+      </div>
+      <p style="font-size:11px;opacity:.6;word-break:break-all">${last.slice(25, 160).replace(/[<>&]/g, '')}</p></div>`;
+  el.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-rs]')?.dataset.rs;
+    if (!a) return;
+    el.remove();
+    if (game !== g) return;
+    if (a === 'lobby') endBattle(); else afterResult(g);
+  });
+  document.body.appendChild(el);
+  rescueEl = el;
+}, 1000);
 
 /** 전투가 끝난 직후 한 번: 통계·초대·다음 판 준비·저장 (중간에 오류가 나도 저장은 한다) */
 function afterBattle(g: Game): void {

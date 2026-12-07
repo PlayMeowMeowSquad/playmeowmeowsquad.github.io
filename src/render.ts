@@ -2786,6 +2786,35 @@ function drawPause(ctx: Ctx, pressed: string | null): void {
 
 let pressedKey: string | null = null;
 
+/** 결과 화면 비상용: 기본 글자와 사각형만 쓴다 (버튼 위치는 평소와 같아서 그대로 누를 수 있다) */
+function drawResultPlain(ctx: Ctx, game: Game, reward: RewardView | null, err: unknown): void {
+  const res = game.result;
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(25,12,25,0.85)';
+  ctx.fillRect(0, 0, W, CONFIG.height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold 48px ${FONT}`;
+  ctx.fillStyle = res?.victory ? '#ffe98a' : '#ff8a8a';
+  ctx.fillText(res?.victory ? '승리! 🎉' : '패배...', W / 2, (CONFIG.height - 960) / 2 + 260);
+  if (reward) {
+    for (const b of RESULT_BUTTONS) {
+      if (b.id.type === 'stats') continue;
+      const r = b.rect;
+      ctx.fillStyle = b.id.type === 'lobby' ? '#9b7bd6' : '#ffb000';
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold 22px ${FONT}`;
+      ctx.fillText(b.id.type === 'lobby' ? '🏠 홈으로' : '🔁 다시 하기', r.x + r.w / 2, r.y + r.h / 2);
+    }
+  }
+  const msg = String((err as Error)?.message ?? err).slice(0, 70);
+  ctx.font = `12px ${FONT}`;
+  ctx.fillStyle = '#c9a9c0';
+  ctx.fillText(`err: ${msg}`, W / 2, CONFIG.height - 24);
+}
+
 function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null): void {
   ctx.fillStyle = 'rgba(25,12,25,0.72)';
   ctx.fillRect(0, 0, W, CONFIG.height);
@@ -2978,8 +3007,15 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
     ctx.filter = 'none';
   }
   pressedKey = pressed;
-  if (game.phase !== 'playing') drawResult(ctx, game, t, reward);
-  else if (game.choice || game.pickAnim) drawChoice(ctx, game, t, pressed);
+  if (game.phase !== 'playing') {
+    try {
+      drawResult(ctx, game, t, reward);
+    } catch (err) {
+      // 결과 화면이 어떤 이유로든 실패하면: 그림·글자 굽기 없이 아주 단순하게라도 그리고, 오류 문구를 작게 보여 준다
+      ctx.setTransform(tf);
+      drawResultPlain(ctx, game, reward, err);
+    }
+  } else if (game.choice || game.pickAnim) drawChoice(ctx, game, t, pressed);
   else if (game.paused) drawPause(ctx, pressed);
   drawOverlays(ctx, game, t);
 }
