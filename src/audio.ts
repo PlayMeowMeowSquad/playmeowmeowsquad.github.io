@@ -68,9 +68,15 @@ class Sound {
     const ctx = new AC();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = 0.8;
+    this.master.gain.value = 0.65;
+    // 기본값 압축기(-24dB, 12:1, 3ms)는 배경음악을 세게 눌러 파형이 찌그러졌다(볼륨을 올리면 지지직).
+    // → 부드러운 압축(배경음악 정리) + 효과음이 겹칠 때만 잡는 리미터(클리핑 방지).
+    // 같은 음량에서 찌그러짐이 전투 음악 기준 약 -37dB → -50dB. 전체 음량은 예전과 거의 같게 맞췄다(0.8 → 0.65).
     const comp = ctx.createDynamicsCompressor();
-    this.master.connect(comp).connect(ctx.destination);
+    comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.3;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.003; limiter.release.value = 0.1;
+    this.master.connect(comp).connect(limiter).connect(ctx.destination);
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = this.sfxOn && !this.forcedMute ? 0.55 : 0;
     this.sfxBus.connect(this.master);
