@@ -5,9 +5,10 @@
 //   node tools/i18n-extract.mjs --merge F → 파일 F 의 번역을 사전에 합친다
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { transform, loadDict } from './i18n.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dictPath = path.join(root, 'src/i18n/en.json');
 const args = process.argv.slice(2);
 
