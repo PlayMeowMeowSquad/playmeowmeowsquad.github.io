@@ -827,12 +827,20 @@ html:lang(en) #loading .ld-logo small { letter-spacing: 1px; }
   .collect-banner b { font-size: 15px; }
   .prow { padding: 8px 10px 8px; }
 }
-@media (max-height: 640px) {
+/* 700 이하: 휴대폰 사파리(포털 상단 바 + 주소창)에서 게임 높이가 650 안팎이라 640 기준이면 아슬아슬하게 넘쳐
+   레벨 업 버튼이 도감 보너스 줄을 덮고, 세로로 쌓인 스킬·기록 버튼이 넘기기 화살표와 겹쳤다 */
+@media (max-height: 700px) {
   .str-tags, .bond small { display: none; }
-  .cat-title h2 { font-size: 22px; }
-  .cat-stage { min-height: 120px; }
+  .cat-stage { min-height: 110px; }
   .cat-stage .side { flex-direction: row; }
   .cat-stage .nav-arrow { bottom: 4px; height: 38px; width: 30px; }
+}
+@media (max-height: 640px) {
+  .cat-title h2 { font-size: 22px; }
+}
+@media (max-height: 600px) {
+  .cat-stage { min-height: 80px; }
+  .cat-actions .btn { min-height: 48px; }
 }
 .intel-chip { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px auto 0; border: 2px solid #ffd84d88; border-radius: 99px; background: #2a1420cc; color: #ffe98a; font: inherit; font-size: 12px; padding: 3px 12px; flex-wrap: wrap; }
 .intel-chip span { color: #fff; font-size: 11px; background: #ffffff1a; border-radius: 99px; padding: 1px 7px; }

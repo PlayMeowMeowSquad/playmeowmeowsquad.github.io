@@ -106,8 +106,8 @@ export async function showRewarded(name: string): Promise<boolean> {
 
 async function cgAd(type: 'rewarded' | 'midgame'): Promise<boolean> {
   const ready = await Promise.race([cgReady, new Promise<boolean>((r) => setTimeout(() => r(false), ADS.timeoutMs))]);
-  // CrazyGames 규칙: 광고가 없을 때(시험 출시 기간·광고 차단·재고 없음) 보상 버튼이 헛돌면 안 된다 → 보상은 그대로 준다
-  if (!ready || !cg) return type === 'rewarded';
+  const rewarded = type === 'rewarded';
+  if (!ready || !cg) { if (rewarded) noAd(); return false; }
   const wasPlaying = playing;
   if (wasPlaying) adsGameplay(false);
   return new Promise((done) => {
@@ -117,9 +117,19 @@ async function cgAd(type: 'rewarded' | 'midgame'): Promise<boolean> {
       cg!.ad.requestAd(type, {
         adStarted: () => muteNow(),
         adFinished: () => end(true),
-        adError: () => end(type === 'rewarded'),
+        // CrazyGames 규칙 (docs.crazygames.com/requirements/ads):
+        //  - 보상형 광고가 adError 로 끝나면 보상을 주지 않는다 (재고 없음·광고 차단·쿨타임 등)
+        //  - 단, 시험 출시(Basic Launch)·키즈 모드처럼 포털이 광고를 꺼 둔 경우(adsDisabled)엔
+        //    '눌러도 아무 일 없는 광고 버튼'이 되면 안 되므로 보상을 그대로 준다
+        adError: (e: unknown) => {
+          const code = typeof e === 'string' ? e : (e as { code?: string } | null)?.code;
+          if (!rewarded) return end(false);
+          if (code === 'adsDisabled') return end(true);
+          noAd();
+          end(false);
+        },
       });
-    } catch { end(false); }
+    } catch { if (rewarded) noAd(); end(false); }
   });
 }
 
