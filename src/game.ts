@@ -284,6 +284,8 @@ export class Game {
   supportT = 22;
   private spawnAcc = 0;
   private burstsDone = new Set<number>();
+  /** 첫 판(튜토리얼) 연출 중 이미 일어난 것 */
+  private tutBeats = new Set<string>();
 
   readonly bonus: Bonus;
   /** 효과음 이벤트 (main에서 꺼내 재생) */
@@ -372,7 +374,11 @@ export class Game {
 
   get hero(): Member { return this.squad[0]; }
   get heroRally() { return rally(this.hero.owned.stars); }
-  get xpNeed(): number { return CONFIG.xpBase + CONFIG.xpPerLevel * this.level; }
+  get xpNeed(): number {
+    const n = CONFIG.xpBase + CONFIG.xpPerLevel * this.level;
+    // 첫 판: 새 고양이가 합류하는 첫 카드를 10초 안에 보여 준다
+    return this.tutorial && this.level === 1 ? Math.round(n * 0.45) : n;
+  }
   get progress(): number {
     if (this.stage.endless) return (this.time % WAVE_SEC) / WAVE_SEC;
     return Math.min(1, this.time / this.stage.duration);
@@ -861,9 +867,43 @@ export class Game {
     this.spawn(kind, x, y, worth + extra);
   }
 
+  /** 첫 판 첫 1분: 빨리 쓸어 버리는 손맛 → 2배속 → 바리케이드를 한 번 위협하는 돌격 */
+  private tutorialBeats(): void {
+    const st = this.stage;
+    const beat = (id: string, at: number): boolean => {
+      if (this.tutBeats.has(id) || this.time < at) return false;
+      this.tutBeats.add(id);
+      return true;
+    };
+    const pack = (n: number, y: number): void => {
+      for (let j = 0; j < n; j++) this.spawnCapped(this.pickKind(st.early), 40 + ((j + 0.5) / n) * (W - 80), y - (j % 2) * 24);
+    };
+    if (beat('pack1', 2.5)) pack(6, CONFIG.fieldTop - 20);
+    if (beat('pack2', 6.5)) pack(6, CONFIG.fieldTop - 20);
+    // 안내 말풍선이 끝나면 평소 속도(2배)로
+    if (beat('fast', 11) && this.speed < 2) {
+      this.speed = 2;
+      this.nextBanner = { text: '⏩ 2배속으로 달려요!', t: 1.6 };
+    }
+    if (beat('rush', 40)) {
+      // 바리케이드 가까이에서, 평소보다 세게: 처음으로 체력이 깎이는 긴장감 (아래 damageBarricade에서 절반 밑으로는 안 내려감)
+      const y = CONFIG.fieldTop + (CONFIG.barricadeY - CONFIG.fieldTop) * 0.75;
+      for (let j = 0; j < 16; j++) {
+        const e = this.spawn('roach', 40 + ((j + 0.5) / 16) * (W - 80), y - (j % 3) * 30);
+        e.atk *= 6;
+        e.hp *= 1.5;
+        e.maxHp = e.hp;
+      }
+      // 첫 발견 알림보다 이 알림이 먼저 보이게 (스폰 뒤에 건다)
+      this.banner = { text: '⚠ 바퀴벌레 돌격대가 바리케이드로 돌진!', t: 2.2 };
+      this.sfx('discover');
+    }
+  }
+
   private updateSpawns(dt: number): void {
     const st = this.stage;
     if (st.endless) { this.updateEndless(dt); return; }
+    if (this.tutorial && st.no === 1) this.tutorialBeats();
     if (this.time < st.duration) {
       const k = this.progress;
       // 레퍼런스처럼: 처음엔 한두 마리씩, 후반엔 폭발적으로
@@ -1104,6 +1144,8 @@ export class Game {
       if (real <= 0) return;
     }
     this.hp -= real;
+    // 첫 판(튜토리얼)은 지지 않는다: 바리케이드가 절반 밑으로 내려가지 않게
+    if (this.tutorial && this.stage.no === 1) this.hp = Math.max(this.hp, this.maxHp * 0.5);
     this.lastHurtT = this.time;
     this.minHpRatio = Math.min(this.minHpRatio, Math.max(0, this.hp / this.maxHp));
     this.hitFlash = 0.12;
