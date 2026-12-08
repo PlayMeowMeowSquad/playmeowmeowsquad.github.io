@@ -1,4 +1,4 @@
-import { HERO_ID, STARTER_IDS } from './data/cats';
+import { CATS, HERO_ID, STARTER_IDS } from './data/cats';
 declare const __ART_V__: string;
 /** 그림 캐시 꼬리표 (빌드마다 바뀜) */
 export const ART_V = __ART_V__;
@@ -155,8 +155,7 @@ for (const id of ENEMY_ART) {
   if (WALK_B.includes(id)) WORLD_FILES[`enemy-${id}-b`] = `enemies/${id}-b.webp`; // 걷기 2번째 동작
   WORLD_FILES[`enemy-${id}-ko`] = `enemies/${id}-ko.webp`; // 쓰러진 모습
 }
-for (const id of ['cheese', 'godeungeo', 'huindungi', 'chaos', 'cheesetabby', 'tuxedo', 'samsaek', 'russianblue', 'scottish', 'munchkin',
-  'persian', 'mainecoon', 'siamese', 'cow', 'americanshort', 'abyssinian', 'norwegian', 'ragdoll', 'bengal', 'sphynx']) WORLD_FILES[`atk-${id}`] = `attack/${id}.webp`;
+for (const id of CATS.map((c) => c.id)) WORLD_FILES[`atk-${id}`] = `attack/${id}.webp`;
 for (const id of ['vacuum', 'web', 'girl-happy', 'girl-worried', 'girl-cry', 'barricade', 'barricade-0', 'barricade-1', 'barricade-2',
   'box', 'box-open', 'boss-ratking', 'boss-roachgen', 'boss-spiderqueen',
   'boss-toadking', 'boss-crowboss', 'boss-ratemperor', 'badge-ch2',
@@ -168,14 +167,12 @@ for (const id of ['vacuum', 'web', 'girl-happy', 'girl-worried', 'girl-cry', 'ba
   ...['plant', 'tulip', 'sunflower', 'ribbon', 'yarnball', 'fish', 'balloon', 'teddy', 'lamp', 'cake', 'crown', 'castle', 'catbed'].map((d) => `decor-${d}`)]) WORLD_FILES[id] = `props/${id}.webp`;
 for (const id of ['claw', 'spark', 'boom', 'poof', 'splash', 'zap', 'heal', 'notes', 'slime', 'sting', 'tongue', 'feather', 'dirt', 'coins', 'ring', 'meteor']) WORLD_FILES[`fx-${id}`] = `fx/${id}.webp`;
 for (const id of ['lobby', 'map', 'bathroom', 'balcony', 'garden']) WORLD_FILES[`bg-${id}`] = `bg/${id}.jpg`;
-for (const id of ['cheese', 'godeungeo', 'huindungi', 'chaos', 'cheesetabby', 'tuxedo', 'samsaek', 'russianblue', 'scottish', 'munchkin',
-  'persian', 'mainecoon', 'siamese', 'cow', 'americanshort', 'abyssinian', 'norwegian', 'ragdoll', 'bengal', 'sphynx']) WORLD_FILES[`front-${id}`] = `front/${id}.webp`;
+for (const id of CATS.map((c) => c.id)) WORLD_FILES[`front-${id}`] = `front/${id}.webp`;
 for (const id of ['1', '2', '3', '4', '5', '6', '7', 'title', 'c2-1', 'c2-2', 'c2-3', 'title-ch2']) WORLD_FILES[`story-${id}`] = `story/${id}.jpg`;
 for (const id of ['entrance', 'living', 'kitchen', 'attic']) WORLD_FILES[`bg-${id}`] = `bg/${id}.jpg`;
 export const ICON_IDS = [
   'coin', 'tuna', 'yarn', 'chest', 'chest-open', 'chest-royal',
-  ...['cheese', 'godeungeo', 'huindungi', 'chaos', 'cheesetabby', 'tuxedo', 'samsaek', 'russianblue', 'scottish', 'munchkin',
-    'persian', 'mainecoon', 'siamese', 'cow', 'americanshort', 'abyssinian', 'norwegian', 'ragdoll', 'bengal', 'sphynx'].map((c) => `w-${c}`),
+  ...CATS.map((c) => `w-${c.id}`),
   'g-snack', 'g-tuna', 'g-catnip', 'rally', 'atk', 'def',
   'tab-shop', 'tab-bag', 'tab-battle', 'tab-cats', 'tab-map', 'btn-nap', 'btn-settings', 'btn-gift', 'btn-base',
   ...['home', 'gift', 'daily', 'stats', 'invite', 'settings', 'intel', 'smart', 'decor', 'base', 'gear', 'meet', 'nap', 'time', 'ff', 'reroll', 'heal', 'mvp',

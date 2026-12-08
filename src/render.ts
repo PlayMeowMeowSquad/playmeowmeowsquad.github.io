@@ -1277,6 +1277,31 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
       ctx.restore();
       heart(ctx, e.x + Math.sin(e.animT * 4) * s * 0.6, e.y - s * 1.5, 9);
     }
+    if (e.sleepT && e.sleepT > 0) {
+      const k = (e.animT * 0.8) % 1;
+      ctx.save(); ctx.globalAlpha = 1 - k;
+      text(ctx, 'z', e.x + s * 0.5 + k * 8, e.y - s * 1.3 - k * 16, 10 + k * 6, '#d7c8ff', 'center', false);
+      ctx.restore();
+    }
+    if (e.fearT && e.fearT > 0) text(ctx, '!!', e.x + Math.sin(e.animT * 30) * 2, e.y - s * 1.6, 14, '#ffe08a');
+    if (e.markT && e.markT > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      pawPrint(ctx, e.x, e.y - s * 1.9, 9, '#ff5a7a');
+      ctx.strokeStyle = 'rgba(255,90,122,0.7)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.4, s * 1.05, s * 0.38, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    if (e.weakT && e.weakT > 0) text(ctx, '▼', e.x - s * 0.8, e.y - s * 1.2, 11, '#d8b878');
+    if (e.shredT && e.shredT > 0 && (e.def.armor || e.def.boss)) text(ctx, '✂', e.x + s * 0.8, e.y - s * 1.2, 11, '#ff8fb0');
+    if (e.pop) {
+      ctx.save();
+      ctx.globalAlpha = 0.55 + Math.sin(e.animT * 10) * 0.2;
+      ctx.strokeStyle = '#cfe8ff'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(e.x, e.y - s * 0.2, s * 0.95, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 4; i++) circle(ctx, e.x + Math.cos(i * 1.6) * s * 0.6, e.y - s * 0.2 + Math.sin(i * 1.6) * s * 0.6, 2.5, '#ffffff');
+      ctx.restore();
+    }
     if ((e.kbV ?? 0) > 60) {
       // 밀려나는 중: 발밑 먼지
       ctx.save();
@@ -1301,6 +1326,8 @@ const BACK_H = 4.2;
 /** 공격 포즈 몸집 보정 (같은 시트에서 같은 축척으로 그린 공격 포즈 키 ÷ 뒷모습 키) */
 const ATK_SCALE: Record<string, number> = {
   cheese: 1.02, godeungeo: 0.989, huindungi: 0.916, chaos: 1.012, cheesetabby: 1.045, tuxedo: 0.98, samsaek: 1.064, russianblue: 1.18, scottish: 1.056, munchkin: 1.155, persian: 1.091, mainecoon: 0.992, siamese: 1.01, cow: 1.042, americanshort: 1.002, abyssinian: 1.006, norwegian: 1.031, ragdoll: 0.992, bengal: 1.012, sphynx: 1.054,
+  bombay: 1.018, havana: 1.064, mau: 1.223, lykoi: 1.08, turkishvan: 1.203, bobtail: 1.01, selkirk: 1.147, devon: 0.935, curl: 1.158, whitemackerel: 1.149,
+  britgold: 1.041, pixiebob: 0.95, mustache: 0.975, burmilla: 0.99, manx: 0.997, himalayan: 1.03, toyger: 1.003, snowshoe: 0.985, singapura: 0.98, lioncut: 0.971,
 };
 
 function drawSquad(ctx: Ctx, game: Game, t: number): void {
@@ -1408,6 +1435,7 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
     } else if (m.slot !== 0 && !mh) {
       text(ctx, `Lv.${m.level}`, m.x, m.y + 12, 12, '#fff7d0');
     }
+    if (m.stacks && m.stacks > 0) text(ctx, `🦁${m.stacks}`, m.x + 22, m.y - s * 2.7, 11, '#ffcf5a');
     // 고양이 체력 (닳았을 때만)
     if (m.hp < m.maxHp || m.knockT) {
       const bw = 40, by = m.y + 22, r = Math.max(0, m.hp / m.maxHp);
@@ -1524,7 +1552,7 @@ function drawShots(ctx: Ctx, game: Game): void {
       const gx = s.sx! + (s.tx! - s.sx!) * k;
       const gy = s.sy! + (s.ty! - s.sy!) * k;
       ellipse(ctx, gx, gy, 10 + k * 8, 4 + k * 3, 'rgba(40,20,10,0.25)');
-      const churu = getWorld('w-cow');
+      const churu = getWorld(s.style === 'cup' ? 'w-snowshoe' : 'w-cow');
       if (churu) {
         ctx.save();
         ctx.translate(s.x, s.y);
@@ -1689,6 +1717,24 @@ function drawShots(ctx: Ctx, game: Game): void {
       ctx.restore();
       continue;
     }
+    if (s.kind === 'kitten') {
+      const img = getWorld('front-toyger');
+      const bob = Math.abs(Math.sin((s.age ?? 0) * 18)) * 4;
+      ellipse(ctx, s.x, s.y + 12, 12, 4, 'rgba(40,20,10,0.25)');
+      if (img) {
+        ctx.save();
+        ctx.translate(s.x, s.y - bob);
+        if (s.vx < 0) ctx.scale(-1, 1);
+        const h = 34, w = (img.naturalWidth / img.naturalHeight) * h;
+        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      } else {
+        circle(ctx, s.x, s.y - bob, 11, '#3b2228');
+        circle(ctx, s.x, s.y - bob, 9.5, '#ff9a2a');
+        for (const dx of [-4, 0, 4]) { ctx.fillStyle = '#4a2a14'; ctx.fillRect(s.x + dx - 1, s.y - bob - 8, 2, 7); }
+      }
+      continue;
+    }
     if (s.kind === 'web') {
       ctx.strokeStyle = '#ffffffaa';
       ctx.lineWidth = 1;
@@ -1728,6 +1774,24 @@ function drawShots(ctx: Ctx, game: Game): void {
       ctx.rotate(-a + (s.style === 'cushion' ? s.spin * 2 : Math.sin(s.spin * 3) * 0.3));
       // ctx.filter는 매 프레임 쓰면 아주 느려서(특히 아이폰) 색을 입힌 그림을 한 번만 만들어 둔다
       drawContain(ctx, s.style === 'hairball' ? tinted(sideImg, 'sepia(0.6) brightness(0.9)') : sideImg, 0, 0, s.style === 'cushion' ? 34 : 30);
+    } else if (s.style === 'coin') {
+      ctx.rotate(-a);
+      const sq = Math.abs(Math.cos(s.spin * 1.5));
+      ctx.scale(0.35 + sq * 0.65, 1);
+      circle(ctx, 0, 0, s.radius + 2, '#7a5a10');
+      circle(ctx, 0, 0, s.radius, '#ffd84d');
+      circle(ctx, 0, 0, s.radius * 0.6, '#ffe98a');
+      ctx.fillStyle = '#c9961a';
+      ctx.fillRect(-1.5, -s.radius * 0.45, 3, s.radius * 0.9);
+    } else if (s.style === 'kibble') {
+      ctx.rotate(-a + s.spin);
+      const bowl = s.radius >= 10 ? getWorld('w-mustache') : null;
+      if (bowl) drawContain(ctx, bowl, 0, 0, s.radius * 3.4);
+      else {
+        ellipse(ctx, 0, 0, s.radius + 1.5, s.radius * 0.8 + 1.5, '#3b2228');
+        ellipse(ctx, 0, 0, s.radius, s.radius * 0.8, '#a86a3a');
+        circle(ctx, -s.radius * 0.3, -s.radius * 0.25, s.radius * 0.3, '#d49a62');
+      }
     } else if (s.style === 'paw') {
       // 젤리 발바닥
       ctx.rotate(Math.PI / 2);
@@ -1821,6 +1885,52 @@ function drawShield(ctx: Ctx, game: Game, t: number): void {
 function drawFields(ctx: Ctx, game: Game, t: number): void {
   for (const f of game.fields) {
     const a = Math.min(1, f.t * 4, (f.life - f.t) * 2);
+    if (f.kind === 'pull') {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.globalAlpha = a * 0.3;
+      circle(ctx, 0, 0, f.r, '#5fb8ff');
+      ctx.globalAlpha = a * 0.85;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        ctx.strokeStyle = i % 2 ? '#dff4ff' : '#7ec8ff';
+        ctx.lineWidth = 4 - i * 0.6;
+        const rot = -t * 7 + i * (Math.PI / 2);
+        ctx.beginPath();
+        for (let j = 0; j <= 24; j++) {
+          const k = j / 24;
+          const ang = rot + k * Math.PI * 1.6;
+          const rr = f.r * (1 - k * 0.85);
+          const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr * 0.6;
+          if (j) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
+    if (f.kind === 'burn') {
+      ctx.save();
+      const g = ctx.createLinearGradient(0, f.y - f.r, 0, f.y + f.r);
+      g.addColorStop(0, 'rgba(255,140,40,0)'); g.addColorStop(0.5, 'rgba(255,150,50,0.55)'); g.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.globalAlpha = a;
+      ctx.fillStyle = g;
+      ctx.fillRect(0, f.y - f.r, W, f.r * 2);
+      // 아지랑이
+      ctx.strokeStyle = 'rgba(255,220,150,0.7)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 9; i++) {
+        const x = (i + 0.5) * (W / 9);
+        const k = (t * 0.9 + i * 0.37) % 1;
+        ctx.globalAlpha = a * (1 - k);
+        ctx.beginPath();
+        ctx.moveTo(x, f.y + f.r * 0.4 - k * f.r * 1.4);
+        ctx.quadraticCurveTo(x + 6, f.y - k * f.r * 1.4, x, f.y - f.r * 0.4 - k * f.r * 1.4);
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
     ctx.save();
     ctx.globalAlpha = a * 0.22;
     circle(ctx, f.x, f.y, f.r, '#ff9fd0');
@@ -2126,6 +2236,45 @@ function drawFx(ctx: Ctx, game: Game): void {
         const hi = getWorld('fx-heal');
         if (hi) for (let i = 0; i < 5; i++) drawContain(ctx, hi, (i + 0.5) * (W / 5), f.y - k * 40 - (i % 2) * 12, 54);
         else for (let i = 0; i < 10; i++) text(ctx, '+', (i + 0.5) * (W / 10), f.y - k * 30 - (i % 2) * 8, 18, f.color, 'center', false);
+        break;
+      }
+      case 'icon': {
+        const im = f.img ? getWorld(f.img) : null;
+        if (!im) break;
+        const pop = 0.6 + Math.min(1, k * 4) * 0.55;
+        ctx.globalAlpha = k < 0.6 ? 1 : (1 - k) / 0.4;
+        drawContain(ctx, im, f.x, f.y - k * 8, f.r * 2 * pop);
+        break;
+      }
+      case 'gust': {
+        // 돌풍: 바리케이드에서 위로 쭉 불어 올라가는 바람줄기
+        const reach = (f.y - f.y2!) * Math.min(1, k * 2.2);
+        ctx.globalAlpha = (1 - k) * 0.35;
+        ctx.fillStyle = f.color;
+        ctx.fillRect(f.x - f.r / 2, f.y - reach, f.r, reach);
+        ctx.globalAlpha = 1 - k;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 5; i++) {
+          const x = f.x + (i - 2) * f.r * 0.2;
+          const y0 = f.y - reach * ((i * 0.23) % 1);
+          ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(x, y0); ctx.quadraticCurveTo(x + 10, y0 - 30, x, y0 - 60); ctx.stroke();
+        }
+        break;
+      }
+      case 'lullaby': {
+        // 자장가: 화면 위로 둥실 떠가는 양 구름
+        const sh = getWorld('w-selkirk');
+        ctx.globalAlpha = k < 0.7 ? 0.9 : (1 - k) / 0.3 * 0.9;
+        ctx.fillStyle = 'rgba(80,60,140,0.18)';
+        ctx.fillRect(0, CONFIG.fieldTop, W, CONFIG.barricadeY - CONFIG.fieldTop);
+        for (let i = 0; i < 6; i++) {
+          const x = ((i + 0.5) / 6) * W + Math.sin(k * 6 + i) * 14;
+          const y = CONFIG.fieldTop + 80 + ((i * 97) % 300) - k * 60;
+          if (sh) drawContain(ctx, sh, x, y, 46);
+          else text(ctx, 'Zz', x, y, 20, '#d7c8ff');
+        }
         break;
       }
       case 'thorns':

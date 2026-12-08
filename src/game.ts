@@ -59,6 +59,16 @@ export interface Enemy {
   kbV?: number;
   /** 몇 마리 몫인지 (후반엔 1보다 큼: 경험치·처치 수도 그만큼) */
   worth?: number;
+  /** 새 고양이 효과: 방어력 없음 · 겁먹음 · 잠듦(+첫 타 추가 피해) · 공격력 약화 · 표식 · 뽁뽁이 */
+  shredT?: number;
+  fearT?: number;
+  sleepT?: number;
+  sleepMark?: number;
+  weakT?: number;
+  weakAmt?: number;
+  markT?: number;
+  markAmt?: number;
+  pop?: { dmg: number; r: number; src: number; t: number } | null;
 }
 
 export interface Member {
@@ -108,10 +118,14 @@ export interface Member {
   awakeT?: number;
   emo?: { id: string; t: number } | null;
   lastHitAt?: number;
+  /** 라이언컷: 이번 전투에서 쌓은 갈기 */
+  stacks?: number;
 }
 
 export interface Shot {
-  kind: 'bolt' | 'roll' | 'web' | 'lob' | 'boomer' | 'vacuum';
+  kind: 'bolt' | 'roll' | 'web' | 'lob' | 'boomer' | 'vacuum' | 'kitten';
+  /** 맞으면 갈라지는 조각 수 / 새끼 호랑이가 더 물 수 있는 횟수 */
+  split?: number; bites?: number;
   /** 캣휠: 굴러간 거리(차징), 처음 크기 */
   travel?: number; r0?: number;
   sx?: number; sy?: number; tx?: number; ty?: number; age?: number; dur?: number; back?: boolean; range?: number;
@@ -135,12 +149,14 @@ export interface Shot {
   trail?: { x: number; y: number }[];
 }
 
-export type FxKind = 'beam' | 'slam' | 'quake' | 'snipe' | 'dash' | 'heal' | 'thorns' | 'spark' | 'boom' | 'poof' | 'zap' | 'pounce' | 'spray' | 'shield' | 'feather' | 'dirt' | 'coins' | 'ring' | 'slime' | 'stamp';
+export type FxKind = 'beam' | 'slam' | 'quake' | 'snipe' | 'dash' | 'heal' | 'thorns' | 'spark' | 'boom' | 'poof' | 'zap' | 'pounce' | 'spray' | 'shield' | 'feather' | 'dirt' | 'coins' | 'ring' | 'slime' | 'stamp' | 'icon' | 'gust' | 'lullaby';
 export interface ZapPoint { x: number; y: number; }
-export interface Fx { kind: FxKind; x: number; y: number; x2?: number; y2?: number; r: number; t: number; life: number; color: string; style?: WeaponFx; pts?: ZapPoint[]; ang?: number; }
+export interface Fx { kind: FxKind; x: number; y: number; x2?: number; y2?: number; r: number; t: number; life: number; color: string; style?: WeaponFx; pts?: ZapPoint[]; ang?: number; img?: string; }
 export interface Mine { x: number; y: number; r: number; dmg: number; src: number; t: number; seed: number; }
 
-export interface Field { x: number; y: number; r: number; t: number; life: number; slow: number; dmg: number; tick: number; sx: number; sy: number; src: number; }
+export interface Field { x: number; y: number; r: number; t: number; life: number; slow: number; dmg: number; tick: number; sx: number; sy: number; src: number;
+  /** pull: 소용돌이(빨아들이고 끝에 펑) · burn: 바리케이드 앞 가로 장판 (r = 띠 두께의 절반) */
+  kind?: 'pull' | 'burn'; }
 export interface PendingSlam { x: number; y: number; r: number; delay: number; dmg: number; knock: number; src: number; execute?: number; pounce?: boolean; }
 
 export interface Decal { x: number; y: number; r: number; color: string; t: number; seed: number; }
@@ -184,6 +200,7 @@ export const LEADER_STAMP: Partial<Record<string, [number, number]>> = {
 const KNOCK_BY_KIND: Partial<Record<string, number>> = {
   bolt: 4, guard: 6, dash: 10, roll: 9, snipe: 14, frost: 3, quake: 12, slam: 18, beam: 1,
   lob: 11, chain: 2, pounce: 12, boomerang: 5, spray: 14,
+  shred: 4, antiair: 6, fortune: 4, random: 8, weaken: 6, bite: 10, split: 4, mark: 6, summon: 4, drop: 10, stack: 4,
 };
 
 export function fmtDmg(v: number): string {
@@ -959,7 +976,19 @@ export class Game {
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.slowT = Math.max(0, e.slowT - dt);
       if (e.dead) { e.deathT += dt; continue; }
+      if (e.shredT) e.shredT = Math.max(0, e.shredT - dt);
+      if (e.weakT) e.weakT = Math.max(0, e.weakT - dt);
+      if (e.markT) e.markT = Math.max(0, e.markT - dt);
+      if (e.pop) { e.pop.t -= dt; if (e.pop.t <= 0) this.popBurst(e); if (e.dead) continue; }
       if (e.stunT > 0) { e.stunT -= dt; continue; }
+      // 잠듦: 멈춰서 공격도 안 함 (맞으면 깸) · 겁먹음: 뒤로 도망
+      if (e.sleepT && e.sleepT > 0) { e.sleepT = Math.max(0, e.sleepT - dt); e.attacking = false; continue; }
+      if (e.fearT && e.fearT > 0) {
+        e.fearT = Math.max(0, e.fearT - dt);
+        e.attacking = false;
+        e.y = Math.max(CONFIG.fieldTop + 10, e.y - (e.def.speed * 1.2 + 40) * dt);
+        continue;
+      }
       if (e.kbV && e.kbV > 0) {
         e.y = Math.max(CONFIG.fieldTop - 10, e.y - e.kbV * dt);
         e.kbV *= Math.exp(-7 * dt);
@@ -1090,11 +1119,11 @@ export class Game {
               const ty = tgt.y - 30;
               const sp = 380;
               const a = Math.atan2(ty - (e.y + e.def.size), tgt.x - e.x);
-              this.shots.push({ kind: 'web', eshot: 'web', x: e.x, y: e.y + e.def.size, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: e.atk, radius: 6, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1, tcat: tgt.slot, ty2: ty });
+              this.shots.push({ kind: 'web', eshot: 'web', x: e.x, y: e.y + e.def.size, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: this.eAtk(e), radius: 6, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1, tcat: tgt.slot, ty2: ty });
             } else
-            this.shots.push({ kind: 'web', eshot: e.def.shot === 'tongue' || e.def.shot === 'pebble' ? e.def.shot : 'web', x: e.x, y: e.y + e.def.size, vx: 0, vy: e.def.shot === 'tongue' ? 900 : 360, dmg: e.atk, radius: e.def.shot === 'tongue' ? 10 : 5, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1 });
+            this.shots.push({ kind: 'web', eshot: e.def.shot === 'tongue' || e.def.shot === 'pebble' ? e.def.shot : 'web', x: e.x, y: e.y + e.def.size, vx: 0, vy: e.def.shot === 'tongue' ? 900 : 360, dmg: this.eAtk(e), radius: e.def.shot === 'tongue' ? 10 : 5, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1 });
           } else {
-            this.damageBarricade(e.atk, e.x);
+            this.damageBarricade(this.eAtk(e), e.x);
             if (g.thorns > 0) {
               this.damageEnemy(e, g.power * g.thorns * this.dmgMul, { color: '#c9c9d6', src: g.slot });
               if (Math.random() < 0.3) this.fx.push({ kind: 'thorns', x: e.x, y: CONFIG.barricadeY, r: 14, t: 0, life: 0.25, color: '#ffffff' });
@@ -1167,8 +1196,10 @@ export class Game {
 
   damageEnemy(e: Enemy, dmg: number, o: { crit?: boolean; color?: string; slow?: number; slowDur?: number; stun?: number; knock?: number; quiet?: boolean; src?: number } = {}): void {
     if (e.dead || e.burrowed) return;
-    if (e.def.armor) dmg *= 1 - e.def.armor;
+    if (e.def.armor && !(e.shredT && e.shredT > 0)) dmg *= 1 - e.def.armor;
     if (e.invis) return;
+    if (e.markT && e.markT > 0) dmg *= 1 + (e.markAmt ?? 0);
+    if (e.sleepT && e.sleepT > 0) { dmg *= 1 + (e.sleepMark ?? 0); e.sleepT = 0; }
     if (o.src !== undefined && o.src >= 0) {
       const m = this.squad[o.src];
       // 상성: 강한 상대 +30% · 진형: 자기 앞 적 +20%
@@ -1211,6 +1242,8 @@ export class Game {
       e.deathT = 0;
       this.kills += Math.round(e.worth ?? 1);
       this.onKillCombo(e);
+      if (o.src !== undefined && o.src >= 0) this.onCatKill(this.squad[o.src], e);
+      if (e.pop) this.popBurst(e);
       if (e.elite) {
         const c = 2 + this.stage.no;
         this.bonusCoins += c;
@@ -1622,6 +1655,8 @@ export class Game {
     samsaek: { every: 1.5, dmg: 1.0, style: 'hairball' },
     persian: { every: 1.3, dmg: 0.8, style: 'notes', pierce: 3 },
     ragdoll: { every: 1.7, dmg: 1.1, style: 'cushion', pierce: 1 },
+    selkirk: { every: 1.6, dmg: 1.0, style: 'notes', pierce: 2 },
+    singapura: { every: 1.4, dmg: 0.9, style: 'hairball' },
   };
 
   /** 대장 전용 공격 '대장의 발도장': 적이 가장 몰린 곳에 거대한 금빛 발바닥을 찍는다 */
@@ -1678,13 +1713,79 @@ export class Game {
   private static FIRE_SFX: Partial<Record<WeaponFx, string>> = {
     paw: 'pop', yarn: 'yarn', claws: 'scratch', scratch: 'scratch', wheel: 'wheel', bell: 'bell', feather: 'yarn', butt: 'thud', laser: 'laser', groom: 'heal',
     churu: 'throw', zap: 'zap', pounce: 'pounce', mousetoy: 'throw', water: 'splash', hairball: 'throw',
+    shadow: 'zap', file: 'scratch', swatter: 'pounce', howl: 'thud', whirl: 'splash', coin: 'bell', sheep: 'heal', jack: 'pop',
+    dryer: 'splash', sand: 'throw', blanket: 'heal', chomp: 'pounce', kibble: 'throw', pawstamp: 'thud', bubble: 'pop', tail: 'scratch',
+    whistle: 'bell', cup: 'throw', bowl: 'bell', mane: 'scratch',
   };
 
   private fire(m: Member, p: WeaponParams): boolean {
-    const ok = this.fireInner(m, p);
-    if (ok) { const n = Game.FIRE_SFX[m.weapon.fx]; if (n) this.sfx(n); }
+    const ok = m.weapon.kind === 'mimic' ? this.fireMimic(m, p) : this.fireInner(m, p);
+    if (ok) {
+      const n = Game.FIRE_SFX[m.weapon.fx]; if (n) this.sfx(n);
+      if (Game.MIMIC_OK.has(m.weapon.kind)) this.lastFire = m.slot;
+    }
     return ok;
   }
+
+  /** 먹물(봄베이)이 따라 쓸 수 있는 공격 (지원·흉내 스킬은 제외) · 마지막으로 공격한 고양이 칸 */
+  private static MIMIC_OK = new Set(['bolt', 'dash', 'roll', 'snipe', 'frost', 'quake', 'slam', 'beam', 'lob', 'chain', 'pounce', 'boomerang', 'spray', 'mine',
+    'shred', 'antiair', 'fear', 'vortex', 'fortune', 'random', 'wind', 'weaken', 'burn', 'bite', 'split', 'mark', 'pop', 'sweep', 'summon', 'drop', 'stack']);
+  private lastFire = -1;
+  static readonly STACK_STEP = 0.03;
+
+  /** 그림자 분신: 직전에 공격한 동료 스킬을 (그 고양이 강화 그대로) 내 힘으로 따라 쓴다 */
+  private fireMimic(m: Member, p: WeaponParams): boolean {
+    const o = this.lastFire >= 0 ? this.squad[this.lastFire] : null;
+    if (!o || o.level <= 0 || o === m) {
+      // 따라 할 동료가 없으면 그림자 할퀴기
+      const t = this.frontmost(this.alive());
+      if (!t) return false;
+      const dmg = m.power * 2.2 * p.dmg * this.dmgMul * (m.ultT > 0 ? ULT_DMG : 1) * (Game.DMG_TUNE[m.def.id] ?? 1);
+      this.fx.push({ kind: 'snipe', x: m.x, y: m.y - 46, x2: t.x, y2: t.y, r: 3, t: 0, life: 0.3, color: '#a77bff' });
+      this.damageEnemy(t, dmg, { src: m.slot, color: '#d6c8ff' });
+      return true;
+    }
+    const op = this.params(o);
+    // 내 힘 × 그 스킬 계수 × 따라 쓰는 위력. 피해는 내 몫으로 센다
+    const ghost: Member = { ...m, def: o.def, weapon: o.weapon, power: m.power * p.dmg * ((Game.DMG_TUNE[m.def.id] ?? 1) / (Game.DMG_TUNE[o.def.id] ?? 1)), stacks: o.stacks };
+    const ok = this.fireInner(ghost, op);
+    if (ok) this.fx.push({ kind: 'poof', x: m.x, y: m.y - 50, r: 34, t: 0, life: 0.45, color: '#a77bff' });
+    return ok;
+  }
+
+  /** 고양이가 적을 쓰러뜨림: 갈기(성장) · 금화(코인) */
+  private onCatKill(m: Member | undefined, e: Enemy): void {
+    if (!m) return;
+    if (m.weapon.kind === 'stack') {
+      const cap = this.params(m).stack ?? 30;
+      if ((m.stacks ?? 0) < cap) {
+        m.stacks = (m.stacks ?? 0) + 1;
+        if (m.stacks % 5 === 0) this.addFloat(m.x, m.y - 90, `🦁 갈기 ×${m.stacks}`, '#ffcf5a', 15);
+      }
+    } else if (m.weapon.kind === 'fortune') {
+      const c = Math.round((this.params(m).coin ?? 1) * (e.def.boss ? 10 : 1));
+      this.bonusCoins += c;
+      if (Math.random() < 0.35 || e.def.boss) { this.fx.push({ kind: 'coins', x: e.x, y: e.y, r: 22, t: 0, life: 0.6, color: '#ffd84d' }); this.addFloat(e.x, e.y - 20, `+${c}`, '#ffd84d', 14); }
+    }
+  }
+
+  /** 뽁뽁이 폭발 (붙은 적이 쓰러지거나 시간이 다 되면) */
+  private popBurst(e: Enemy): void {
+    const pb = e.pop;
+    if (!pb) return;
+    e.pop = null;
+    this.fx.push({ kind: 'icon', img: 'w-manx', x: e.x, y: e.y, r: pb.r * 0.6, t: 0, life: 0.4, color: '#cfe8ff' });
+    this.fx.push({ kind: 'ring', x: e.x, y: e.y, r: pb.r, t: 0, life: 0.4, color: '#cfe8ff' });
+    this.sfx('pop');
+    for (const o of this.enemies) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.y - e.y) <= pb.r + o.def.size * 0.5) this.damageEnemy(o, pb.dmg, { src: pb.src, quiet: true, color: '#cfe8ff' });
+    if (!e.dead) this.damageEnemy(e, pb.dmg, { src: pb.src, quiet: true, color: '#cfe8ff' });
+  }
+
+  /** 약화된 적의 공격력 */
+  private eAtk(e: Enemy): number {
+    return e.atk * (e.weakT && e.weakT > 0 ? 1 - (e.weakAmt ?? 0) : 1);
+  }
+
 
   /**
    * 고양이별 피해 보정 (등급마다 비슷한 세기가 되도록 시뮬레이션으로 맞춘 값)
@@ -1698,6 +1799,9 @@ export class Game {
     tuxedo: 2.03, cow: 0.88, americanshort: 1.7, abyssinian: 8.2, samsaek: 17.25,
     russianblue: 1.25, scottish: 1.57, munchkin: 2.89, norwegian: 1.89, persian: 4.02, ragdoll: 11.19,
     mainecoon: 0.316, siamese: 0.7, bengal: 0.5, sphynx: 1.55,
+    havana: 0.8, mau: 2.5, turkishvan: 0.45, devon: 0.5, britgold: 0.7, pixiebob: 0.75, mustache: 2.6, manx: 0.32,
+    himalayan: 0.2, toyger: 2.6, snowshoe: 1.0, lioncut: 2.5,
+    lykoi: 0.7, bobtail: 2.0, selkirk: 3.0, curl: 1.5, whitemackerel: 0.9, burmilla: 3.0, singapura: 4.0,
   };
 
   private fireInner(m: Member, p: WeaponParams): boolean {
@@ -1705,7 +1809,8 @@ export class Game {
     // 대장은 조준점 근처 적을 우선 노리고, 조준 중엔 더 세게 친다
     const aimedList = m.slot === 0 ? this.aimed(all) : null;
     const list = aimedList ?? all;
-    const dmg = m.power * p.dmg * this.dmgMul * (m.ultT > 0 ? ULT_DMG : 1) * (aimedList ? Game.AIM_BONUS : 1) * (Game.DMG_TUNE[m.def.id] ?? 1);
+    const dmg = m.power * p.dmg * this.dmgMul * (m.ultT > 0 ? ULT_DMG : 1) * (aimedList ? Game.AIM_BONUS : 1) * (Game.DMG_TUNE[m.def.id] ?? 1)
+      * (m.weapon.kind === 'stack' ? 1 + Game.STACK_STEP * (m.stacks ?? 0) : 1);
     const ox = m.x;
     const oy = m.y - 46;
     const color = m.weapon.color;
@@ -1903,10 +2008,237 @@ export class Game {
         this.mines.push({ x: Math.max(30, Math.min(W - 30, col + (Math.random() - 0.5) * 60)), y, r: p.radius ?? 55, dmg, src: m.slot, t: 0, seed: Math.random() * 10 });
         return true;
       }
+      case 'shred': {
+        // 단단한 적(방어력·보호막·보스)부터, 없으면 가장 앞의 적
+        const hard = list.filter((e) => e.def.armor || e.shield || e.def.boss);
+        const t = hard.length ? hard.reduce((a, b) => (b.y > a.y ? b : a)) : this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        if (!t) return false;
+        this.fx.push({ kind: 'icon', img: 'fx-claw', x: t.x, y: t.y - t.def.size * 0.3, r: 30 + (p.radius ?? 40) * 0.3, t: 0, life: 0.35, color });
+        for (const e of list) {
+          if (Math.hypot(e.x - t.x, e.y - t.y) > (p.radius ?? 40) + e.def.size * 0.5) continue;
+          const hardOne = !!(e.def.armor || e.shield || e.def.boss);
+          e.shredT = Math.max(e.shredT ?? 0, p.dur ?? 5);
+          this.damageEnemy(e, dmg * (hardOne ? 1.5 : 1) * (e === t ? 1 : 0.6), { src: m.slot, color: '#ffb0c8', quiet: e !== t });
+        }
+        return true;
+      }
+      case 'antiair': {
+        const n = p.count ?? 1;
+        const fly = list.filter((e) => e.def.flying).sort((a, b) => b.y - a.y);
+        const ground = list.filter((e) => !e.def.flying && e.y > CONFIG.fieldTop).sort((a, b) => b.y - a.y);
+        const tg = [...fly, ...ground].slice(0, n);
+        if (!tg.length) return false;
+        for (const t of tg) {
+          this.fx.push({ kind: 'pounce', x: ox, y: oy, x2: t.x, y2: t.y, r: 26, t: 0, life: 0.3, color });
+          this.fx.push({ kind: 'icon', img: 'w-mau', x: t.x, y: t.y - 10, r: 22, t: 0, life: 0.3, color });
+          this.damageEnemy(t, dmg * (t.def.flying ? 3 : 1), { src: m.slot, color: '#ffd0d0' });
+        }
+        return true;
+      }
+      case 'fear': {
+        const range = p.range ?? 150;
+        const hits = list.filter((e) => e.y >= CONFIG.barricadeY - range);
+        if (!hits.length) return false;
+        this.fx.push({ kind: 'icon', img: 'w-lykoi', x: m.x, y: m.y - 120, r: 34, t: 0, life: 0.7, color });
+        this.fx.push({ kind: 'quake', x: W / 2, y: CONFIG.barricadeY, r: range, t: 0, life: 0.5, color: '#ffe08a' });
+        for (const e of hits) {
+          this.damageEnemy(e, dmg, { src: m.slot, quiet: true, color: '#ffe08a' });
+          if (!e.dead) e.fearT = Math.max(e.fearT ?? 0, (p.dur ?? 1.5) * (e.def.boss ? 0.3 : 1));
+        }
+        return true;
+      }
+      case 'vortex': {
+        const c = this.densest(list, p.radius ?? 90);
+        if (!c) return false;
+        this.fields.push({ kind: 'pull', x: c.x, y: c.y, r: p.radius ?? 90, t: 0, life: p.dur ?? 1.6, slow: 0, dmg, tick: 0, sx: m.x, sy: m.y - 70, src: m.slot });
+        return true;
+      }
+      case 'fortune': {
+        const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        if (!t) return false;
+        const n = p.count ?? 1;
+        const base = Math.atan2(t.y - oy, t.x - ox);
+        for (let i = 0; i < n; i++) {
+          const a = base + (i - (n - 1) / 2) * 0.14;
+          const sp = p.speed ?? 640;
+          const crit = Math.random() < (p.crit ?? 0);
+          this.shots.push({ kind: 'bolt', x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: crit ? dmg * 3 : dmg, radius: 9, pierce: 0, color, crit, hit: new Set(), tick: 0, done: false, spin: 0, style: m.weapon.fx, src: m.slot });
+        }
+        return true;
+      }
+      case 'sleep': {
+        if (!list.length) return false;
+        const dur = p.stun ?? 2;
+        for (const e of list) {
+          e.sleepT = Math.max(e.sleepT ?? 0, dur * (e.def.boss ? 0.35 : 1));
+          e.sleepMark = p.mark ?? 0.5;
+          e.attacking = false;
+        }
+        this.fx.push({ kind: 'lullaby', x: W / 2, y: (CONFIG.fieldTop + CONFIG.barricadeY) / 2, r: W / 2, t: 0, life: 1.4, color });
+        return true;
+      }
+      case 'random': {
+        const c = this.densest(list, p.radius ?? 60);
+        if (!c) return false;
+        const r = p.radius ?? 60;
+        const roll = Math.floor(Math.random() * 4);
+        this.fx.push({ kind: 'icon', img: 'w-devon', x: c.x, y: c.y - 30, r: 26, t: 0, life: 0.5, color });
+        const near = list.filter((e) => Math.hypot(e.x - c.x, e.y - c.y) <= r + e.def.size * 0.5);
+        if (roll === 0) {
+          // 폭발
+          this.fx.push({ kind: 'boom', x: c.x, y: c.y, r: r * 0.9, t: 0, life: 0.45, color: '#ffb347' });
+          this.sfx('boom');
+          for (const e of near) this.damageEnemy(e, dmg * 1.5, { src: m.slot, knock: 15 });
+        } else if (roll === 1) {
+          // 얼음: 피해 + 강한 감속
+          this.fx.push({ kind: 'ring', x: c.x, y: c.y, r, t: 0, life: 0.5, color: '#9fe3ff' });
+          for (const e of near) this.damageEnemy(e, dmg, { src: m.slot, slow: 0.6, slowDur: 3, color: '#bfe8ff' });
+        } else if (roll === 2) {
+          // 돌풍: 크게 밀어냄
+          this.fx.push({ kind: 'gust', x: c.x, y: CONFIG.barricadeY, y2: CONFIG.fieldTop, r: r * 1.4, t: 0, life: 0.45, color: '#dff4ff' });
+          for (const e of near) this.damageEnemy(e, dmg * 0.8, { src: m.slot, knock: 80, color: '#dff4ff' });
+        } else {
+          // 금화: 피해 + 코인
+          this.fx.push({ kind: 'coins', x: c.x, y: c.y, r: r * 0.7, t: 0, life: 0.6, color: '#ffd84d' });
+          this.bonusCoins += 1 + Math.floor(this.stage.no / 6);
+          for (const e of near) this.damageEnemy(e, dmg * 1.1, { src: m.slot, color: '#ffd84d' });
+        }
+        return true;
+      }
+      case 'wind': {
+        const n = p.count ?? 1;
+        const w = p.width ?? 90;
+        let prev: number | undefined;
+        let any = false;
+        for (let i = 0; i < n; i++) {
+          const x = this.bestColumn(list, w, prev);
+          if (x === null) break;
+          prev = x;
+          any = true;
+          this.fx.push({ kind: 'gust', x, y: CONFIG.barricadeY, y2: CONFIG.fieldTop, r: w, t: 0, life: 0.5, color: '#dff4ff' });
+          for (const e of list) if (Math.abs(e.x - x) <= w / 2 + e.def.size * 0.5) this.damageEnemy(e, dmg, { knock: p.knock, quiet: true, src: m.slot, color: '#dff4ff' });
+        }
+        return any;
+      }
+      case 'weaken': {
+        const c = this.densest(list, p.radius ?? 75);
+        if (!c) return false;
+        const r = p.radius ?? 75;
+        this.fx.push({ kind: 'dirt', x: c.x, y: c.y, r: r * 0.8, t: 0, life: 0.55, color: '#d8b878' });
+        for (const e of list) {
+          if (Math.hypot(e.x - c.x, e.y - c.y) > r + e.def.size * 0.5) continue;
+          this.damageEnemy(e, dmg, { src: m.slot, quiet: true, color: '#e8d0a0' });
+          e.weakAmt = Math.max(e.weakT && e.weakT > 0 ? e.weakAmt ?? 0 : 0, Math.min(0.7, p.weak ?? 0.3));
+          e.weakT = Math.max(e.weakT ?? 0, p.dur ?? 4);
+        }
+        return true;
+      }
+      case 'burn': {
+        if (!list.some((e) => e.y > CONFIG.barricadeY - 420)) return false;
+        if (this.fields.some((f) => f.kind === 'burn' && f.src === m.slot && f.life - f.t > 0.8)) return false;
+        const half = (p.width ?? 70) / 2;
+        this.fields.push({ kind: 'burn', x: W / 2, y: CONFIG.barricadeY - 40 - half, r: half, t: 0, life: p.dur ?? 4, slow: 0, dmg, tick: 0, sx: m.x, sy: m.y, src: m.slot });
+        return true;
+      }
+      case 'bite': {
+        let t: Enemy | null = null;
+        for (const e of list) if (e.y > CONFIG.fieldTop && (!t || e.maxHp > t.maxHp || (e.maxHp === t.maxHp && e.y > t.y))) t = e;
+        if (!t) return false;
+        const extra = Math.min(t.maxHp * (p.pct ?? 0.04), dmg * 8);
+        this.fx.push({ kind: 'pounce', x: ox, y: oy, x2: t.x, y2: t.y, r: 30, t: 0, life: 0.3, color });
+        this.fx.push({ kind: 'icon', img: 'w-pixiebob', x: t.x, y: t.y - t.def.size * 0.4, r: 22 + t.def.size * 0.4, t: 0, life: 0.35, color });
+        this.damageEnemy(t, dmg + extra, { src: m.slot, color: '#ffcfb0' });
+        return true;
+      }
+      case 'split': {
+        const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        if (!t) return false;
+        const a = Math.atan2(t.y - oy, t.x - ox);
+        const sp = p.speed ?? 600;
+        this.shots.push({ kind: 'bolt', x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg, radius: 11, pierce: 0, color, crit: false, hit: new Set(), tick: 0, done: false, spin: 0, style: m.weapon.fx, src: m.slot, split: Math.round(p.split ?? 3) });
+        return true;
+      }
+      case 'mark': {
+        const n = p.count ?? 1;
+        // 아직 표식이 없는 적 중 체력이 가장 많은 적부터
+        const tg = list.filter((e) => e.y > CONFIG.fieldTop).sort((a, b) => Number((a.markT ?? 0) > 0) - Number((b.markT ?? 0) > 0) || b.hp - a.hp).slice(0, n);
+        if (!tg.length) return false;
+        for (const t of tg) {
+          t.markT = p.dur ?? 6;
+          t.markAmt = p.mark ?? 0.35;
+          this.fx.push({ kind: 'icon', img: 'w-burmilla', x: t.x, y: t.y - t.def.size * 0.5, r: 24 + t.def.size * 0.3, t: 0, life: 0.45, color });
+          this.damageEnemy(t, dmg, { src: m.slot, color: '#ff9ab0' });
+        }
+        return true;
+      }
+      case 'pop': {
+        const n = p.count ?? 2;
+        const free = list.filter((e) => !e.pop && e.y > CONFIG.fieldTop).sort((a, b) => b.y - a.y);
+        if (!free.length) return false;
+        for (const t of free.slice(0, n)) {
+          t.pop = { dmg: dmg * 1.6, r: p.radius ?? 60, src: m.slot, t: 4 };
+          this.fx.push({ kind: 'icon', img: 'w-manx', x: t.x, y: t.y, r: 18, t: 0, life: 0.3, color });
+          this.damageEnemy(t, dmg * 0.4, { src: m.slot, quiet: true, color: '#cfe8ff' });
+        }
+        return true;
+      }
+      case 'sweep': {
+        const range = p.range ?? 140;
+        const hits = list.filter((e) => e.y >= CONFIG.barricadeY - range && !e.def.flying);
+        if (!hits.length) return false;
+        this.fx.push({ kind: 'quake', x: W / 2, y: CONFIG.barricadeY, r: range, t: 0, life: 0.45, color: '#ffb36b' });
+        this.fx.push({ kind: 'icon', img: 'w-himalayan', x: m.x, y: CONFIG.barricadeY - 30, r: 40, t: 0, life: 0.4, color });
+        for (const e of hits) {
+          const close = 1 - Math.max(0, Math.min(1, (CONFIG.barricadeY - e.y) / range));
+          this.damageEnemy(e, dmg * (0.6 + close * 0.9), { src: m.slot, knock: p.knock, quiet: true, color: '#ffd0a0' });
+        }
+        return true;
+      }
+      case 'summon': {
+        if (!list.length) return false;
+        const n = p.count ?? 2;
+        for (let i = 0; i < n; i++) {
+          this.shots.push({ kind: 'kitten', x: m.x + (i - (n - 1) / 2) * 24, y: CONFIG.barricadeY - 20, vx: 0, vy: -240, dmg, radius: 16, pierce: 999, color, crit: false, hit: new Set(), tick: 0.2 * i, done: false, spin: Math.random() * 6, style: m.weapon.fx, src: m.slot, bites: Math.round(p.range ?? 3), age: 0 });
+        }
+        return true;
+      }
+      case 'drop': {
+        const n = p.count ?? 3;
+        const pool = list.filter((e) => e.y > CONFIG.fieldTop + 30);
+        if (!pool.length) return false;
+        for (let i = 0; i < n; i++) {
+          const t = pool[Math.floor(Math.random() * pool.length)];
+          const tx = Math.max(24, Math.min(W - 24, t.x + (Math.random() - 0.5) * 40));
+          const ty = t.y + 10;
+          this.shots.push({ kind: 'lob', x: tx, y: ty - 320, sx: tx, sy: ty - 320, tx, ty, age: -i * 0.12, dur: 0.45, vx: 0, vy: 0, dmg, radius: p.radius ?? 45, pierce: 0, color, crit: false, hit: new Set(), tick: 0, done: false, spin: Math.random() * 6, style: m.weapon.fx, src: m.slot });
+        }
+        return true;
+      }
+      case 'haste': {
+        const others = this.squad.filter((o) => o !== m && o.level > 0 && !o.knockT && this.params(o).interval > 0);
+        if (!others.length || !list.length) return false;
+        const k = Math.min(0.9, p.buff ?? 0.3);
+        for (const o of others) {
+          const iv = this.params(o).interval;
+          o.timer = Math.min(iv, o.timer + iv * k);
+          this.fx.push({ kind: 'icon', img: 'w-singapura', x: o.x, y: o.y - 100, r: 14, t: 0, life: 0.5, color });
+        }
+        this.fx.push({ kind: 'ring', x: m.x, y: m.y - 40, r: 60, t: 0, life: 0.45, color: '#ffcf5a' });
+        return true;
+      }
+      case 'stack': {
+        const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        if (!t) return false;
+        const a = Math.atan2(t.y - oy, t.x - ox);
+        const sp = p.speed ?? 760;
+        this.shots.push({ kind: 'bolt', x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg, radius: 8 + Math.min(6, (m.stacks ?? 0) / 5), pierce: 0, color, crit: false, hit: new Set(), tick: 0, done: false, spin: 0, style: m.weapon.fx, src: m.slot });
+        return true;
+      }
       default:
         return false;
     }
   }
+
 
   private updateShots(dt: number): void {
     const list = this.enemies;
@@ -1917,14 +2249,43 @@ export class Game {
       s.y += s.vy * dt;
       if (s.kind === 'lob') {
         s.age! += dt;
-        const k = Math.min(1, s.age! / s.dur!);
+        const k = Math.max(0, Math.min(1, s.age! / s.dur!));
         s.x = s.sx! + (s.tx! - s.sx!) * k;
-        s.y = s.sy! + (s.ty! - s.sy!) * k - Math.sin(k * Math.PI) * 140;
+        s.y = s.sy! + (s.ty! - s.sy!) * k - (s.style === 'cup' ? 0 : Math.sin(k * Math.PI) * 140);
         if (k >= 1) {
           s.done = true;
           this.fx.push({ kind: 'boom', x: s.tx!, y: s.ty!, r: s.radius * 0.9, t: 0, life: 0.45, color: '#ffb347' });
           this.sfx('boom');
           for (const e of list) if (!e.dead && Math.hypot(e.x - s.tx!, e.y - s.ty!) <= s.radius + e.def.size * 0.5) this.damageEnemy(e, s.dmg, { src: s.src });
+        }
+        continue;
+      }
+      if (s.kind === 'kitten') {
+        // 새끼 호랑이: 가장 가까운 적에게 달려가 문다. 정해진 횟수만큼 물면 퐁 사라짐
+        s.age = (s.age ?? 0) + dt;
+        s.tick -= dt;
+        let tg: Enemy | null = null;
+        let bd = 1e9;
+        for (const e of list) {
+          if (e.dead || e.burrowed || e.invis || e.y < CONFIG.fieldTop - 20) continue;
+          const d = Math.hypot(e.x - s.x, e.y - s.y);
+          if (d < bd) { bd = d; tg = e; }
+        }
+        if (tg) {
+          const sp = 300;
+          const a = Math.atan2(tg.y - s.y, tg.x - s.x);
+          s.vx += (Math.cos(a) * sp - s.vx) * Math.min(1, dt * 8);
+          s.vy += (Math.sin(a) * sp - s.vy) * Math.min(1, dt * 8);
+          if (bd <= s.radius + tg.def.size * 0.6 && s.tick <= 0) {
+            s.tick = 0.35;
+            this.damageEnemy(tg, s.dmg, { src: s.src, knock: 6 });
+            this.fx.push({ kind: 'icon', img: 'fx-claw', x: tg.x, y: tg.y, r: 16, t: 0, life: 0.2, color: s.color });
+            s.bites = (s.bites ?? 1) - 1;
+          }
+        }
+        if ((s.bites ?? 0) <= 0 || s.age > 5 || (!tg && s.age > 1)) {
+          s.done = true;
+          this.fx.push({ kind: 'poof', x: s.x, y: s.y, r: 20, t: 0, life: 0.3, color: '#fff' });
         }
         continue;
       }
@@ -2014,6 +2375,14 @@ export class Game {
           s.hit.add(e.uid);
           this.damageEnemy(e, s.dmg, { crit: s.crit, src: s.src });
           this.fx.push({ kind: 'spark', x: s.x, y: s.y, r: 14 + s.radius, t: 0, life: 0.18, color: s.color });
+          if (s.split) {
+            // 사료알로 흩어짐: 맞은 적 주변 위쪽으로 부채꼴
+            const n = s.split;
+            for (let j = 0; j < n; j++) {
+              const a = -Math.PI / 2 + (j - (n - 1) / 2) * (1.6 / Math.max(1, n - 1)) + (Math.random() - 0.5) * 0.2;
+              this.shots.push({ kind: 'bolt', x: e.x, y: e.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, dmg: s.dmg * 0.5, radius: 5, pierce: 0, color: s.color, crit: false, hit: new Set([e.uid]), tick: 0, done: false, spin: 0, style: 'kibble', src: s.src });
+            }
+          }
           if (s.pierce-- <= 0) { s.done = true; break; }
         }
       }
@@ -2036,6 +2405,34 @@ export class Game {
     for (const f of this.fields) {
       f.t += dt;
       f.tick -= dt;
+      if (f.kind === 'pull') {
+        // 소용돌이: 빨아들이며 조금씩 피해, 끝날 때 펑
+        for (const e of this.enemies) {
+          if (e.dead || e.def.boss) continue;
+          const dx = f.x - e.x, dy = f.y - e.y, d = Math.hypot(dx, dy);
+          if (d > f.r * 1.25 || d < 4) continue;
+          const pull = Math.min(d, 150 * dt);
+          e.baseX += (dx / d) * pull; e.x += (dx / d) * pull; e.y += (dy / d) * pull;
+        }
+        if (f.tick <= 0) {
+          f.tick = 0.3;
+          for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - f.x, e.y - f.y) <= f.r + e.def.size * 0.5) this.damageEnemy(e, f.dmg, { quiet: true, src: f.src, color: '#bfe8ff' });
+        }
+        if (f.t >= f.life) {
+          this.fx.push({ kind: 'boom', x: f.x, y: f.y, r: f.r * 0.8, t: 0, life: 0.45, color: '#7ec8ff' });
+          this.fx.push({ kind: 'icon', img: 'w-turkishvan', x: f.x, y: f.y, r: f.r * 0.7, t: 0, life: 0.4, color: '#7ec8ff' });
+          this.sfx('splash');
+          for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - f.x, e.y - f.y) <= f.r * 0.9 + e.def.size * 0.5) this.damageEnemy(e, f.dmg * 6, { src: f.src, knock: 20, color: '#bfe8ff' });
+        }
+        continue;
+      }
+      if (f.kind === 'burn') {
+        if (f.tick <= 0) {
+          f.tick = 0.4;
+          for (const e of this.enemies) if (!e.dead && !e.def.flying && Math.abs(e.y - f.y) <= f.r + e.def.size * 0.5) this.damageEnemy(e, f.dmg, { quiet: true, src: f.src, color: '#ffb36b' });
+        }
+        continue;
+      }
       if (f.tick <= 0) {
         f.tick = 0.5;
         for (const e of this.enemies) {
