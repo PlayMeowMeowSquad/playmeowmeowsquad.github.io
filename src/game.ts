@@ -1751,7 +1751,9 @@ export class Game {
     }
     const op = this.params(o);
     // 내 힘 × 그 스킬 계수 × 따라 쓰는 위력. 피해는 내 몫으로 센다
-    const ghost: Member = { ...m, def: o.def, weapon: o.weapon, power: m.power * p.dmg * ((Game.DMG_TUNE[m.def.id] ?? 1) / (Game.DMG_TUNE[o.def.id] ?? 1)), stacks: o.stacks };
+    // 그 스킬은 원래 주인의 간격에 맞춘 위력이라, 내 간격만큼 한 번에 몰아서 쓴다 (0.5~4배)
+    const pace = Math.max(0.5, Math.min(4, (p.interval ?? 2.4) / Math.max(0.1, op.interval ?? 1)));
+    const ghost: Member = { ...m, def: o.def, weapon: o.weapon, power: m.power * p.dmg * pace * ((Game.DMG_TUNE[m.def.id] ?? 1) / (Game.DMG_TUNE[o.def.id] ?? 1)), stacks: o.stacks };
     const ok = this.fireInner(ghost, op);
     if (ok) this.fx.push({ kind: 'icon', img: 'fx-shadow', x: m.x + 34, y: m.y - 70, r: 38, t: 0, life: 0.55, color: '#a77bff' });
     return ok;
@@ -1803,9 +1805,9 @@ export class Game {
     tuxedo: 2.03, cow: 0.88, americanshort: 1.7, abyssinian: 8.2, samsaek: 17.25,
     russianblue: 1.25, scottish: 1.57, munchkin: 2.89, norwegian: 1.89, persian: 4.02, ragdoll: 11.19,
     mainecoon: 0.316, siamese: 0.7, bengal: 0.5, sphynx: 1.55,
-    havana: 0.8, mau: 2.5, turkishvan: 0.45, devon: 0.5, britgold: 0.7, pixiebob: 0.75, mustache: 2.6, manx: 0.32,
-    himalayan: 0.2, toyger: 2.6, snowshoe: 1.0, lioncut: 2.5,
-    lykoi: 0.7, bobtail: 2.0, selkirk: 3.0, curl: 1.5, whitemackerel: 0.9, burmilla: 3.0, singapura: 4.0,
+    havana: 0.8, mau: 1.9, turkishvan: 0.45, devon: 0.5, britgold: 1.1, pixiebob: 1.3, mustache: 2.6, manx: 0.32,
+    himalayan: 0.2, toyger: 1.95, snowshoe: 1.0, lioncut: 2.5,
+    lykoi: 0.7, bobtail: 2.0, selkirk: 3.0, curl: 1.5, whitemackerel: 1.2, burmilla: 3.0, singapura: 4.0, bombay: 1.8,
   };
 
   private fireInner(m: Member, p: WeaponParams): boolean {
