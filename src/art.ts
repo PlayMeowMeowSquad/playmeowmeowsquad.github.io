@@ -28,7 +28,8 @@ let laterStarted = false;
 // 첫 판(1장 초반)에 안 나오는 그림은 게임 시작 뒤에 받는다 → 첫 화면까지 받는 양을 줄인다
 const EARLY_ENEMIES = ['mouse', 'ant', 'roach', 'mosquito', 'spider', 'thief'];
 const isLaterWorld = (id: string): boolean => {
-  if (id.startsWith('story-') || ['bg-kitchen', 'bg-attic', 'bg-bathroom', 'bg-balcony', 'bg-garden', 'bg-map'].includes(id)) return true;
+  if (id.startsWith('story-') || ['bg-living', 'bg-kitchen', 'bg-attic', 'bg-bathroom', 'bg-balcony', 'bg-garden', 'bg-map', 'badge-ch2'].includes(id)) return true;
+  if (id.startsWith('boss-')) return true;
   if (id.startsWith('decor-') || id.startsWith('eq-') || id.startsWith('ch-') || id.startsWith('trait-')) return true;
   const en = /^enemy-([a-z]+)/.exec(id);
   if (en) return !EARLY_ENEMIES.includes(en[1]);
@@ -42,11 +43,17 @@ export function loadDeferredArt(): void {
   laterStarted = true;
   for (const f of later.splice(0)) f();
 }
-/** 큰 전신 그림을 받기 시작하는 함수 (고양이 id별) */
-const fullGo = new Map<string, () => void>();
-/** 이번 판에 나올 고양이들의 큰 그림은 미루지 않고 지금 받는다 (이어하기로 바로 스킬 카드가 뜰 때 대비) */
-export function loadFullArtNow(ids: string[]): void {
-  for (const id of ids) fullGo.get(id)?.();
+/** 미뤄 둔 고양이 그림을 받기 시작하는 함수 (`${id}-${kind}`별) */
+const catGo = new Map<string, () => void>();
+/** 미뤄 둔 배경·소품 그림을 받기 시작하는 함수 (그림 id별) */
+const worldGo = new Map<string, () => void>();
+/** 이번 판에 나올 고양이들의 그림은 미루지 않고 지금 받는다 (이어하기로 바로 스킬 카드가 뜰 때 대비) */
+export function loadCatArtNow(ids: string[]): void {
+  for (const id of ids) for (const k of ['back', 'face', 'full'] as ArtKind[]) catGo.get(`${id}-${k}`)?.();
+}
+/** 이번 판 배경처럼 당장 필요한 미뤄 둔 그림을 지금 받는다 */
+export function loadWorldNow(ids: string[]): void {
+  for (const id of ids) worldGo.get(id)?.();
 }
 /** 그림이 있긴 한데 아직 받는 중인지 (받는 동안 코드 그림 대신 비워 두려고) */
 export function artPending(id: string, kind: ArtKind): boolean {
@@ -57,7 +64,9 @@ export function artPending(id: string, kind: ArtKind): boolean {
 const focus = new Map<string, [number, number, number]>();
 const fullFocus = new Map<string, [number, number, number]>();
 
-export async function loadArt(): Promise<void> {
+/** first: 첫 화면까지 꼭 받을 고양이 (대장·처음 고양이·데리고 있는 고양이). 나머지 고양이 그림은 게임에 들어간 뒤 받는다 */
+export async function loadArt(first: string[]): Promise<void> {
+  const firstSet = new Set(first);
   try {
     const res = await fetch('art/manifest.json', { cache: 'no-cache' });
     if (!res.ok) return;
@@ -73,9 +82,9 @@ export async function loadArt(): Promise<void> {
         const img = new Image();
         images.set(`${id}-${kind}`, img);
         const go = (): void => { if (!img.src) img.src = `art/cats/${file}?v=${ART_V}`; };
-        if (kind === 'full') {
+        if (kind === 'full' || kind === 'card' || !firstSet.has(id)) {
           img.onerror = () => { img.dataset.err = '1'; };
-          fullGo.set(id, go);
+          catGo.set(`${id}-${kind}`, go);
           if (!laterStarted) { later.push(go); continue; }
         }
         loads.push(track(new Promise((ok) => { img.onload = () => ok(); img.onerror = () => { img.dataset.err = '1'; ok(); }; })));
@@ -192,7 +201,10 @@ export async function loadWorldArt(): Promise<void> {
   });
   const now = Object.entries(WORLD_FILES).filter(([id, file]) => {
     if (!isLaterWorld(id) || laterStarted) return true;
-    later.push(() => { void load(id, file); });
+    let started = false;
+    const go = (): void => { if (!started) { started = true; void load(id, file); } };
+    worldGo.set(id, go);
+    later.push(go);
     return false;
   });
   await Promise.all(now.map(([id, file]) => track(load(id, file))));

@@ -1,5 +1,5 @@
 import './style.css';
-import { artProgress, loadArt, loadDeferredArt, loadFullArtNow, loadWorldArt } from './art';
+import { artProgress, loadArt, loadCatArtNow, loadDeferredArt, loadWorldArt, loadWorldNow } from './art';
 import { sound } from './audio';
 import { CONFIG, applyLayout } from './data/config';
 import { STAGES, endlessStage, getStage } from './data/stages';
@@ -34,7 +34,7 @@ import { defeatAdvice } from './meta/advice';
 import * as rewards from './meta/rewards';
 import * as saveMod from './meta/save';
 import * as stagesMod from './data/stages';
-import { CAT_BY_ID, HERO_ID, setHero } from './data/cats';
+import { CAT_BY_ID, HERO_ID, STARTER_IDS, setHero } from './data/cats';
 import { openHeroPicker } from './heroPick';
 import { CHOICE_BUTTONS, HUD_BUTTONS, PAUSE_BUTTONS, RESULT_BUTTONS, buttonKey, hit, layoutButtons, type Button } from './ui';
 
@@ -93,7 +93,8 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
     if ((save.stages[stage.id] ?? 0) >= 3) game.heatCap = 5;
   }
   // 스킬 카드에 쓰는 큰 그림: 미뤄 두지 말고 이번 판 고양이 것부터 지금 받는다
-  loadFullArtNow(game.squad.map((m) => m.def.id));
+  loadCatArtNow(game.squad.map((m) => m.def.id));
+  loadWorldNow([`bg-${stage.area}`]);
   game.tutorial = !save.tutorialDone;
   // 첫 튜토리얼 판은 천천히(1배), 그다음부터는 기본 2배
   game.speed = game.tutorial ? 1 : savedSpeed();
@@ -775,7 +776,7 @@ adsLoading(true);
   apply(sdk?.game.settings);
   try { sdk?.game.addSettingsChangeListener?.(apply); } catch { /* noop */ }
 }
-void Promise.all([loadArt(), loadWorldArt(), cloudReady]).then(() => {
+void Promise.all([loadArt([HERO_ID, ...STARTER_IDS, ...Object.keys(save.cats)]), loadWorldArt(), cloudReady]).then(() => {
   loaded = true;
   adsLoading(false);
   bar.style.width = '100%';
