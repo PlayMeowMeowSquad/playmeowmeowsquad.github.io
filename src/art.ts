@@ -165,7 +165,9 @@ for (const id of ['vacuum', 'web', 'girl-happy', 'girl-worried', 'girl-cry', 'ba
   ...['heart', 'sweat', 'anger', 'sparkle', 'question'].map((k) => `emo-${k}`),
   ...['polaroid', 'ribbon', 'medal', 'tape', 'confetti', 'paws', 'footprints', 'fishbone', 'crown', 'heartbubble'].map((k) => `card-${k}`),
   ...['plant', 'tulip', 'sunflower', 'ribbon', 'yarnball', 'fish', 'balloon', 'teddy', 'lamp', 'cake', 'crown', 'castle', 'catbed'].map((d) => `decor-${d}`)]) WORLD_FILES[id] = `props/${id}.webp`;
-for (const id of ['claw', 'spark', 'boom', 'poof', 'splash', 'zap', 'heal', 'notes', 'slime', 'sting', 'tongue', 'feather', 'dirt', 'coins', 'ring', 'meteor']) WORLD_FILES[`fx-${id}`] = `fx/${id}.webp`;
+for (const id of ['claw', 'spark', 'boom', 'poof', 'splash', 'zap', 'heal', 'notes', 'slime', 'sting', 'tongue', 'feather', 'dirt', 'coins', 'ring', 'meteor',
+  'shadow', 'file', 'swat', 'moon', 'whirl', 'coin', 'sheep', 'jack', 'gust', 'sand', 'heat', 'chomp', 'kibble', 'stamp', 'bubble', 'tail', 'cub', 'crash', 'bowl', 'mane',
+  'pounce', 'bell', 'bigpaw', 'quake', 'laser', 'wheel', 'hairball', 'mouse', 'dome', 'post', 'jelly', 'yarnhit']) WORLD_FILES[`fx-${id}`] = `fx/${id}.webp`;
 for (const id of ['lobby', 'map', 'bathroom', 'balcony', 'garden']) WORLD_FILES[`bg-${id}`] = `bg/${id}.jpg`;
 for (const id of CATS.map((c) => c.id)) WORLD_FILES[`front-${id}`] = `front/${id}.webp`;
 for (const id of ['1', '2', '3', '4', '5', '6', '7', 'title', 'c2-1', 'c2-2', 'c2-3', 'title-ch2']) WORLD_FILES[`story-${id}`] = `story/${id}.jpg`;

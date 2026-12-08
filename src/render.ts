@@ -1287,7 +1287,9 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
     if (e.markT && e.markT > 0) {
       ctx.save();
       ctx.globalAlpha = 0.85;
-      pawPrint(ctx, e.x, e.y - s * 1.9, 9, '#ff5a7a');
+      const st = getWorld('fx-stamp');
+      if (st) drawContain(ctx, st, e.x, e.y - s * 1.9, 24);
+      else pawPrint(ctx, e.x, e.y - s * 1.9, 9, '#ff5a7a');
       ctx.strokeStyle = 'rgba(255,90,122,0.7)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.4, s * 1.05, s * 0.38, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
@@ -1435,7 +1437,11 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
     } else if (m.slot !== 0 && !mh) {
       text(ctx, `Lv.${m.level}`, m.x, m.y + 12, 12, '#fff7d0');
     }
-    if (m.stacks && m.stacks > 0) text(ctx, `🦁${m.stacks}`, m.x + 22, m.y - s * 2.7, 11, '#ffcf5a');
+    if (m.stacks && m.stacks > 0) {
+      const mn = getWorld('fx-mane');
+      if (mn) { drawContain(ctx, mn, m.x + 16, m.y - s * 2.7, 16 + Math.min(10, m.stacks / 3)); text(ctx, `${m.stacks}`, m.x + 30, m.y - s * 2.7, 11, '#ffcf5a'); }
+      else text(ctx, `🦁${m.stacks}`, m.x + 22, m.y - s * 2.7, 11, '#ffcf5a');
+    }
     // 고양이 체력 (닳았을 때만)
     if (m.hp < m.maxHp || m.knockT) {
       const bw = 40, by = m.y + 22, r = Math.max(0, m.hp / m.maxHp);
@@ -1644,6 +1650,22 @@ function drawShots(ctx: Ctx, game: Game): void {
       ctx.restore();
       continue;
     }
+    if (s.kind === 'roll' && getWorld('fx-wheel')) {
+      const R = s.radius;
+      const charge = Math.min(1, (s.travel ?? 0) / 520);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      if (charge > 0.25) {
+        ctx.globalAlpha = charge * 0.55;
+        for (let i = 1; i <= 3; i++) circle(ctx, 0, R * 0.55 * i, R * (1 - i * 0.22), i === 1 ? '#ffd84d' : '#ff9f43');
+        ctx.globalAlpha = 1;
+      }
+      ellipse(ctx, 0, R * 0.95, R * 0.9, R * 0.22, 'rgba(60,30,10,0.25)');
+      ctx.rotate(Math.sin(s.spin * 8) * 0.06);
+      drawContain(ctx, getWorld('fx-wheel')!, 0, 0, R * 2.7);
+      ctx.restore();
+      continue;
+    }
     if (s.kind === 'roll') {
       // 캣휠 (차징될수록 뒤로 불꽃 꼬리 + 주황빛)
       const R = s.radius;
@@ -1718,14 +1740,14 @@ function drawShots(ctx: Ctx, game: Game): void {
       continue;
     }
     if (s.kind === 'kitten') {
-      const img = getWorld('front-toyger');
+      const img = getWorld('fx-cub') ?? getWorld('front-toyger');
       const bob = Math.abs(Math.sin((s.age ?? 0) * 18)) * 4;
       ellipse(ctx, s.x, s.y + 12, 12, 4, 'rgba(40,20,10,0.25)');
       if (img) {
         ctx.save();
         ctx.translate(s.x, s.y - bob);
         if (s.vx < 0) ctx.scale(-1, 1);
-        const h = 34, w = (img.naturalWidth / img.naturalHeight) * h;
+        const h = 40, w = (img.naturalWidth / img.naturalHeight) * h;
         ctx.drawImage(img, -w / 2, -h / 2, w, h);
         ctx.restore();
       } else {
@@ -1774,6 +1796,10 @@ function drawShots(ctx: Ctx, game: Game): void {
       ctx.rotate(-a + (s.style === 'cushion' ? s.spin * 2 : Math.sin(s.spin * 3) * 0.3));
       // ctx.filter는 매 프레임 쓰면 아주 느려서(특히 아이폰) 색을 입힌 그림을 한 번만 만들어 둔다
       drawContain(ctx, s.style === 'hairball' ? tinted(sideImg, 'sepia(0.6) brightness(0.9)') : sideImg, 0, 0, s.style === 'cushion' ? 34 : 30);
+    } else if (s.style === 'coin' && getWorld('fx-coin')) {
+      ctx.rotate(-a);
+      ctx.scale(0.55 + Math.abs(Math.cos(s.spin * 1.5)) * 0.45, 1);
+      drawContain(ctx, getWorld('fx-coin')!, 0, 0, s.radius * 4.2);
     } else if (s.style === 'coin') {
       ctx.rotate(-a);
       const sq = Math.abs(Math.cos(s.spin * 1.5));
@@ -1792,6 +1818,9 @@ function drawShots(ctx: Ctx, game: Game): void {
         ellipse(ctx, 0, 0, s.radius, s.radius * 0.8, '#a86a3a');
         circle(ctx, -s.radius * 0.3, -s.radius * 0.25, s.radius * 0.3, '#d49a62');
       }
+    } else if (s.style === 'paw' && getWorld('fx-jelly')) {
+      // 젤리 발바닥 (그림은 오른쪽을 향함 → 날아가는 방향 그대로)
+      drawContain(ctx, getWorld('fx-jelly')!, -s.radius * 0.6, 0, s.radius * 4);
     } else if (s.style === 'paw') {
       // 젤리 발바닥
       ctx.rotate(Math.PI / 2);
@@ -1890,6 +1919,15 @@ function drawFields(ctx: Ctx, game: Game, t: number): void {
       ctx.translate(f.x, f.y);
       ctx.globalAlpha = a * 0.3;
       circle(ctx, 0, 0, f.r, '#5fb8ff');
+      const wh = getWorld('fx-whirl');
+      if (wh) {
+        ctx.globalAlpha = a;
+        ctx.scale(1, 0.7);
+        ctx.rotate(-t * 6);
+        drawContain(ctx, wh, 0, 0, f.r * 2.4);
+        ctx.restore();
+        continue;
+      }
       ctx.globalAlpha = a * 0.85;
       ctx.lineCap = 'round';
       for (let i = 0; i < 4; i++) {
@@ -1906,6 +1944,16 @@ function drawFields(ctx: Ctx, game: Game, t: number): void {
         }
         ctx.stroke();
       }
+      ctx.restore();
+      continue;
+    }
+    if (f.kind === 'burn' && getWorld('fx-heat')) {
+      const hi = getWorld('fx-heat')!;
+      ctx.save();
+      ctx.globalAlpha = a * (0.85 + Math.sin(t * 6) * 0.1);
+      const hh = f.r * 2.6;
+      const ww = (hi.naturalWidth / hi.naturalHeight) * hh;
+      for (let x = -ww * 0.1; x < W; x += ww * 0.82) ctx.drawImage(hi, x, f.y - hh / 2, ww, hh);
       ctx.restore();
       continue;
     }
@@ -2031,6 +2079,17 @@ function drawFx(ctx: Ctx, game: Game): void {
         ctx.globalAlpha = 1;
         const bx = f.x + (f.x2! - f.x) * kk;
         const by = f.y + (f.y2! - f.y) * kk - Math.sin(kk * Math.PI) * 40;
+        const bell = f.style === 'bell' ? getWorld('fx-bell') : null;
+        if (bell) {
+          ctx.save();
+          ctx.translate(bx, by);
+          if (f.x2! < f.x) ctx.scale(-1, 1);
+          ctx.rotate(Math.atan2(f.y2! - f.y, Math.abs(f.x2! - f.x)));
+          drawContain(ctx, bell, -8, 0, 44);
+          ctx.restore();
+          if (kk >= 1) { ctx.globalAlpha = 1 - k; circle(ctx, f.x2!, f.y2!, 10 + k * 18, 'rgba(255,240,150,0.5)'); }
+          break;
+        }
         circle(ctx, bx, by, 9, '#3b2228');
         circle(ctx, bx, by, 7.5, '#ffd84d');
         ctx.fillStyle = '#3b2228';
@@ -2183,6 +2242,17 @@ function drawFx(ctx: Ctx, game: Game): void {
         ctx.setLineDash([2, 10]);
         ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.quadraticCurveTo((f.x + f.x2!) / 2, Math.min(f.y, f.y2!) - 140, px, py); ctx.stroke();
         ctx.setLineDash([]);
+        const pim = getWorld('fx-pounce');
+        if (pim) {
+          ctx.save();
+          ctx.translate(px, py);
+          const dx = f.x2! - f.x, dy = f.y2! - f.y;
+          if (dx < 0) ctx.scale(-1, 1);
+          ctx.rotate(Math.max(-0.9, Math.min(0.9, Math.atan2(dy, Math.abs(dx)) * 0.6)));
+          drawContain(ctx, pim, 0, 0, 64);
+          ctx.restore();
+          break;
+        }
         ellipse(ctx, px, py, 18, 13, '#3b2228');
         ellipse(ctx, px, py, 16, 11, '#e2a24e');
         for (const [dx, dy] of [[-6, -3], [4, 2], [8, -5], [-2, 5]]) circle(ctx, px + dx, py + dy, 2.2, '#5a3a1e');
@@ -2253,6 +2323,13 @@ function drawFx(ctx: Ctx, game: Game): void {
         ctx.fillStyle = f.color;
         ctx.fillRect(f.x - f.r / 2, f.y - reach, f.r, reach);
         ctx.globalAlpha = 1 - k;
+        const tor = getWorld('fx-gust');
+        if (tor) {
+          ctx.save();
+          ctx.translate(f.x + Math.sin(k * 20) * 4, f.y - reach);
+          drawContain(ctx, tor, 0, 0, f.r * 1.5);
+          ctx.restore();
+        }
         ctx.strokeStyle = '#ffffff';
         ctx.lineCap = 'round';
         for (let i = 0; i < 5; i++) {
@@ -2265,14 +2342,14 @@ function drawFx(ctx: Ctx, game: Game): void {
       }
       case 'lullaby': {
         // 자장가: 화면 위로 둥실 떠가는 양 구름
-        const sh = getWorld('w-selkirk');
+        const sh = getWorld('fx-sheep') ?? getWorld('w-selkirk');
         ctx.globalAlpha = k < 0.7 ? 0.9 : (1 - k) / 0.3 * 0.9;
         ctx.fillStyle = 'rgba(80,60,140,0.18)';
         ctx.fillRect(0, CONFIG.fieldTop, W, CONFIG.barricadeY - CONFIG.fieldTop);
         for (let i = 0; i < 6; i++) {
           const x = ((i + 0.5) / 6) * W + Math.sin(k * 6 + i) * 14;
           const y = CONFIG.fieldTop + 80 + ((i * 97) % 300) - k * 60;
-          if (sh) drawContain(ctx, sh, x, y, 46);
+          if (sh) drawContain(ctx, sh, x, y, 64);
           else text(ctx, 'Zz', x, y, 20, '#d7c8ff');
         }
         break;

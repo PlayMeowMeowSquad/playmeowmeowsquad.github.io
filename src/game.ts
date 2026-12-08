@@ -233,6 +233,9 @@ export function buildSquad(cats: Record<string, OwnedCat>): SquadEntry[] {
   return [HERO_ID, ...others].map((id) => ({ def: CAT_BY_ID[id], owned: cats[id] }));
 }
 
+/** 발사체 모양별로 맞을 때 뜨는 이펙트 그림 */
+const HIT_IMG: Partial<Record<string, string>> = { yarn: 'fx-yarnhit', coin: 'fx-coin' };
+
 export class Game {
   phase: Phase = 'playing';
   paused = false;
@@ -1694,7 +1697,7 @@ export class Game {
       const near = list.filter((e) => e.y > CONFIG.barricadeY - 160 && Math.abs(e.x - m.x) < 110);
       if (!near.length) return;
       for (const e of near) this.damageEnemy(e, dmg, { src: m.slot, knock: 38, quiet: true });
-      this.fx.push({ kind: 'slam', x: m.x, y: CONFIG.barricadeY - 70, r: 100, t: 0, life: 0.35, color: '#c9c9d6' });
+      this.fx.push({ kind: 'icon', img: 'fx-post', x: m.x, y: CONFIG.barricadeY - 80, r: 46, t: 0, life: 0.4, color: '#c9c9d6' });
       this.sfx('thud');
     } else {
       const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
@@ -1742,6 +1745,7 @@ export class Game {
       if (!t) return false;
       const dmg = m.power * 2.2 * p.dmg * this.dmgMul * (m.ultT > 0 ? ULT_DMG : 1) * (Game.DMG_TUNE[m.def.id] ?? 1);
       this.fx.push({ kind: 'snipe', x: m.x, y: m.y - 46, x2: t.x, y2: t.y, r: 3, t: 0, life: 0.3, color: '#a77bff' });
+      this.fx.push({ kind: 'icon', img: 'fx-shadow', x: t.x, y: t.y - 10, r: 26, t: 0, life: 0.35, color: '#a77bff' });
       this.damageEnemy(t, dmg, { src: m.slot, color: '#d6c8ff' });
       return true;
     }
@@ -1749,7 +1753,7 @@ export class Game {
     // 내 힘 × 그 스킬 계수 × 따라 쓰는 위력. 피해는 내 몫으로 센다
     const ghost: Member = { ...m, def: o.def, weapon: o.weapon, power: m.power * p.dmg * ((Game.DMG_TUNE[m.def.id] ?? 1) / (Game.DMG_TUNE[o.def.id] ?? 1)), stacks: o.stacks };
     const ok = this.fireInner(ghost, op);
-    if (ok) this.fx.push({ kind: 'poof', x: m.x, y: m.y - 50, r: 34, t: 0, life: 0.45, color: '#a77bff' });
+    if (ok) this.fx.push({ kind: 'icon', img: 'fx-shadow', x: m.x + 34, y: m.y - 70, r: 38, t: 0, life: 0.55, color: '#a77bff' });
     return ok;
   }
 
@@ -1774,7 +1778,7 @@ export class Game {
     const pb = e.pop;
     if (!pb) return;
     e.pop = null;
-    this.fx.push({ kind: 'icon', img: 'w-manx', x: e.x, y: e.y, r: pb.r * 0.6, t: 0, life: 0.4, color: '#cfe8ff' });
+    this.fx.push({ kind: 'icon', img: 'fx-bubble', x: e.x, y: e.y, r: pb.r * 0.85, t: 0, life: 0.4, color: '#cfe8ff' });
     this.fx.push({ kind: 'ring', x: e.x, y: e.y, r: pb.r, t: 0, life: 0.4, color: '#cfe8ff' });
     this.sfx('pop');
     for (const o of this.enemies) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.y - e.y) <= pb.r + o.def.size * 0.5) this.damageEnemy(o, pb.dmg, { src: pb.src, quiet: true, color: '#cfe8ff' });
@@ -1874,6 +1878,7 @@ export class Game {
         const range = p.range ?? 120;
         const hits = list.filter((e) => e.y >= CONFIG.barricadeY - range && !e.def.flying);
         this.fx.push({ kind: 'quake', x: W / 2, y: CONFIG.barricadeY, r: range, t: 0, life: 0.5, color });
+        for (const qx of [W * 0.2, W * 0.5, W * 0.8]) this.fx.push({ kind: 'icon', img: 'fx-quake', x: qx, y: CONFIG.barricadeY - range * 0.35, r: Math.min(90, range * 0.6), t: 0, life: 0.5, color });
         this.shake = Math.max(this.shake, 0.2);
         for (const e of hits) this.damageEnemy(e, dmg, { stun: p.stun, quiet: true, src: m.slot });
         return true;
@@ -1902,7 +1907,9 @@ export class Game {
           prev = x;
           any = true;
           this.fx.push({ kind: 'beam', x, y: CONFIG.barricadeY - 10, y2: 0, r: p.width ?? 30, t: 0, life: 0.4, color });
-          for (const e of list) if (Math.abs(e.x - x) <= (p.width ?? 30) / 2 + e.def.size * 0.6) this.damageEnemy(e, dmg, { color: '#e6d6ff', src: m.slot });
+          let ly = -1;
+          for (const e of list) if (Math.abs(e.x - x) <= (p.width ?? 30) / 2 + e.def.size * 0.6) { ly = Math.max(ly, e.y); this.damageEnemy(e, dmg, { color: '#e6d6ff', src: m.slot }); }
+          if (ly > 0) this.fx.push({ kind: 'icon', img: 'fx-laser', x: x - 14, y: ly - 12, r: 30, t: 0, life: 0.35, color });
         }
         return any;
       }
@@ -1973,6 +1980,7 @@ export class Game {
         if (this.shield >= cap) return false;
         this.shield = Math.min(cap, this.shield + this.maxHp * (p.shield ?? 0.06));
         this.fx.push({ kind: 'shield', x: W / 2, y: CONFIG.barricadeY, r: W / 2, t: 0, life: 0.7, color });
+        this.fx.push({ kind: 'icon', img: 'fx-dome', x: m.x, y: CONFIG.barricadeY - 40, r: 80, t: 0, life: 0.6, color });
         this.sfx('shield');
         return true;
       }
@@ -2013,7 +2021,7 @@ export class Game {
         const hard = list.filter((e) => e.def.armor || e.shield || e.def.boss);
         const t = hard.length ? hard.reduce((a, b) => (b.y > a.y ? b : a)) : this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
         if (!t) return false;
-        this.fx.push({ kind: 'icon', img: 'fx-claw', x: t.x, y: t.y - t.def.size * 0.3, r: 30 + (p.radius ?? 40) * 0.3, t: 0, life: 0.35, color });
+        this.fx.push({ kind: 'icon', img: 'fx-file', x: t.x, y: t.y - t.def.size * 0.3, r: 32 + (p.radius ?? 40) * 0.3, t: 0, life: 0.35, color });
         for (const e of list) {
           if (Math.hypot(e.x - t.x, e.y - t.y) > (p.radius ?? 40) + e.def.size * 0.5) continue;
           const hardOne = !!(e.def.armor || e.shield || e.def.boss);
@@ -2030,7 +2038,7 @@ export class Game {
         if (!tg.length) return false;
         for (const t of tg) {
           this.fx.push({ kind: 'pounce', x: ox, y: oy, x2: t.x, y2: t.y, r: 26, t: 0, life: 0.3, color });
-          this.fx.push({ kind: 'icon', img: 'w-mau', x: t.x, y: t.y - 10, r: 22, t: 0, life: 0.3, color });
+          this.fx.push({ kind: 'icon', img: 'fx-swat', x: t.x, y: t.y - 10, r: 32, t: 0, life: 0.3, color });
           this.damageEnemy(t, dmg * (t.def.flying ? 3 : 1), { src: m.slot, color: '#ffd0d0' });
         }
         return true;
@@ -2039,7 +2047,7 @@ export class Game {
         const range = p.range ?? 150;
         const hits = list.filter((e) => e.y >= CONFIG.barricadeY - range);
         if (!hits.length) return false;
-        this.fx.push({ kind: 'icon', img: 'w-lykoi', x: m.x, y: m.y - 120, r: 34, t: 0, life: 0.7, color });
+        this.fx.push({ kind: 'icon', img: 'fx-moon', x: m.x, y: m.y - 120, r: 44, t: 0, life: 0.7, color });
         this.fx.push({ kind: 'quake', x: W / 2, y: CONFIG.barricadeY, r: range, t: 0, life: 0.5, color: '#ffe08a' });
         for (const e of hits) {
           this.damageEnemy(e, dmg, { src: m.slot, quiet: true, color: '#ffe08a' });
@@ -2082,7 +2090,7 @@ export class Game {
         if (!c) return false;
         const r = p.radius ?? 60;
         const roll = Math.floor(Math.random() * 4);
-        this.fx.push({ kind: 'icon', img: 'w-devon', x: c.x, y: c.y - 30, r: 26, t: 0, life: 0.5, color });
+        this.fx.push({ kind: 'icon', img: 'fx-jack', x: c.x, y: c.y - 30, r: 38, t: 0, life: 0.5, color });
         const near = list.filter((e) => Math.hypot(e.x - c.x, e.y - c.y) <= r + e.def.size * 0.5);
         if (roll === 0) {
           // 폭발
@@ -2125,6 +2133,7 @@ export class Game {
         if (!c) return false;
         const r = p.radius ?? 75;
         this.fx.push({ kind: 'dirt', x: c.x, y: c.y, r: r * 0.8, t: 0, life: 0.55, color: '#d8b878' });
+        this.fx.push({ kind: 'icon', img: 'fx-sand', x: c.x, y: c.y, r: r * 0.85, t: 0, life: 0.5, color: '#d8b878' });
         for (const e of list) {
           if (Math.hypot(e.x - c.x, e.y - c.y) > r + e.def.size * 0.5) continue;
           this.damageEnemy(e, dmg, { src: m.slot, quiet: true, color: '#e8d0a0' });
@@ -2146,7 +2155,7 @@ export class Game {
         if (!t) return false;
         const extra = Math.min(t.maxHp * (p.pct ?? 0.04), dmg * 8);
         this.fx.push({ kind: 'pounce', x: ox, y: oy, x2: t.x, y2: t.y, r: 30, t: 0, life: 0.3, color });
-        this.fx.push({ kind: 'icon', img: 'w-pixiebob', x: t.x, y: t.y - t.def.size * 0.4, r: 22 + t.def.size * 0.4, t: 0, life: 0.35, color });
+        this.fx.push({ kind: 'icon', img: 'fx-chomp', x: t.x, y: t.y - t.def.size * 0.3, r: 26 + t.def.size * 0.45, t: 0, life: 0.35, color });
         this.damageEnemy(t, dmg + extra, { src: m.slot, color: '#ffcfb0' });
         return true;
       }
@@ -2166,7 +2175,7 @@ export class Game {
         for (const t of tg) {
           t.markT = p.dur ?? 6;
           t.markAmt = p.mark ?? 0.35;
-          this.fx.push({ kind: 'icon', img: 'w-burmilla', x: t.x, y: t.y - t.def.size * 0.5, r: 24 + t.def.size * 0.3, t: 0, life: 0.45, color });
+          this.fx.push({ kind: 'icon', img: 'fx-stamp', x: t.x, y: t.y - t.def.size * 0.5, r: 26 + t.def.size * 0.3, t: 0, life: 0.45, color });
           this.damageEnemy(t, dmg, { src: m.slot, color: '#ff9ab0' });
         }
         return true;
@@ -2177,7 +2186,7 @@ export class Game {
         if (!free.length) return false;
         for (const t of free.slice(0, n)) {
           t.pop = { dmg: dmg * 1.6, r: p.radius ?? 60, src: m.slot, t: 4 };
-          this.fx.push({ kind: 'icon', img: 'w-manx', x: t.x, y: t.y, r: 18, t: 0, life: 0.3, color });
+          this.fx.push({ kind: 'icon', img: 'fx-bubble', x: t.x, y: t.y, r: 22, t: 0, life: 0.3, color });
           this.damageEnemy(t, dmg * 0.4, { src: m.slot, quiet: true, color: '#cfe8ff' });
         }
         return true;
@@ -2187,7 +2196,7 @@ export class Game {
         const hits = list.filter((e) => e.y >= CONFIG.barricadeY - range && !e.def.flying);
         if (!hits.length) return false;
         this.fx.push({ kind: 'quake', x: W / 2, y: CONFIG.barricadeY, r: range, t: 0, life: 0.45, color: '#ffb36b' });
-        this.fx.push({ kind: 'icon', img: 'w-himalayan', x: m.x, y: CONFIG.barricadeY - 30, r: 40, t: 0, life: 0.4, color });
+        this.fx.push({ kind: 'icon', img: 'fx-tail', x: m.x, y: CONFIG.barricadeY - 50, r: 64, t: 0, life: 0.4, color });
         for (const e of hits) {
           const close = 1 - Math.max(0, Math.min(1, (CONFIG.barricadeY - e.y) / range));
           this.damageEnemy(e, dmg * (0.6 + close * 0.9), { src: m.slot, knock: p.knock, quiet: true, color: '#ffd0a0' });
@@ -2224,6 +2233,7 @@ export class Game {
           this.fx.push({ kind: 'icon', img: 'w-singapura', x: o.x, y: o.y - 100, r: 14, t: 0, life: 0.5, color });
         }
         this.fx.push({ kind: 'ring', x: m.x, y: m.y - 40, r: 60, t: 0, life: 0.45, color: '#ffcf5a' });
+        this.fx.push({ kind: 'icon', img: 'fx-bowl', x: m.x, y: m.y - 110, r: 34, t: 0, life: 0.5, color: '#ffcf5a' });
         return true;
       }
       case 'stack': {
@@ -2254,7 +2264,8 @@ export class Game {
         s.y = s.sy! + (s.ty! - s.sy!) * k - (s.style === 'cup' ? 0 : Math.sin(k * Math.PI) * 140);
         if (k >= 1) {
           s.done = true;
-          this.fx.push({ kind: 'boom', x: s.tx!, y: s.ty!, r: s.radius * 0.9, t: 0, life: 0.45, color: '#ffb347' });
+          if (s.style === 'cup') this.fx.push({ kind: 'icon', img: 'fx-crash', x: s.tx!, y: s.ty! - 10, r: s.radius * 0.95, t: 0, life: 0.45, color: s.color });
+          else this.fx.push({ kind: 'boom', x: s.tx!, y: s.ty!, r: s.radius * 0.9, t: 0, life: 0.45, color: '#ffb347' });
           this.sfx('boom');
           for (const e of list) if (!e.dead && Math.hypot(e.x - s.tx!, e.y - s.ty!) <= s.radius + e.def.size * 0.5) this.damageEnemy(e, s.dmg, { src: s.src });
         }
@@ -2375,7 +2386,10 @@ export class Game {
           s.hit.add(e.uid);
           this.damageEnemy(e, s.dmg, { crit: s.crit, src: s.src });
           this.fx.push({ kind: 'spark', x: s.x, y: s.y, r: 14 + s.radius, t: 0, life: 0.18, color: s.color });
+          const hitImg = HIT_IMG[s.style ?? ''];
+          if (hitImg && s.radius >= 6) this.fx.push({ kind: 'icon', img: hitImg, x: s.x, y: s.y, r: 14 + s.radius * 1.2, t: 0, life: 0.28, color: s.color });
           if (s.split) {
+            this.fx.push({ kind: 'icon', img: 'fx-kibble', x: e.x, y: e.y, r: 34, t: 0, life: 0.35, color: s.color });
             // 사료알로 흩어짐: 맞은 적 주변 위쪽으로 부채꼴
             const n = s.split;
             for (let j = 0; j < n; j++) {
@@ -2397,7 +2411,8 @@ export class Game {
       const trig = this.enemies.some((e) => !e.dead && !e.def.flying && Math.hypot(e.x - mn.x, e.y - mn.y) <= mn.r * 0.55 + e.def.size * 0.5);
       if (!trig) continue;
       mn.t = -1;
-      this.fx.push({ kind: 'boom', x: mn.x, y: mn.y, r: mn.r * 0.9, t: 0, life: 0.45, color: '#ffb347' });
+      this.fx.push({ kind: 'boom', x: mn.x, y: mn.y, r: mn.r * 0.7, t: 0, life: 0.45, color: '#ffb347' });
+      this.fx.push({ kind: 'icon', img: 'fx-hairball', x: mn.x, y: mn.y - 6, r: mn.r * 0.85, t: 0, life: 0.45, color: '#c8834e' });
       this.sfx('boom');
       for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - mn.x, e.y - mn.y) <= mn.r + e.def.size * 0.5) this.damageEnemy(e, mn.dmg, { src: mn.src, knock: 20 });
     }
@@ -2420,7 +2435,7 @@ export class Game {
         }
         if (f.t >= f.life) {
           this.fx.push({ kind: 'boom', x: f.x, y: f.y, r: f.r * 0.8, t: 0, life: 0.45, color: '#7ec8ff' });
-          this.fx.push({ kind: 'icon', img: 'w-turkishvan', x: f.x, y: f.y, r: f.r * 0.7, t: 0, life: 0.4, color: '#7ec8ff' });
+          this.fx.push({ kind: 'icon', img: 'fx-splash', x: f.x, y: f.y, r: f.r * 0.8, t: 0, life: 0.4, color: '#7ec8ff' });
           this.sfx('splash');
           for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - f.x, e.y - f.y) <= f.r * 0.9 + e.def.size * 0.5) this.damageEnemy(e, f.dmg * 6, { src: f.src, knock: 20, color: '#bfe8ff' });
         }
@@ -2450,6 +2465,7 @@ export class Game {
           this.sfx('scratch');
         } else {
           this.fx.push({ kind: 'slam', x: s.x, y: s.y, r: s.r, t: 0, life: 0.5, color: '#9b7350' });
+          this.fx.push({ kind: 'icon', img: 'fx-bigpaw', x: s.x, y: s.y - s.r * 0.25, r: s.r * 0.85, t: 0, life: 0.5, color: '#9b7350' });
           this.fx.push({ kind: 'boom', x: s.x, y: s.y, r: s.r * 0.7, t: 0, life: 0.45, color: '#ffb347' });
           this.sfx('boom');
           this.shake = Math.max(this.shake, 0.25);
