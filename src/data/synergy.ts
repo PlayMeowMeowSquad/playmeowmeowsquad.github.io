@@ -13,27 +13,27 @@ export interface SynergyDef {
 export const SYNERGIES: SynergyDef[] = [
   {
     id: 'kosho', name: '코숏 패밀리', icon: '🏠', color: '#ffb347',
-    members: ['cheese', 'godeungeo', 'huindungi', 'chaos', 'cheesetabby', 'tuxedo', 'samsaek', 'cow'],
+    members: ['cheese', 'godeungeo', 'huindungi', 'chaos', 'cheesetabby', 'tuxedo', 'samsaek', 'cow', 'whitemackerel', 'mustache'],
     tiers: [[2, 0.1, '모든 고양이 공격력 +10%'], [4, 0.25, '모든 고양이 공격력 +25%']],
   },
   {
     id: 'fluffy', name: '복슬복슬', icon: '☁️', color: '#bfe6ff',
-    members: ['huindungi', 'persian', 'mainecoon', 'norwegian', 'ragdoll'],
+    members: ['huindungi', 'persian', 'mainecoon', 'norwegian', 'ragdoll', 'selkirk', 'himalayan', 'lioncut'],
     tiers: [[2, 0.006, '바리케이드가 1초마다 0.6% 회복'], [3, 0.015, '바리케이드가 1초마다 1.5% 회복']],
   },
   {
     id: 'hunter', name: '사냥꾼', icon: '🎯', color: '#7dff9a',
-    members: ['tuxedo', 'russianblue', 'siamese', 'americanshort', 'bengal', 'abyssinian'],
+    members: ['tuxedo', 'russianblue', 'siamese', 'americanshort', 'bengal', 'abyssinian', 'mau', 'pixiebob', 'toyger', 'bombay'],
     tiers: [[2, 0.12, '공격 속도 +12%'], [3, 0.25, '공격 속도 +25%']],
   },
   {
     id: 'guard', name: '수호대', icon: '🛡️', color: '#c9c9ff',
-    members: ['godeungeo', 'scottish', 'mainecoon', 'ragdoll', 'samsaek', 'persian'],
+    members: ['godeungeo', 'scottish', 'mainecoon', 'ragdoll', 'samsaek', 'persian', 'britgold', 'whitemackerel', 'lykoi', 'singapura'],
     tiers: [[2, 0.1, '바리케이드가 받는 피해 -10%'], [3, 0.2, '바리케이드가 받는 피해 -20%']],
   },
   {
     id: 'rush', name: '돌격대', icon: '⚡', color: '#ff8fb4',
-    members: ['chaos', 'cheesetabby', 'munchkin', 'cow', 'norwegian', 'sphynx'],
+    members: ['chaos', 'cheesetabby', 'munchkin', 'cow', 'norwegian', 'sphynx', 'turkishvan', 'manx', 'curl', 'devon', 'havana', 'bobtail', 'burmilla', 'snowshoe'],
     tiers: [[2, 0.2, '필살기 대기 시간 -20%'], [3, 0.35, '필살기 대기 시간 -35%']],
   },
 ];

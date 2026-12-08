@@ -91,5 +91,8 @@ export const CAT_VS: Record<string, Family> = {
   godeungeo: 'beast', samsaek: 'beast', scottish: 'beast', cow: 'beast', americanshort: 'beast',
   russianblue: 'flyer', persian: 'flyer', siamese: 'flyer', norwegian: 'flyer', ragdoll: 'flyer',
   tuxedo: 'heavy', munchkin: 'heavy', mainecoon: 'heavy', bengal: 'heavy',
+  havana: 'heavy', pixiebob: 'heavy', burmilla: 'heavy', lioncut: 'beast',
+  mau: 'flyer', bobtail: 'beast', devon: 'beast', toyger: 'beast', turkishvan: 'bug', manx: 'bug', mustache: 'bug', snowshoe: 'bug',
+  britgold: 'bug', himalayan: 'beast', whitemackerel: 'beast', curl: 'flyer', lykoi: 'beast', bombay: 'flyer',
 };
 export const VS_BONUS = 0.3;

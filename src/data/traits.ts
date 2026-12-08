@@ -25,6 +25,9 @@ export const DEFAULT_TRAIT: Record<string, TraitId> = {
   samsaek: 'sweetie', russianblue: 'scaredy', scottish: 'sleepy', munchkin: 'foodie', persian: 'sleepy', mainecoon: 'sleepy',
   siamese: 'hunter', cow: 'foodie', americanshort: 'scaredy', abyssinian: 'hunter', norwegian: 'sleepy', ragdoll: 'sweetie',
   bengal: 'hunter', sphynx: 'scaredy',
+  bombay: 'hunter', havana: 'foodie', mau: 'hunter', lykoi: 'scaredy', turkishvan: 'sweetie', bobtail: 'sweetie', selkirk: 'sleepy',
+  devon: 'foodie', curl: 'scaredy', whitemackerel: 'foodie', britgold: 'sleepy', pixiebob: 'hunter', mustache: 'foodie', burmilla: 'sweetie',
+  manx: 'scaredy', himalayan: 'sleepy', toyger: 'hunter', snowshoe: 'scaredy', singapura: 'foodie', lioncut: 'sleepy',
 };
 export function traitOf(id: string, saved?: Record<string, TraitId>): TraitDef {
   return TRAITS[saved?.[id] ?? DEFAULT_TRAIT[id] ?? 'sweetie'];
