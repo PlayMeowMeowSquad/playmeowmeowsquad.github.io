@@ -298,5 +298,305 @@
    0.239,
    0.3
   ]
+ },
+ "bombay": {
+  "full": "bombay-full.jpg",
+  "face": "bombay-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "bombay-back.webp",
+  "fullFocus": [
+   0.499,
+   0.422,
+   0.327
+  ]
+ },
+ "havana": {
+  "full": "havana-full.jpg",
+  "face": "havana-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "havana-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "mau": {
+  "full": "mau-full.jpg",
+  "face": "mau-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "mau-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "lykoi": {
+  "full": "lykoi-full.jpg",
+  "face": "lykoi-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "lykoi-back.webp",
+  "fullFocus": [
+   0.5,
+   0.357,
+   0.327
+  ]
+ },
+ "turkishvan": {
+  "full": "turkishvan-full.jpg",
+  "face": "turkishvan-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "turkishvan-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "bobtail": {
+  "full": "bobtail-full.jpg",
+  "face": "bobtail-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "bobtail-back.webp",
+  "fullFocus": [
+   0.5,
+   0.332,
+   0.327
+  ]
+ },
+ "selkirk": {
+  "full": "selkirk-full.jpg",
+  "face": "selkirk-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "selkirk-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "devon": {
+  "full": "devon-full.jpg",
+  "face": "devon-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "devon-back.webp",
+  "fullFocus": [
+   0.5,
+   0.349,
+   0.327
+  ]
+ },
+ "curl": {
+  "full": "curl-full.jpg",
+  "face": "curl-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "curl-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "whitemackerel": {
+  "full": "whitemackerel-full.jpg",
+  "face": "whitemackerel-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "whitemackerel-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "britgold": {
+  "full": "britgold-full.jpg",
+  "face": "britgold-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "britgold-back.webp",
+  "fullFocus": [
+   0.5,
+   0.349,
+   0.327
+  ]
+ },
+ "pixiebob": {
+  "full": "pixiebob-full.jpg",
+  "face": "pixiebob-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "pixiebob-back.webp",
+  "fullFocus": [
+   0.5,
+   0.332,
+   0.327
+  ]
+ },
+ "mustache": {
+  "full": "mustache-full.jpg",
+  "face": "mustache-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "mustache-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "burmilla": {
+  "full": "burmilla-full.jpg",
+  "face": "burmilla-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "burmilla-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "manx": {
+  "full": "manx-full.jpg",
+  "face": "manx-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "manx-back.webp",
+  "fullFocus": [
+   0.5,
+   0.332,
+   0.327
+  ]
+ },
+ "himalayan": {
+  "full": "himalayan-full.jpg",
+  "face": "himalayan-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "himalayan-back.webp",
+  "fullFocus": [
+   0.499,
+   0.332,
+   0.327
+  ]
+ },
+ "toyger": {
+  "full": "toyger-full.jpg",
+  "face": "toyger-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "toyger-back.webp",
+  "fullFocus": [
+   0.5,
+   0.332,
+   0.327
+  ]
+ },
+ "snowshoe": {
+  "full": "snowshoe-full.jpg",
+  "face": "snowshoe-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "snowshoe-back.webp",
+  "fullFocus": [
+   0.5,
+   0.332,
+   0.327
+  ]
+ },
+ "singapura": {
+  "full": "singapura-full.jpg",
+  "face": "singapura-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "singapura-back.webp",
+  "fullFocus": [
+   0.5,
+   0.375,
+   0.327
+  ]
+ },
+ "lioncut": {
+  "full": "lioncut-full.jpg",
+  "face": "lioncut-face.jpg",
+  "faceFocus": [
+   0.5,
+   0.5,
+   0.4
+  ],
+  "back": "lioncut-back.webp",
+  "fullFocus": [
+   0.5,
+   0.332,
+   0.327
+  ]
  }
 }
