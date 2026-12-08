@@ -799,6 +799,7 @@ export class Menu {
         if (!this.resetArmed) { this.resetArmed = true; this.openSettings(); break; }
         this.save = resetSave();
         this.resetArmed = false;
+        this.tab = 'battle';
         this.closeModal();
         this.commit();
         this.toast('처음부터 다시 시작해요');
@@ -1022,9 +1023,10 @@ export class Menu {
     const s = this.save;
     const pl = playerLevel(s.exp);
     // 하단 메뉴는 4개: 홈 · 고양이 · 상점 · 보상 (아직 안 열린 건 숨김)
-    const tabs = ([['battle', iconHtml('ui-home', '🏠', 'tab-img'), '홈'], ['cats', iconHtml('tab-cats', '🐱', 'tab-img'), '고양이'], ['shop', iconHtml('tab-shop', '🏪', 'tab-img'), '상점'], ['rewards', iconHtml('ui-gift', '🎁', 'tab-img'), '보상']] as [Tab, string, string][])
-      .filter(([id]) => id === 'battle' || has(s, id === 'cats' ? 'cats' : id === 'shop' ? 'shop' : 'rewards'));
     const activeTab: Tab = this.tab === 'map' ? 'battle' : this.tab === 'bag' ? 'cats' : this.tab;
+    const tabs = ([['battle', iconHtml('ui-home', '🏠', 'tab-img'), '홈'], ['cats', iconHtml('tab-cats', '🐱', 'tab-img'), '고양이'], ['shop', iconHtml('tab-shop', '🏪', 'tab-img'), '상점'], ['rewards', iconHtml('ui-gift', '🎁', 'tab-img'), '보상']] as [Tab, string, string][])
+      // 아직 안 열린 탭이라도 지금 보고 있는 탭은 보여 준다 (홈의 '함께 싸울 고양이'로 들어왔을 때 홈으로 돌아갈 길이 없던 문제)
+      .filter(([id]) => id === 'battle' || id === activeTab || has(s, id === 'cats' ? 'cats' : id === 'shop' ? 'shop' : 'rewards'));
     const freeReady = s.freeDay !== today();
     const rewardDot = canAttend(s) || dailyPending(s) || napPending(s).coins >= napRate(s);
     const growDot = has(s, 'cats') && smartCount(s) > 0;
