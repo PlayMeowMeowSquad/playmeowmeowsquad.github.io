@@ -510,7 +510,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
   },
   singapura: {
     kind: 'haste', fx: 'bowl', icon: '⏰', color: '#ffcf5a',
-    base: { interval: 4.5, dmg: 0, buff: 0.3 },
+    base: { interval: 3.5, dmg: 0, buff: 0.3 },
     intro: '빈 밥그릇을 두드려 동료들을 재촉한다. 다른 고양이의 다음 공격이 30% 빨리 찾아온다. 틈틈이 사료알을 던진다.',
     mods: [
       m('loud', '더 시끄럽게', '재촉 효과 +10%', 3, { buff: 0.1 }),
