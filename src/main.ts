@@ -49,6 +49,12 @@ let game: Game | null = null;
 let reward: RewardView | null = null;
 
 const menu = new Menu(save, requestBattle);
+// 설정의 '진행 상황 초기화': 여기 저장·대장·하던 전투도 함께 비운다 (집·고양이가 예전 것으로 남던 문제)
+menu.onReset = (fresh) => {
+  save = fresh;
+  setHero(save.heroId ?? 'cheese', save.heroName);
+  clearSnap();
+};
 
 /** 지금 전투를 다시 만들 때 필요한 정보 (이어하기 저장용) */
 let battleArg = '';

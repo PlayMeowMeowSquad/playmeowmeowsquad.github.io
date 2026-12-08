@@ -146,6 +146,8 @@ export class Menu {
   private bagFilter: 'all' | Slot = 'all';
   private bagTab: 'equip' | 'mat' = 'equip';
   private resetArmed = false;
+  /** 진행 초기화 뒤 main의 저장도 새것으로 바꾸게 알린다 (안 그러면 전투가 예전 저장으로 돌아간다) */
+  onReset: ((save: SaveData) => void) | null = null;
   /** 이메일 로그인으로 받아 온, 아직 적용하지 않은 저장 */
   private pendingRemote: SaveData | null = null;
   private takenEmail = '';
@@ -800,6 +802,7 @@ export class Menu {
         this.save = resetSave();
         this.resetArmed = false;
         this.tab = 'battle';
+        this.onReset?.(this.save);
         this.closeModal();
         this.commit();
         this.toast('처음부터 다시 시작해요');
