@@ -30,7 +30,7 @@ export interface StageDef {
   early: Mix;
   late: Mix;
   bursts: Burst[];
-  boss?: { kind: EnemyKind; count: number; with?: EnemyKind };
+  boss?: { kind: EnemyKind; count: number; with?: EnemyKind; /** 함께 나오는 보스·불러낸 보스의 공격력 배율 (기본 1) */ sideAtk?: number };
   /** 바리케이드 기본 체력 */
   baseHp: number;
   reward: { coins: number; tuna: number };
@@ -109,7 +109,7 @@ const RAW: Raw[] = [
     bursts: [b(70, 'wasp', 100), b(150, 'centipede', 80), b(220, 'beetle', 40)] },
   { area: 'garden', name: '[보스] 쥐 황제의 친정', mul: 40.9, duration: 270, rate: [9.0, 19.0], baseHp: 1050,
     early: { mouse: 3, shieldmouse: 1.5, mole: 1.5 }, late: { shieldmouse: 1.5, beetle: 1.2, mole: 1.5, frog: 2, pigeon: 2, slingrat: 1.5, bombmole: 0.8, webmage: 0.7 },
-    bursts: [b(80, 'mouse', 90), b(160, 'mole', 50), b(240, 'beetle', 48)], boss: { kind: 'ratemperor', count: 1, with: 'ratking' } },
+    bursts: [b(80, 'mouse', 90), b(160, 'mole', 50), b(240, 'beetle', 48)], boss: { kind: 'ratemperor', count: 1, with: 'ratking', sideAtk: 0.6 } },
 ];
 
 export const STAGES: StageDef[] = RAW.map((s, i) => ({

@@ -68,8 +68,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     summon: { kind: 'frog', every: 10, count: 3 } },
   crowboss: { id: 'crowboss', name: '까마귀 선장', hp: 3300, atk: 45, speed: 22, atkInterval: 1.2, size: 40, xp: 50, color: '#2a2a34', accent: '#c83030', boss: true, flying: true,
     summon: { kind: 'pigeon', every: 9, count: 2 } },
-  ratemperor: { id: 'ratemperor', name: '쥐 황제', hp: 7000, atk: 80, speed: 10, atkInterval: 2, size: 46, xp: 80, color: '#6a5878', accent: '#ffd84d', boss: true,
-    summon: { kind: 'ratking', every: 24, count: 1 }, meteor: { every: 6, dmg: 1.4 } },
+  ratemperor: { id: 'ratemperor', name: '쥐 황제', hp: 7000, atk: 45, speed: 10, atkInterval: 2, size: 46, xp: 80, color: '#6a5878', accent: '#ffd84d', boss: true,
+    summon: { kind: 'ratking', every: 24, count: 1 }, meteor: { every: 6, dmg: 1.0 } },
   spiderqueen: { id: 'spiderqueen', name: '거미 여왕', hp: 3600, atk: 34, speed: 12, atkInterval: 1.8, size: 40, xp: 50, color: '#2e2440', accent: '#c890ff', boss: true, range: 210,
     summon: { kind: 'spider', every: 9, count: 2 } },
 };
