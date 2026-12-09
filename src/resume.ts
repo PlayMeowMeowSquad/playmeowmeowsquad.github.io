@@ -2,6 +2,7 @@
 import { store } from './store';
 import { CATS } from './data/cats';
 import { ENEMIES } from './data/enemies';
+import { FEATS } from './data/challenge';
 import type { Game } from './game';
 
 const KEY = 'catwar.battle';
@@ -16,6 +17,8 @@ function refTable(): Map<object, string> {
   const m = new Map<object, string>();
   for (const [k, d] of Object.entries(ENEMIES)) m.set(d, `E:${k}`);
   for (const c of CATS) { m.set(c, `C:${c.id}`); m.set(c.weapon, `W:${c.id}`); }
+  // 도전 과제는 판정 함수(check)를 들고 있어서 JSON 으로 저장하면 함수가 사라진다 → 이름으로 다시 연결
+  for (const f of FEATS) m.set(f, `F:${f.id}`);
   return m;
 }
 
@@ -59,6 +62,7 @@ export function applySnap(g: Game, snap: BattleSnap): boolean {
   const byRef = new Map<string, unknown>();
   for (const [k, d] of Object.entries(ENEMIES)) byRef.set(`E:${k}`, d);
   for (const c of CATS) { byRef.set(`C:${c.id}`, c); byRef.set(`W:${c.id}`, c.weapon); }
+  for (const f of FEATS) byRef.set(`F:${f.id}`, f);
   try {
     const data = JSON.parse(snap.state, (_k, v) => {
       if (v && typeof v === 'object') {

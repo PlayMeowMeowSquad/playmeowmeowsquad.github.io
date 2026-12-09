@@ -782,14 +782,14 @@ export class Game {
   private finish(victory: boolean): void {
     this.phase = victory ? 'victory' : 'defeat';
     this.result = null;
+    // 결과부터 최소한으로 채워 둔다: 아래 계산 중 무엇이 오류를 내도 결과 화면이 '빈 결과'로 깨지지 않게
+    this.ensureResult();
     this.sfx(victory ? 'win' : 'lose');
     this.choice = null;
-    if (victory && this.feat) this.featDone = this.feat.check({ thiefSeen: this.thiefDone, thiefLost: this.thiefLost, rallyUses: this.rallyUses, awakens: this.awakens, maxCombo: this.maxCombo, minHp: this.minHpRatio, bellUsed: this.bellUsed, timeSaved: this.timeSaved });
+    if (victory && typeof this.feat?.check === 'function') this.featDone = this.feat.check({ thiefSeen: this.thiefDone, thiefLost: this.thiefLost, rallyUses: this.rallyUses, awakens: this.awakens, maxCombo: this.maxCombo, minHp: this.minHpRatio, bellUsed: this.bellUsed, timeSaved: this.timeSaved });
     if (victory && this.timeSaved > 1) { this.ffCoins = Math.round(this.timeSaved * this.stage.reward.coins / 300); this.bonusCoins += this.ffCoins; }
     if (victory && this.weather.id === 'fishparty') this.bonusCoins += Math.round(this.stage.reward.coins * 0.3);
     if (victory && this.heatMax > 0) this.bonusCoins += Math.round(this.stage.reward.coins * 0.15 * this.heatMax);
-    // 결과부터 최소한으로 채워 둔다: 아래 계산 중 무엇이 오류를 내도 결과 화면이 '빈 결과'로 깨지지 않게
-    this.ensureResult();
     const ratio = this.hp / this.maxHp;
     const stars = !victory ? 0 : ratio >= 0.7 ? 3 : ratio >= 0.35 ? 2 : 1;
     this.result = { victory, stars, kills: this.kills, time: this.time, progress: this.progress, discovered: [...this.discovered], bonusCoins: this.bonusCoins, challenge: this.challenge, feat: this.feat?.id, featDone: this.featDone, minHp: this.minHpRatio, comeback: victory && this.bellUsed, awakens: this.awakens, startWave: this.startWave, hell: !!this.stage.hell, heat: this.heatMax, maxCombo: this.maxCombo, ffCoins: this.ffCoins, thiefLost: this.thiefLost, joined: this.squad.filter((m) => m.level > 0).map((m) => m.def.id), mvp: [...this.squad].sort((a, b) => b.dealt - a.dealt)[0]?.def.id, dealt: Object.fromEntries(this.squad.filter((m) => m.level > 0).map((m) => [m.def.id, Math.round(m.dealt)])), wave: this.stage.endless ? this.wave : undefined };
