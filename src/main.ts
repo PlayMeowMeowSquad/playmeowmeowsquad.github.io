@@ -485,6 +485,7 @@ function frameBody(now: number): void {
     // 효과음 하나가 오류를 내도 목록은 꼭 비운다: 안 비우면 매 프레임 같은 오류가 나서 그림이 그 자리에 멈춘다
     for (const ev of g.events.splice(0)) { try { sound.play(ev); } catch (err) { reportError(err); } }
     adsGameplay(g.phase === 'playing' && !g.paused && !g.choice);
+    g.ensureResult();
     if (g.phase === 'defeat' && !reward && !adPending && !reviveAsked && !g.tutorial) { reviveAsked = true; offerRevive(g); }
     if (g.phase !== 'playing' && !reward && !adPending) {
       clearSnap();
