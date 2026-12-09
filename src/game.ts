@@ -968,7 +968,11 @@ export class Game {
         const kinds: EnemyKind[] = [];
         for (let i = 0; i < st.boss.count; i++) kinds.push(st.boss.kind);
         if (st.boss.with) kinds.push(st.boss.with);
-        kinds.forEach((kd, i) => this.spawn(kd, W / 2 + (i - (kinds.length - 1) / 2) * 180, CONFIG.fieldTop - 40));
+        kinds.forEach((kd, i) => {
+          const e = this.spawn(kd, W / 2 + (i - (kinds.length - 1) / 2) * 180, CONFIG.fieldTop - 40);
+          // 곁다리 보스는 주인공 보스보다 약하게 때린다 (둘이 같이 때리면 한두 방에 무너지지 않게)
+          if (i >= st.boss!.count) e.atk *= st.boss!.sideAtk ?? 1;
+        });
         this.bossIntro = { kinds: [...new Set(kinds)], at: this.time };
         this.banner = { text: `👑 ${ENEMIES[st.boss.kind].name}${st.boss.with ? `와 ${ENEMIES[st.boss.with].name}` : ''} 등장!`, t: 2.5 };
         this.sfx('boss');
@@ -1081,7 +1085,10 @@ export class Game {
         if (e.summonT >= e.def.summon.every) {
           e.summonT = 0;
           const sm = e.def.summon;
-          for (let j = 0; j < sm.count; j++) this.spawn(sm.kind, Math.max(30, Math.min(W - 30, e.x + (j - (sm.count - 1) / 2) * 36)), e.y + 10);
+          for (let j = 0; j < sm.count; j++) {
+            const s = this.spawn(sm.kind, Math.max(30, Math.min(W - 30, e.x + (j - (sm.count - 1) / 2) * 36)), e.y + 10);
+            if (s.def.boss) s.atk *= this.stage.boss?.sideAtk ?? 1;
+          }
           this.fx.push({ kind: e.def.id === 'ratemperor' ? 'ring' : 'poof', x: e.x, y: e.y + 20, r: e.def.id === 'ratemperor' ? 80 : 40, t: 0, life: 0.5, color: '#ffffff' });
         }
       }
