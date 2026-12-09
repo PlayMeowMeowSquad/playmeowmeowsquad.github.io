@@ -53,6 +53,12 @@ export interface Enemy {
   aim?: { slot: number; t: number } | null;
   /** 보스 분노(체력 절반 아래): 빨라지고 공격·소환이 잦아짐 */
   rage?: boolean;
+  /** 보스 돌진·도약 중 (wind: 기 모으기 → go: 달려들기/뛰어들기) */
+  charge?: { kind: 'run' | 'leap'; phase: 'wind' | 'go'; t: number; y0: number };
+  /** 보스가 위에 묶여 있던 시간 (돌진 타이머) · 돌진 횟수 · 도약 높이(그리기용) */
+  chargeT?: number;
+  chargeN?: number;
+  jumpH?: number;
   /** 땅속 (공격 불가) */
   burrowed?: boolean;
   /** 맞고 뒤로 밀려나는 속도 (px/s, 점점 줄어듦) */
@@ -529,6 +535,9 @@ export class Game {
   /** 조준해서 쏠 때 대장 공격력 보너스 */
   static readonly AIM_BONUS = 1.25;
   static readonly AIM_R = 150;
+  /** 보스 돌진: 위에 묶여 있은 지 이만큼(초) 지나면 기를 모으고, 기 모으는 시간 */
+  static readonly CHARGE_EVERY = 8;
+  static readonly CHARGE_WIND = 1.1;
 
   /** 이미 튜토리얼을 끝낸 플레이어에게 조준을 한 번 알려 줄지 */
   aimHint = false;
@@ -997,6 +1006,7 @@ export class Game {
       if (e.weakT) e.weakT = Math.max(0, e.weakT - dt);
       if (e.markT) e.markT = Math.max(0, e.markT - dt);
       if (e.pop) { e.pop.t -= dt; if (e.pop.t <= 0) this.popBurst(e); if (e.dead) continue; }
+      if (e.def.boss && this.bossCharge(e, dt)) continue;
       if (e.stunT > 0) { e.stunT -= dt; continue; }
       // 잠듦: 멈춰서 공격도 안 함 (맞으면 깸) · 겁먹음: 뒤로 도망
       if (e.sleepT && e.sleepT > 0) { e.sleepT = Math.max(0, e.sleepT - dt); e.attacking = false; continue; }
@@ -1422,6 +1432,64 @@ export class Game {
 
   /** 고양이가 맞음: 0이 되면 후퇴 (대장은 6초 기절 뒤 절반 체력으로 복귀) */
   catsLost = 0;
+  /**
+   * 보스 돌진: 고양이들에게 밀려 위쪽에 묶여 있으면 몇 초마다 기를 모았다가
+   * 바리케이드까지 달려들거나(돌진) 뛰어든다(도약). 이때는 밀치기·기절이 안 먹힌다.
+   * 도착하면 바리케이드와 근처 고양이를 함께 친다 → 보스만 남아도 끝까지 긴장되게.
+   * 돌진 중이면 true (이번 프레임의 다른 움직임은 건너뜀)
+   */
+  private bossCharge(e: Enemy, dt: number): boolean {
+    const stopY = CONFIG.barricadeY - e.def.size * 0.6 - (e.def.range ?? 0);
+    const c = e.charge;
+    if (!c) {
+      // 이미 바리케이드 가까이 있으면 돌진할 필요가 없다 (위에 밀려 묶여 있을수록 돌진한다)
+      if (e.y >= stopY - 70) return false;
+      e.chargeT = (e.chargeT ?? 0) + dt * (e.rage ? 1.35 : 1);
+      if (e.chargeT < Game.CHARGE_EVERY) return false;
+      e.chargeT = 0;
+      e.chargeN = (e.chargeN ?? 0) + 1;
+      const leap = !!(e.def.flying || e.def.hop) || e.chargeN % 2 === 0;
+      e.charge = { kind: leap ? 'leap' : 'run', phase: 'wind', t: 0, y0: e.y };
+      e.kbV = 0;
+      e.attacking = false;
+      this.banner = { text: leap ? `⚠ ${e.def.name}가 뛰어들려 해요!` : `⚠ ${e.def.name} 돌진 준비!`, t: 1.3 };
+      this.sfx('boss');
+      return true;
+    }
+    c.t += dt;
+    e.kbV = 0;
+    if (c.phase === 'wind') {
+      e.hitFlash = Math.max(e.hitFlash, 0.05);
+      if (c.t >= Game.CHARGE_WIND) { c.phase = 'go'; c.t = 0; c.y0 = e.y; this.sfx('pounce'); }
+      return true;
+    }
+    if (c.kind === 'run') {
+      e.y = Math.min(stopY, e.y + 560 * dt);
+      e.x = Math.max(20, Math.min(W - 20, e.baseX));
+      if (e.y >= stopY) this.bossSlam(e);
+    } else {
+      const k = Math.min(1, c.t / 0.75);
+      e.y = c.y0 + (stopY - c.y0) * k;
+      e.jumpH = Math.sin(k * Math.PI) * 150;
+      if (k >= 1) this.bossSlam(e);
+    }
+    return true;
+  }
+
+  /** 돌진·도약 착지: 바리케이드를 세게 치고, 근처 고양이도 휘청 (최대 체력의 55%, 분노 땐 70%: 이미 다친 고양이는 후퇴할 수 있다) */
+  private bossSlam(e: Enemy): void {
+    e.charge = undefined;
+    e.jumpH = 0;
+    e.attacking = true;
+    e.atkTimer = 0;
+    this.damageBarricade(this.eAtk(e), e.x);
+    for (const m of this.squad) if (m.level > 0 && !m.knockT && Math.abs(m.x - e.x) < 150) this.hurtCat(m, m.maxHp * (e.rage ? 0.7 : 0.55));
+    this.fx.push({ kind: 'boom', x: e.x, y: CONFIG.barricadeY, r: 150, t: 0, life: 0.6, color: '#ff7a3a' });
+    this.sfx('boom');
+    this.shake = Math.max(this.shake, 0.6);
+    this.hitStop = Math.max(this.hitStop, 0.08);
+  }
+
   private hurtCat(m: Member, dmg: number): void {
     const real = dmg * (1 - this.guard.reduce * 0.5) * (1 - this.bonus.reduce) * (1 - this.syn('guard'));
     m.hp -= real;

@@ -1234,6 +1234,26 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
     return;
   }
   if (d.hop && !e.dead) ctx.translate(0, -Math.max(0, Math.sin(t * 4)) * s * 1.2);
+  if (e.charge && !e.dead) {
+    // 돌진 예고: 바리케이드까지 빨간 길을 깔고 몸을 부르르 / 도약: 공중으로
+    if (e.charge.phase === 'wind') {
+      const k = e.charge.t / 1.1;
+      const len = CONFIG.barricadeY - e.y, half = s * 1.1, pulse = Math.abs(Math.sin(t * 12));
+      ctx.fillStyle = `rgba(255,50,50,${0.22 + 0.2 * pulse})`;
+      ctx.fillRect(-half, 0, half * 2, len);
+      ctx.strokeStyle = `rgba(255,40,40,${0.6 + 0.4 * pulse})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-half, 0, half * 2, len);
+      // 아래로 흐르는 화살표 (어디로 달려올지 한눈에)
+      ctx.fillStyle = 'rgba(255,235,235,0.85)';
+      const off = (t * 160) % 70;
+      for (let y = s + off; y < len - 20; y += 70) {
+        ctx.beginPath(); ctx.moveTo(-14, y); ctx.lineTo(14, y); ctx.lineTo(0, y + 16); ctx.closePath(); ctx.fill();
+      }
+      ctx.translate(Math.sin(t * 70) * (3 + k * 4), 0);
+    }
+    if (e.jumpH) ctx.translate(0, -e.jumpH);
+  }
   if (!e.dead) {
     // 맞는 순간 찌그러졌다 펴짐 + 밀려날 땐 뒤로 젖혀짐
     const hk = Math.max(0, e.hitFlash / 0.12);
