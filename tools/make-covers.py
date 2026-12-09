@@ -76,10 +76,10 @@ def fit(src: Image.Image, w: int, h: int, focus_y: float = 0.5, focus_x: float =
     return im.crop((x, y, x + w, y + h))
 
 
-def compose(bg: Image.Image, logo_w: float, cy: float) -> Image.Image:
+def compose(bg: Image.Image, logo_w: float, cy: float, cx: float = 0.5) -> Image.Image:
     im = bg.convert('RGBA')
     lg = logo(int(im.width * logo_w))
-    x = (im.width - lg.width) // 2
+    x = min(im.width - lg.width, max(0, int(im.width * cx - lg.width / 2)))
     y = int(im.height * cy - lg.height / 2)
     im.alpha_composite(lg, (x, max(0, y)))
     return im.convert('RGB')
@@ -90,10 +90,12 @@ def main() -> None:
     h = Image.open(SRC_H).convert('RGB')
     v = Image.open(SRC_V).convert('RGB')
     jobs = {
-        'cover-landscape-1920x1080.jpg': compose(fit(h, 1920, 1080, 0.4), 0.44, 0.30),
-        'cover-portrait-800x1200.jpg': compose(fit(v, 800, 1200, 0.5), 0.84, 0.19),
-        'cover-square-800x800.jpg': compose(fit(h, 800, 800, 0.35, 0.2), 0.70, 0.22),
-        'share-1200x630.jpg': compose(fit(h, 1200, 630, 0.4), 0.40, 0.30),
+        # 키아트 v2. 왼쪽 위는 CrazyGames 라벨('New' 등) 자리라 로고를 비켜 둔다
+        # (라벨 자리: 가로 약 33%x20%, 세로 41%x9%, 정사각 36%x19%)
+        'cover-landscape-1920x1080.jpg': compose(fit(h, 1920, 1080, 0.5), 0.36, 0.16, 0.64),
+        'cover-portrait-800x1200.jpg': compose(fit(v, 800, 1200, 0.5), 0.64, 0.175),
+        'cover-square-800x800.jpg': compose(fit(v, 800, 800, 0.0), 0.60, 0.13, 0.67),
+        'share-1200x630.jpg': compose(fit(h, 1200, 630, 0.5), 0.36, 0.17, 0.64),
     }
     for name, im in jobs.items():
         im.save(OUT / name, quality=90)
