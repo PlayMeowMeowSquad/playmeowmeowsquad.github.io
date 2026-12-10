@@ -143,11 +143,13 @@ export function drawBustArt(ctx: CanvasRenderingContext2D, id: string, img: HTML
 // ───────────── 적·배경·아이콘 그림 (public/art/world) ─────────────
 // 파일이 없으면 기존처럼 코드로 그린 그림/이모지를 쓴다.
 export const WORLD_FILES: Record<string, string> = {};
+/** 새 도적단 20종: 걷기 2장 · 특수 동작 · 쓰러짐까지 다 있다 */
+const NEW_ENEMIES = ['ladybug', 'grasshopper', 'flea', 'pillbug', 'snail', 'earwig', 'squirrel', 'hamster', 'moth', 'ninjarat', 'rhinobeetle', 'bee', 'gecko', 'bat', 'scorpion', 'hedgehog', 'cannonrat', 'balloonrat', 'antcart', 'firefly'];
 const ENEMY_ART = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'ratking', 'fly', 'shieldmouse', 'roachgen', 'spiderqueen',
-  'slug', 'centipede', 'pigeon', 'wasp', 'mole', 'frog', 'goldmouse', 'beetle', 'toadking', 'crowboss', 'ratemperor', 'slingrat', 'thief', 'bombmole', 'webmage'];
+  'slug', 'centipede', 'pigeon', 'wasp', 'mole', 'frog', 'goldmouse', 'beetle', 'toadking', 'crowboss', 'ratemperor', 'slingrat', 'thief', 'bombmole', 'webmage', ...NEW_ENEMIES];
 /** 걷기 2번째 동작 그림이 있는 적 (보스 몇몇은 디자인이 달라 제외) */
-const WALK_B = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'fly', 'shieldmouse', 'slug', 'centipede', 'pigeon', 'wasp', 'frog', 'goldmouse', 'beetle', 'crowboss', 'slingrat', 'thief', 'bombmole', 'webmage', 'mole'];
-for (const id of ['slingrat', 'bombmole', 'webmage']) WORLD_FILES[`enemy-${id}-aim`] = `enemies/${id}-aim.webp`; // 공격 직전 포즈
+const WALK_B = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'fly', 'shieldmouse', 'slug', 'centipede', 'pigeon', 'wasp', 'frog', 'goldmouse', 'beetle', 'crowboss', 'slingrat', 'thief', 'bombmole', 'webmage', 'mole', ...NEW_ENEMIES];
+for (const id of ['slingrat', 'bombmole', 'webmage', ...NEW_ENEMIES]) WORLD_FILES[`enemy-${id}-aim`] = `enemies/${id}-aim.webp`; // 공격 직전 포즈
 // 생쥐·황금쥐·방패쥐·개미·모기·거미·파리·두더지는 한 장에서 같이 그린 세트(기본·걷기2·쓰러짐)로 통일됨
 for (const b of ['ratking', 'roachgen', 'spiderqueen', 'toadking', 'crowboss', 'ratemperor']) WORLD_FILES[`enemy-${b}-rage`] = `enemies/${b}-rage.webp`; // 보스 분노
 for (const id of ENEMY_ART) {
@@ -167,7 +169,8 @@ for (const id of ['vacuum', 'web', 'girl-happy', 'girl-worried', 'girl-cry', 'ba
   ...['plant', 'tulip', 'sunflower', 'ribbon', 'yarnball', 'fish', 'balloon', 'teddy', 'lamp', 'cake', 'crown', 'castle', 'catbed'].map((d) => `decor-${d}`)]) WORLD_FILES[id] = `props/${id}.webp`;
 for (const id of ['claw', 'spark', 'boom', 'poof', 'splash', 'zap', 'heal', 'notes', 'slime', 'sting', 'tongue', 'feather', 'dirt', 'coins', 'ring', 'meteor',
   'shadow', 'file', 'swat', 'moon', 'whirl', 'coin', 'sheep', 'jack', 'gust', 'sand', 'heat', 'chomp', 'kibble', 'stamp', 'bubble', 'tail', 'cub', 'crash', 'bowl', 'mane',
-  'pounce', 'bell', 'bigpaw', 'quake', 'laser', 'wheel', 'hairball', 'mouse', 'dome', 'post', 'jelly', 'yarnhit']) WORLD_FILES[`fx-${id}`] = `fx/${id}.webp`;
+  'pounce', 'bell', 'bigpaw', 'quake', 'laser', 'wheel', 'hairball', 'mouse', 'dome', 'post', 'jelly', 'yarnhit',
+  'acorn', 'poison', 'cork', 'fusebomb', 'powder', 'honey', 'smoke', 'flash']) WORLD_FILES[`fx-${id}`] = `fx/${id}.webp`;
 for (const id of ['lobby', 'map', 'bathroom', 'balcony', 'garden']) WORLD_FILES[`bg-${id}`] = `bg/${id}.jpg`;
 for (const id of CATS.map((c) => c.id)) WORLD_FILES[`front-${id}`] = `front/${id}.webp`;
 for (const id of ['1', '2', '3', '4', '5', '6', '7', 'title', 'c2-1', 'c2-2', 'c2-3', 'title-ch2']) WORLD_FILES[`story-${id}`] = `story/${id}.jpg`;

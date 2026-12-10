@@ -1577,6 +1577,10 @@ export class Menu {
       if (d.armor) t.push('🛡️ 방패');
       if (d.burrow) t.push('⛏️ 땅굴');
       if (d.hop) t.push('🐸 점프');
+      const MOVE: Record<string, string> = { dash: '💨 돌진', leap: '🦗 멀리뛰기', roll: '⚙️ 굴러오기', shell: '🐌 껍질 숨기', grab: '🤼 집게', bounce: '🔵 지그재그',
+        powder: '💤 재우기', blink: '🥷 순간이동', heal: '🍯 치료', side: '🦎 옆걸음', dive: '🦇 급강하', boom: '💥 자폭' };
+      if (d.move) t.push(MOVE[d.move]);
+      if (d.split) t.push('📦 분열');
       return t.join(' ');
     };
     const face = (k: EnemyKind): string => { const src = getWorld(`enemy-${ENEMIES[k].look ?? k}`)?.src; return src ? `<img src="${src}" alt="">` : '👾'; };

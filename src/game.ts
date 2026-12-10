@@ -65,6 +65,16 @@ export interface Enemy {
   kbV?: number;
   /** 몇 마리 몫인지 (후반엔 1보다 큼: 경험치·처치 수도 그만큼) */
   worth?: number;
+  /** 새 도적단 특수 움직임: 특수 포즈 남은 시간 · 다음 기술까지 · 지금 동작과 경과 · 지그재그 속도 · 공격 횟수 · 꼬리 뗌 · 급강하 끝 */
+  act?: number;
+  actCd?: number;
+  mv?: 'wind' | 'go' | 'air' | 'roll' | 'hide' | 'smoke' | 'side' | 'hover' | 'glow';
+  mvT?: number;
+  mvY?: number;
+  bvx?: number;
+  hits?: number;
+  tail?: boolean;
+  dived?: boolean;
   /** 새 고양이 효과: 방어력 없음 · 겁먹음 · 잠듦(+첫 타 추가 피해) · 공격력 약화 · 표식 · 뽁뽁이 */
   shredT?: number;
   fearT?: number;
@@ -148,7 +158,7 @@ export interface Shot {
   spin: number;
   style?: WeaponFx;
   /** 적 탄 모양 */
-  eshot?: 'web' | 'tongue' | 'meteor' | 'pebble';
+  eshot?: 'web' | 'tongue' | 'meteor' | 'pebble' | 'acorn' | 'poison' | 'cork';
   /** 고양이를 노린 적 탄: 목표 고양이 칸과 도착 지점 · 고양이 최대 체력 대비 피해 */
   tcat?: number;
   pct?: number;
@@ -867,6 +877,7 @@ export class Game {
       this.seen.add(kind);
       this.discovered.push(kind);
       this.banner = kind === 'slingrat' ? { text: '🎯 새총 저격쥐! 화면을 꾹 눌러 먼저 잡아요', t: 3 } : { text: `🔍 첫 발견! ${def.name}`, t: 2 };
+      if (def.tip) this.nextBanner = { text: def.tip, t: 2.4 };
       this.sfx('discover');
     }
     this.enemies.push(e);
@@ -1050,6 +1061,7 @@ export class Game {
         if (e.elite === 'invis') e.invis = e.cycT % 4 > 2.6;
         else if (e.cycT >= 4) { e.cycT = 0; const ny = Math.min(stopY - 10, e.y + 110); this.fx.push({ kind: 'zap', x: e.x, y: e.y, r: 20, t: 0, life: 0.3, color: '#ffd84d' }); e.y = ny; this.fx.push({ kind: 'poof', x: e.x, y: e.y, r: 24, t: 0, life: 0.3, color: '#ffd84d' }); }
       }
+      if (e.def.move && this.enemyMove(e, dt, stopY, slow)) continue;
       // 츄르 도둑: 위로 도망. 화면 밖으로 나가면 보상 깎임
       if (e.def.id === 'thief') {
         e.attacking = false;
@@ -1114,7 +1126,7 @@ export class Game {
           this.sfx('throw');
         }
       }
-      if (e.attacking) {
+      if (e.attacking && e.def.atk > 0) {
         if (e.atkTimer >= e.def.atkInterval && !e.aim) {
           e.atkTimer = 0;
           if (e.def.range) {
@@ -1150,11 +1162,15 @@ export class Game {
               const ty = tgt.y - 30;
               const sp = 380;
               const a = Math.atan2(ty - (e.y + e.def.size), tgt.x - e.x);
-              this.shots.push({ kind: 'web', eshot: 'web', x: e.x, y: e.y + e.def.size, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: this.eAtk(e), radius: 6, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1, tcat: tgt.slot, ty2: ty });
+              const es = e.def.shot === 'acorn' || e.def.shot === 'poison' ? e.def.shot : 'web';
+              this.shots.push({ kind: 'web', eshot: es, pct: es === 'poison' ? 0.2 : undefined, x: e.x, y: e.y + e.def.size, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: this.eAtk(e), radius: 6, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1, tcat: tgt.slot, ty2: ty });
             } else
-            this.shots.push({ kind: 'web', eshot: e.def.shot === 'tongue' || e.def.shot === 'pebble' ? e.def.shot : 'web', x: e.x, y: e.y + e.def.size, vx: 0, vy: e.def.shot === 'tongue' ? 900 : 360, dmg: this.eAtk(e), radius: e.def.shot === 'tongue' ? 10 : 5, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1 });
+            this.shots.push({ kind: 'web', eshot: e.def.shot === 'tongue' || e.def.shot === 'pebble' || e.def.shot === 'acorn' || e.def.shot === 'poison' || e.def.shot === 'cork' ? e.def.shot : 'web', x: e.x, y: e.y + e.def.size, vx: 0, vy: e.def.shot === 'tongue' ? 900 : e.def.shot === 'cork' ? 520 : 360, dmg: this.eAtk(e), radius: e.def.shot === 'tongue' ? 10 : e.def.shot === 'cork' ? 9 : 5, pierce: 0, color: '#ffffff', crit: false, hit: new Set(), tick: 0, done: false, spin: 0, src: -1 });
           } else {
-            this.damageBarricade(this.eAtk(e), e.x);
+            // 집게벌레: 세 번째 공격마다 꽉 집기 (3배)
+            const pinch = e.def.move === 'grab' && (e.hits = (e.hits ?? 0) + 1) % 3 === 0;
+            this.damageBarricade(this.eAtk(e) * (pinch ? 3 : 1), e.x);
+            if (pinch) { e.act = 0.5; this.shake = Math.max(this.shake, 0.2); this.fx.push({ kind: 'boom', x: e.x, y: CONFIG.barricadeY - 8, r: 30, t: 0, life: 0.35, color: '#ffd84d' }); }
             if (g.thorns > 0) {
               this.damageEnemy(e, g.power * g.thorns * this.dmgMul, { color: '#c9c9d6', src: g.slot });
               if (Math.random() < 0.3) this.fx.push({ kind: 'thorns', x: e.x, y: CONFIG.barricadeY, r: 14, t: 0, life: 0.25, color: '#ffffff' });
@@ -1165,6 +1181,210 @@ export class Game {
     }
     this.separate();
     this.enemies = this.enemies.filter((e) => !(e.dead && e.deathT > 0.45));
+  }
+
+  /** 새 도적단의 특수 움직임. true를 돌려주면 이번 프레임의 이동·공격을 이 함수가 대신했다 */
+  private enemyMove(e: Enemy, dt: number, stopY: number, slow: number): boolean {
+    const d = e.def;
+    e.act = Math.max(0, (e.act ?? 0) - dt);
+    if (e.actCd === undefined) e.actCd = 1 + Math.random() * 2.5;
+    e.actCd -= dt;
+    const far = stopY - e.y;
+    const inField = e.y > CONFIG.fieldTop + 20;
+    const poof = (img: string, r: number, x = e.x, y = e.y): void => { this.fx.push({ kind: 'icon', img, x, y, r, t: 0, life: 0.5, color: '#ffffff' }); };
+    switch (d.move) {
+      case 'dash': {
+        // 콧김 뿜으며 기 모으기(0.7초) → 쏜살같이 돌진 → 바리케이드를 들이받는다 (2배, 장수풍뎅이 3배)
+        if (e.mv === 'wind') {
+          e.act = 0.1;
+          e.mvT = (e.mvT ?? 0) + dt;
+          if (e.mvT >= 0.7) { e.mv = 'go'; e.mvT = 0; }
+          return true;
+        }
+        if (e.mv === 'go') {
+          e.act = 0.1;
+          e.mvT = (e.mvT ?? 0) + dt;
+          e.y = Math.min(stopY, e.y + d.speed * 7 * slow * dt);
+          e.x = e.baseX;
+          if (e.y >= stopY) {
+            e.mv = undefined; e.actCd = 4 + Math.random() * 2; e.atkTimer = 0;
+            const big = d.id === 'rhinobeetle';
+            this.damageBarricade(this.eAtk(e) * (big ? 3 : 2), e.x);
+            this.shake = Math.max(this.shake, big ? 0.35 : 0.18);
+            this.fx.push({ kind: 'boom', x: e.x, y: CONFIG.barricadeY - 10, r: d.size * 2.4, t: 0, life: 0.4, color: '#ffd84d' });
+            this.sfx('thud');
+          } else if (e.mvT > 1.8) { e.mv = undefined; e.actCd = 3; }
+          return true;
+        }
+        if (inField && e.actCd <= 0 && far > 90) { e.mv = 'wind'; e.mvT = 0; poof('fx-poof', 18, e.x, e.y + d.size * 0.6); }
+        return false;
+      }
+      case 'leap': {
+        // 메뚜기: 훌쩍 뛰어 몇 칸을 넘어온다 (공중에선 반만 맞음)
+        if (e.mv === 'air') {
+          e.act = 0.1;
+          e.mvT = (e.mvT ?? 0) + dt;
+          const k = Math.min(1, e.mvT / 0.6);
+          const to = Math.min(stopY, (e.mvY ?? e.y) + 130);
+          e.y = (e.mvY ?? e.y) + (to - (e.mvY ?? e.y)) * k;
+          e.jumpH = Math.sin(k * Math.PI) * 55;
+          if (k >= 1) { e.mv = undefined; e.jumpH = 0; e.actCd = 1.8 + Math.random(); poof('fx-poof', 16, e.x, e.y + d.size * 0.6); }
+          return true;
+        }
+        if (inField && e.actCd <= 0 && far > 60) { e.mv = 'air'; e.mvT = 0; e.mvY = e.y; }
+        return false;
+      }
+      case 'roll': {
+        // 공벌레·고슴도치: 몸을 말고 굴러온다 (빠르고 단단). 닿으면 쿵
+        if (e.mv === 'roll') {
+          e.act = 0.1;
+          e.mvT = (e.mvT ?? 0) + dt;
+          e.y = Math.min(stopY, e.y + d.speed * 3 * slow * dt);
+          e.x = e.baseX;
+          if (e.y >= stopY) {
+            e.mv = undefined; e.actCd = 3;
+            this.damageBarricade(this.eAtk(e) * 1.5, e.x);
+            this.fx.push({ kind: 'boom', x: e.x, y: CONFIG.barricadeY - 8, r: d.size * 1.8, t: 0, life: 0.35, color: '#ffffff' });
+            this.sfx('thud');
+          } else if (e.mvT > 2.2) { e.mv = undefined; e.actCd = 2.5; }
+          return true;
+        }
+        if (inField && e.actCd <= 0 && far > 80) { e.mv = 'roll'; e.mvT = 0; }
+        return false;
+      }
+      case 'shell': {
+        // 달팽이: 맞으면 껍질 성에 2.2초 숨는다 (숨으면 피해 10%)
+        if (e.mv === 'hide') {
+          e.act = 0.1; e.attacking = false;
+          e.mvT = (e.mvT ?? 0) + dt;
+          if (e.mvT > 2.2) { e.mv = undefined; e.actCd = 4; }
+          return true;
+        }
+        return false;
+      }
+      case 'bounce': {
+        // 햄스터 볼: 벽에 튕기며 지그재그
+        if (e.bvx === undefined) e.bvx = (Math.random() < 0.5 ? -1 : 1) * (90 + Math.random() * 60);
+        if (far > 4) {
+          e.baseX += e.bvx * slow * dt;
+          if (e.baseX < 26 || e.baseX > W - 26) {
+            e.bvx = -e.bvx; e.baseX = Math.max(26, Math.min(W - 26, e.baseX)); e.act = 0.3;
+            this.fx.push({ kind: 'spark', x: e.x, y: e.y, r: 18, t: 0, life: 0.2, color: '#ffffff' });
+          }
+        }
+        return false;
+      }
+      case 'powder': {
+        // 가루 나방: 고양이 한 마리를 재운다 (톡 눌러 깨우기)
+        if (inField && e.actCd <= 0 && e.y > CONFIG.fieldTop + (CONFIG.barricadeY - CONFIG.fieldTop) * 0.3 && this.time >= this.powderCd) {
+          const cand = this.squad.filter((m) => m.slot !== 0 && m.level > 0 && !m.mishap && !m.webT && m.ultT <= 0);
+          if (cand.length) {
+            const m = cand[Math.floor(Math.random() * cand.length)];
+            m.mishap = { kind: 'sleep', t: 0, dur: MISHAP.sleep.dur };
+            this.emote(m, 'emo-question');
+            this.say(m, '나방 가루… 졸려냥…');
+            this.fx.push({ kind: 'icon', img: 'fx-powder', x: m.x, y: m.y - 50, r: 46, t: 0, life: 0.9, color: '#ffffff' });
+            poof('fx-powder', 30, e.x, e.y + 16);
+            e.act = 0.8; e.actCd = 10; this.powderCd = this.time + 6;
+            this.sfx('discover');
+          } else e.actCd = 2;
+        }
+        return false;
+      }
+      case 'blink': {
+        // 닌자쥐: 연막(0.45초 동안 안 맞음) → 훨씬 앞쪽 다른 자리에서 나타난다
+        if (e.mv === 'smoke') {
+          e.act = 0.1;
+          e.mvT = (e.mvT ?? 0) + dt;
+          if (e.mvT >= 0.45) {
+            e.mv = undefined; e.invis = false; e.actCd = 3.2 + Math.random();
+            e.y = Math.min(stopY - 10, e.y + 150);
+            e.baseX = e.x = 40 + Math.random() * (W - 80);
+            poof('fx-smoke', 30);
+          }
+          return true;
+        }
+        if (inField && e.actCd <= 0 && far > 150) { e.mv = 'smoke'; e.mvT = 0; e.invis = true; poof('fx-smoke', 34); this.sfx('pop'); }
+        return false;
+      }
+      case 'heal': {
+        // 꿀벌 간호병: 주변 적의 체력을 채운다
+        if (e.actCd <= 0 && inField) {
+          const hurt = this.enemies.filter((o) => o !== e && !o.dead && o.hp < o.maxHp && Math.hypot(o.x - e.x, o.y - e.y) < 150);
+          if (hurt.length) {
+            for (const o of hurt) {
+              const h = o.maxHp * (o.def.boss ? 0.03 : 0.18);
+              o.hp = Math.min(o.maxHp, o.hp + h);
+              this.fx.push({ kind: 'heal', x: o.x, y: o.y, r: o.def.size * 1.2, t: 0, life: 0.5, color: '#ffd84d' });
+            }
+            poof('fx-honey', 34, e.x, e.y + 20);
+            e.act = 0.6; e.actCd = 4;
+          } else e.actCd = 1;
+        }
+        return false;
+      }
+      case 'side': {
+        if (e.mv === 'side') {
+          e.act = 0.1;
+          e.mvT = (e.mvT ?? 0) + dt;
+          e.baseX = Math.max(24, Math.min(W - 24, e.baseX + (e.bvx ?? 0) * dt));
+          e.x = e.baseX;
+          if (e.mvT > 0.35) { e.mv = undefined; e.actCd = 2.4 + Math.random(); }
+          return true;
+        }
+        if (inField && e.actCd <= 0 && far > 30) this.sideDash(e);
+        return false;
+      }
+      case 'dive': {
+        // 박쥐: 공중에서 1.2초 멈춰 노리다가 바리케이드로 급강하 (2배)
+        if (e.mv === 'hover') {
+          e.act = 0.1;
+          e.mvT = (e.mvT ?? 0) + dt;
+          e.x = e.baseX + Math.sin(e.animT * 9) * 4;
+          if (e.mvT >= 1.2) { e.mv = 'go'; e.mvT = 0; }
+          return true;
+        }
+        if (e.mv === 'go') {
+          e.act = 0.1;
+          e.y = Math.min(stopY, e.y + 460 * dt);
+          e.x = e.baseX;
+          if (e.y >= stopY) {
+            e.mv = undefined; e.dived = true; e.atkTimer = 0;
+            this.damageBarricade(this.eAtk(e) * 2, e.x);
+            this.fx.push({ kind: 'boom', x: e.x, y: CONFIG.barricadeY - 10, r: 34, t: 0, life: 0.35, color: '#c8a0ff' });
+            this.sfx('thud');
+          }
+          return true;
+        }
+        if (!e.dived && e.y > CONFIG.fieldTop + (CONFIG.barricadeY - CONFIG.fieldTop) * 0.3 && far > 100) { e.mv = 'hover'; e.mvT = 0; }
+        return false;
+      }
+      case 'boom': {
+        // 반딧불: 바리케이드에 닿으면 1초 번쩍이다 펑 (먼저 잡으면 안 터짐)
+        if (e.mv === 'glow') {
+          e.act = 0.1; e.attacking = false;
+          e.mvT = (e.mvT ?? 0) + dt;
+          if (e.mvT >= 1) {
+            this.damageBarricade(this.eAtk(e), e.x);
+            this.fx.push({ kind: 'icon', img: 'fx-flash', x: e.x, y: e.y, r: 60, t: 0, life: 0.5, color: '#ffffff' });
+            this.fx.push({ kind: 'boom', x: e.x, y: e.y, r: 60, t: 0, life: 0.45, color: '#fff27a' });
+            this.sfx('boom'); this.shake = Math.max(this.shake, 0.3);
+            e.dead = true; e.deathT = 1;
+          }
+          return true;
+        }
+        if (far <= 2) { e.mv = 'glow'; e.mvT = 0; return true; }
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /** 도마뱀: 옆으로 휙 (가운데 쪽으로) */
+  private sideDash(e: Enemy): void {
+    const dir = e.x < 70 ? 1 : e.x > W - 70 ? -1 : Math.random() < 0.5 ? -1 : 1;
+    e.mv = 'side'; e.mvT = 0; e.bvx = dir * 330;
+    this.fx.push({ kind: 'poof', x: e.x, y: e.y + e.def.size * 0.5, r: 18, t: 0, life: 0.3, color: '#ffffff' });
   }
 
   /** 적끼리 겹치지 않게 밀어내서 바리케이드 앞에 무리가 쌓이게 한다 */
@@ -1229,6 +1449,10 @@ export class Game {
     if (e.dead || e.burrowed) return;
     if (e.def.armor && !(e.shredT && e.shredT > 0)) dmg *= 1 - e.def.armor;
     if (e.invis) return;
+    // 새 도적단: 굴러올 땐 단단 · 껍질에 숨으면 거의 안 들어감 · 공중·옆걸음 중엔 반만
+    if (e.mv === 'roll') dmg *= e.def.id === 'hedgehog' ? 0.3 : 0.4;
+    else if (e.mv === 'hide') dmg *= 0.1;
+    else if (e.mv === 'air' || e.mv === 'side') dmg *= 0.5;
     if (e.markT && e.markT > 0) dmg *= 1 + (e.markAmt ?? 0);
     if (e.sleepT && e.sleepT > 0) { dmg *= 1 + (e.sleepMark ?? 0); e.sleepT = 0; }
     if (o.src !== undefined && o.src >= 0) {
@@ -1248,6 +1472,13 @@ export class Game {
     if (o.src !== undefined && o.src >= 0) this.squad[o.src].dealt += Math.min(dmg, e.hp);
     else if (o.src === -2) this.turretDealt += Math.min(dmg, e.hp);
     e.hp -= dmg;
+    if (e.hp > 0 && e.def.move === 'shell' && !e.mv && (e.actCd ?? 0) <= 0) { e.mv = 'hide'; e.mvT = 0; e.actCd = 5; }
+    if (e.hp > 0 && e.def.move === 'side' && !e.tail && e.hp < e.maxHp * 0.5) {
+      // 도마뱀: 꼬리를 떼고 옆으로 휙
+      e.tail = true;
+      this.fx.push({ kind: 'icon', img: 'fx-tail', x: e.x, y: e.y, r: 22, t: 0, life: 0.8, color: '#8fd14f' });
+      this.sideDash(e);
+    }
     if (o.crit) this.stop(0.035, 0.06);
     else if (!o.quiet && dmg > e.maxHp * 0.3) this.stop(0.03);
     if (o.crit) { this.sfx('crit'); this.fx.push({ kind: 'boom', x: e.x, y: e.y - e.def.size * 0.3, r: 16 + e.def.size * 0.4, t: 0, life: 0.35, color: '#ffb347' }); }
@@ -1280,6 +1511,15 @@ export class Game {
         this.bonusCoins += c;
         this.addFloat(e.x, e.y - 30, `✨ 엘리트 +${c}`, '#ffd84d', 16);
         if (e.elite === 'split') for (let j = 0; j < 2; j++) { const sm = this.spawn('mouse', Math.max(30, Math.min(W - 30, e.x + (j ? 26 : -26))), e.y, Math.max(1, (e.worth ?? 1) * 0.4)); sm.kbV = 80; }
+      }
+      if (e.def.split) {
+        const sp = e.def.split;
+        for (let j = 0; j < sp.count; j++) {
+          const a = (j / sp.count) * Math.PI * 2;
+          const sm = this.spawn(sp.kind, Math.max(30, Math.min(W - 30, e.x + Math.cos(a) * 30)), e.y + Math.sin(a) * 14, Math.max(1, (e.worth ?? 1) * 0.35));
+          sm.kbV = 60 + Math.random() * 60;
+        }
+        this.fx.push({ kind: 'icon', img: 'fx-poof', x: e.x, y: e.y, r: 40, t: 0, life: 0.5, color: '#ffffff' });
       }
       if (e.def.id === 'thief') {
         const c = Math.round(30 + this.stage.no * 10);
@@ -1670,6 +1910,8 @@ export class Game {
   /** 다음 고양이 위협(저격·폭탄·거미줄)을 할 수 있는 시각 */
   threatCd = 0;
   aoeCd = 0;
+  /** 가루 나방이 다시 고양이를 재울 수 있는 시각 */
+  private powderCd = 0;
   /** 폭탄 경고 원 */
   warns: { x: number; y: number; r: number; t: number; life: number }[] = [];
   dropSeen = false;
@@ -2440,6 +2682,7 @@ export class Game {
           s.done = true;
           this.damageBarricade(s.dmg, s.x);
           if (s.eshot === 'meteor') { this.fx.push({ kind: 'boom', x: s.x, y: CONFIG.barricadeY, r: 70, t: 0, life: 0.6, color: '#ffb000' }); this.sfx('boom'); this.shake = 0.3; }
+          else if (s.eshot === 'cork') { this.fx.push({ kind: 'boom', x: s.x, y: CONFIG.barricadeY, r: 48, t: 0, life: 0.45, color: '#ffcf8a' }); this.sfx('boom'); this.shake = Math.max(this.shake, 0.2); }
           else this.burst(s.x, CONFIG.barricadeY, '#ffffff', 3);
         }
         continue;

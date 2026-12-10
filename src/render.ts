@@ -1266,7 +1266,7 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
   // 걷기: 2번째 동작 그림이 있으면 번갈아, 쓰러질 땐 기절한 그림
   const variant: '' | 'b' | 'ko' | 'aim' | 'rage' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
     : e.rage && getWorld(`enemy-${d.id}-rage`) ? 'rage'
-    : (e.aim || (e.attacking && d.range && d.id !== 'slingrat' && e.atkTimer / d.atkInterval > 0.7)) && getWorld(`enemy-${d.id}-aim`) ? 'aim'
+    : (e.aim || (e.act && e.act > 0) || (e.attacking && d.range && d.id !== 'slingrat' && e.atkTimer / d.atkInterval > 0.7)) && getWorld(`enemy-${d.id}-aim`) ? 'aim'
     : moving && frame % 6 >= 3 && getWorld(`enemy-${d.look ?? d.id}-b`) ? 'b' : '';
   const spr = enemySprite(ctx, d, variant ? 6 : frame, e.dead ? (e.deathT < 0.1 ? 'white' : false) : e.hitFlash > 0, variant);
   ctx.drawImage(spr.c, spr.box.x, spr.box.y, spr.box.w, spr.box.h);
@@ -1728,6 +1728,13 @@ function drawShots(ctx: Ctx, game: Game): void {
       ctx.restore();
       if (img) { ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(0.5); drawContain(ctx, img, 0, 0, 70); ctx.restore(); }
       else circle(ctx, s.x, s.y, s.radius, '#ffb000');
+      continue;
+    }
+    if (s.kind === 'web' && (s.eshot === 'acorn' || s.eshot === 'poison' || s.eshot === 'cork') && getWorld(`fx-${s.eshot}`)) {
+      // 다람쥐 도토리 · 전갈 독 · 대포 코르크
+      ctx.save(); ctx.translate(s.x, s.y);
+      ctx.rotate(s.eshot === 'poison' ? Math.atan2(s.vy, s.vx) - Math.PI / 2 : s.eshot === 'acorn' ? s.y * 0.05 : Math.atan2(s.vy, s.vx) + Math.PI);
+      drawContain(ctx, getWorld(`fx-${s.eshot}`)!, 0, 0, s.eshot === 'cork' ? 46 : 28); ctx.restore();
       continue;
     }
     if (s.kind === 'web' && s.eshot === 'pebble' && getWorld('pebble')) {
