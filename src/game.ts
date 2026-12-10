@@ -81,6 +81,8 @@ export interface Member {
   slot: number;
   def: CatDef;
   owned: OwnedCat;
+  /** 체험 고양이 (보유하지 않음) */
+  guest?: boolean;
   weapon: WeaponDef;
   /** 전투 중 스킬 레벨 (0 = 아직 합류 안 함) */
   level: number;
@@ -228,7 +230,7 @@ export const MISHAP: Record<MishapKind, { dur: number; line: string; icon: strin
   snack: { dur: 6, line: '츄르 냄새다냥?!', icon: '🐟', back: '츄르는 이따가냥!' },
 };
 
-export interface SquadEntry { def: CatDef; owned: OwnedCat; }
+export interface SquadEntry { def: CatDef; owned: OwnedCat; /** 아직 없는 고양이를 초반 판에서 미리 써 보기 */ guest?: boolean; }
 
 /** 전투에 한 번에 설 수 있는 고양이 수 (치즈 포함) */
 export const MAX_JOIN = 6;
@@ -364,7 +366,7 @@ export class Game {
       const s = catStats(e.def, e.owned);
       if (i === 0) hp += s.hp; // 다른 고양이는 합류할 때 바리케이드 체력에 더해진다
       return {
-        slot: i, def: e.def, owned: e.owned, weapon: e.def.weapon,
+        slot: i, def: e.def, owned: e.owned, guest: e.guest, weapon: e.def.weapon,
         level: i === 0 ? 1 : 0, picks: {}, joinOrder: i === 0 ? 0 : -1, targetX: W / 2, enterT: 0, power: s.atk * (i === 0 ? LEADER_K[e.def.id] ?? 1 : 1), timer: 0, ultCd: i === 0 ? ULT_CD * 0.6 : ULT_CD, ultT: 0,
         x: W / 2, y: CONFIG.squadY + 6, swing: 0, wakeFx: 0, dealt: 0, speech: null,
         hp: Math.round(s.hp * 1.2 + 150), maxHp: Math.round(s.hp * 1.2 + 150),
@@ -663,7 +665,8 @@ export class Game {
     // 새 고양이 카드: 보유 수와 상관없이 전체 확률은 비슷하게 (한 마리당 최대 3)
     const newW = Math.min(3, 6 / Math.max(1, waiting.length));
     for (const m of this.squad) {
-      if (m.level === 0) { if (joined < MAX_JOIN && (m.backAt ?? 0) <= this.time) pool.push({ card: { type: 'new', slot: m.slot }, w: newW }); continue; }
+      // 체험 고양이는 더 자주 나와서 꼭 한 번은 써 보게
+      if (m.level === 0) { if (joined < MAX_JOIN && (m.backAt ?? 0) <= this.time) pool.push({ card: { type: 'new', slot: m.slot }, w: m.guest ? newW * 2.5 : newW }); continue; }
       const open = m.weapon.mods.filter((x) => (m.picks[x.id] ?? 0) < x.max && (x.star ?? 0) <= m.owned.stars);
       // 갈래 강화를 전부 찍으면 각성 카드 (나오면 꼭 눈에 띄게 높은 확률)
       if (!open.length && !m.evolved) { pool.push({ card: { type: 'evolve', slot: m.slot }, w: 6 }); continue; }
@@ -919,11 +922,6 @@ export class Game {
     };
     if (beat('pack1', 2.5)) pack(6, CONFIG.fieldTop - 20);
     if (beat('pack2', 6.5)) pack(6, CONFIG.fieldTop - 20);
-    // 안내 말풍선이 끝나면 평소 속도(2배)로
-    if (beat('fast', 11) && this.speed < 2) {
-      this.speed = 2;
-      this.nextBanner = { text: '⏩ 2배속으로 달려요!', t: 1.6 };
-    }
     if (beat('rush', 40)) {
       // 바리케이드 가까이에서, 평소보다 세게: 처음으로 체력이 깎이는 긴장감 (아래 damageBarricade에서 절반 밑으로는 안 내려감)
       const y = CONFIG.fieldTop + (CONFIG.barricadeY - CONFIG.fieldTop) * 0.75;
@@ -981,6 +979,8 @@ export class Game {
           const e = this.spawn(kd, W / 2 + (i - (kinds.length - 1) / 2) * 180, CONFIG.fieldTop - 40);
           // 곁다리 보스는 주인공 보스보다 약하게 때린다 (둘이 같이 때리면 한두 방에 무너지지 않게)
           if (i >= st.boss!.count) e.atk *= st.boss!.sideAtk ?? 1;
+          // 맛보기 보스 (첫 판): 체력·공격을 줄여 겁만 준다
+          else if (st.boss!.taste) { e.atk *= st.boss!.taste; e.hp *= st.boss!.taste; e.maxHp = e.hp; }
         });
         this.bossIntro = { kinds: [...new Set(kinds)], at: this.time };
         this.banner = { text: `👑 ${ENEMIES[st.boss.kind].name}${st.boss.with ? `와 ${ENEMIES[st.boss.with].name}` : ''} 등장!`, t: 2.5 };

@@ -2776,7 +2776,7 @@ export function chipAt(game: Game, x: number, y: number): number | null {
 function cardInfo(game: Game, c: Card) {
   if (c.type === 'new') {
     const m = game.squad[c.slot];
-    return { title: m.def.name, sub: m.def.skillName, desc: m.weapon.intro, badge: 'NEW', color: RARITY_COLOR[m.def.rarity], look: m.def.look as CatLook | null, icon: m.weapon.icon, iconId: `w-${m.def.id}` };
+    return { title: m.def.name, sub: m.def.skillName, desc: m.weapon.intro, badge: m.guest ? '체험' : 'NEW', color: RARITY_COLOR[m.def.rarity], look: m.def.look as CatLook | null, icon: m.weapon.icon, iconId: `w-${m.def.id}` };
   }
   if (c.type === 'mod') {
     const m = game.squad[c.slot];
@@ -2958,12 +2958,12 @@ function drawCard(ctx: Ctx, game: Game, c: Card, r: Rect, t: number, _glow: numb
     text(ctx, `${c.next}`, ix + 24, iy + 24, 14, '#ffffff', 'center', false);
   }
   // 배지
-  if (info.badge === 'NEW' || info.badge === '강화' || info.badge === '각성') {
+  if (info.badge === 'NEW' || info.badge === '체험' || info.badge === '강화' || info.badge === '각성') {
     const bx = r.x - 6;
     const by = r.y + 84;
-    ctx.fillStyle = info.badge === 'NEW' ? '#ffcf3a' : info.badge === '각성' ? '#ff5fa0' : '#7ad99a';
+    ctx.fillStyle = info.badge === 'NEW' ? '#ffcf3a' : info.badge === '체험' ? '#5fc8ff' : info.badge === '각성' ? '#ff5fa0' : '#7ad99a';
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 70, by); ctx.lineTo(bx + 84, by + 13); ctx.lineTo(bx + 70, by + 26); ctx.lineTo(bx, by + 26); ctx.closePath(); ctx.fill();
-    text(ctx, info.badge, bx + 36, by + 13, 16, info.badge === 'NEW' ? '#7a3a00' : info.badge === '각성' ? '#fff' : '#1d3b22', 'center', false);
+    text(ctx, info.badge, bx + 36, by + 13, 16, info.badge === 'NEW' ? '#7a3a00' : info.badge === '체험' ? '#0b3a5a' : info.badge === '각성' ? '#fff' : '#1d3b22', 'center', false);
   }
   // 이름 띠
   ctx.fillStyle = '#5a2c1c';

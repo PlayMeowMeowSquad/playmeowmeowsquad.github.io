@@ -2,8 +2,8 @@ import './style.css';
 import { artProgress, loadArt, loadCatArtNow, loadDeferredArt, loadWorldArt, loadWorldNow } from './art';
 import { sound } from './audio';
 import { CONFIG, applyLayout } from './data/config';
-import { STAGES, endlessStage, getStage } from './data/stages';
-import { Game, buildSquad } from './game';
+import { STAGES, endlessStage, getStage, type StageDef } from './data/stages';
+import { Game, buildSquad, type SquadEntry } from './game';
 import { Menu } from './menu';
 import { bonuses } from './meta/items';
 import { applyResult, isUnlocked } from './meta/rewards';
@@ -62,6 +62,15 @@ let battleBest = 0;
 let snapT = 0;
 
 /** 사냥본능을 1 쓰고 전투를 시작한다. 모자라면 로비로 나가 충전 창을 띄운다 */
+/** 초반 1~3판(보통)에서는 아직 없는 인기 고양이를 '체험'으로 함께 데려간다 (캣휠·새끼 호랑이·욕조 소용돌이) */
+const GUEST_IDS = ['cheesetabby', 'toyger', 'turkishvan'];
+function withGuests(stage: StageDef, squad: SquadEntry[]): SquadEntry[] {
+  if (stage.hard || stage.endless || stage.weekly || stage.no > 3) return squad;
+  const have = new Set(squad.map((e) => e.def.id));
+  const add = GUEST_IDS.filter((id) => !have.has(id) && CAT_BY_ID[id]).map((id) => ({ def: CAT_BY_ID[id], owned: { level: 1, stars: 1, shards: 0 }, guest: true }));
+  return [...squad, ...add];
+}
+
 function requestBattle(stageId: string): void {
   if (spendEnergy(save)) { writeSave(save); startBattle(stageId); return; }
   track('energy_empty', { stage: stageId, lv: playerLevel(save.exp).level, n: energyNow(save).n });
@@ -92,7 +101,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
     game = new Game(stage, buildSquad(synced), undefined, save.seen, undefined);
     game.challenge = wk.chLv;
   } else {
-    game = new Game(stage, buildSquad(save.cats), bonuses(save), save.seen, save.base);
+    game = new Game(stage, withGuests(stage, buildSquad(save.cats)), bonuses(save), save.seen, save.base);
     // 도전 단계: 한 번 깬 판에서만, 그 판 최고 기록 +1까지
     if (!stage.endless && (save.stages[stage.id] ?? 0) > 0) game.challenge = Math.min(save.challenge ?? 0, (save.chBest?.[stage.id] ?? 0) + 1);
     // 별 3개 받은 판을 다시 하면 냥냥 경보가 5단계까지 오른다 (강한 팀일수록 더 바쁘고 보상도 크게)
@@ -102,8 +111,8 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
   loadCatArtNow(game.squad.map((m) => m.def.id));
   loadWorldNow([`bg-${stage.area}`]);
   game.tutorial = !save.tutorialDone;
-  // 첫 튜토리얼 판은 천천히(1배), 그다음부터는 기본 2배
-  game.speed = game.tutorial ? 1 : savedSpeed();
+  // 처음부터 기본 2배 (바꾼 값은 기억)
+  game.speed = savedSpeed();
   game.aimHint = !!save.tutorialDone && !save.aimLearned;
   game.decor = save.decor;
   if (stage.endless && Number(startW) > 1 && !resume) game.startAtWave(Number(startW));
@@ -323,10 +332,11 @@ let pressed: string | null = null;
 
 /** 배속: 기본 2배, 바꾼 값은 기억한다 */
 function savedSpeed(): number {
-  try { const v = Number(store.getItem('catwar.speed')); return v === 1 || v === 1.5 || v === 2 ? v : 2; } catch { return 2; }
+  try { const v = Number(store.getItem('catwar.speed')); return v === 1 || v === 2 || v === 3 ? v : 2; } catch { return 2; }
 }
+/** 2배 → 3배 → 1배 → 2배 */
 function cycleSpeed(g: Game): void {
-  g.speed = g.speed === 1 ? 1.5 : g.speed === 1.5 ? 2 : 1;
+  g.speed = g.speed >= 3 ? 1 : g.speed >= 2 ? 3 : 2;
   try { store.setItem('catwar.speed', String(g.speed)); } catch { /* noop */ }
 }
 
