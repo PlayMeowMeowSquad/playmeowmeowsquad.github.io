@@ -35,7 +35,8 @@ export const TURRET_COST: { coins: number; yarn: number }[] = [
 export const turretMul = (lv: number): number => (lv <= 0 ? 0 : 1 + 0.35 * (lv - 1));
 
 /** 벌레 종류 (에프킬라 추가 피해) */
-export const BUGS = new Set(['ant', 'roach', 'mosquito', 'fly', 'wasp', 'spider', 'centipede', 'beetle', 'roachgen', 'slug']);
+export const BUGS = new Set(['ant', 'roach', 'mosquito', 'fly', 'wasp', 'spider', 'centipede', 'beetle', 'roachgen', 'slug',
+  'ladybug', 'grasshopper', 'flea', 'pillbug', 'snail', 'earwig', 'moth', 'bee', 'scorpion', 'antcart', 'firefly']);
 
 export interface BaseState { wall: number; spray: number; ball: number; feather: number; }
 export const emptyBase = (): BaseState => ({ wall: 0, spray: 0, ball: 0, feather: 0 });
