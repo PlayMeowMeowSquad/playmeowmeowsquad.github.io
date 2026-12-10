@@ -3,7 +3,7 @@ import { TURRETS } from './data/base';
 import { ELITE_INFO } from './game';
 import { DECOR, DECOR_SLOTS, GARLANDS, THEMES } from './data/decor';
 import { drawCatBackToon, drawCatFaceToon, drawCatLookToon, drawToon, ellipse as vellipse, heart, IDLE_POSE, shadeHex } from './catdraw';
-import { artPending, drawBustArt, drawFaceArtCircle, getArt, getWorld } from './art';
+import { ATK_ART, artPending, drawBustArt, drawFaceArtCircle, getArt, getWorld } from './art';
 import { sound } from './audio';
 import { CAT_BY_ID, HERO_ID, RARITY_COLOR, type CatLook } from './data/cats';
 import { CONFIG } from './data/config';
@@ -976,7 +976,7 @@ export function prewarmEnemies(ctx: Ctx, defs: EnemyDef[]): void {
 }
 
 /** tint: false/true(맞음, 붉게) 또는 'white'(쓰러지는 순간 하얗게). variant: 걷기 2번째 동작('b'), 쓰러짐('ko') */
-function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'white' = false, variant: '' | 'b' | 'ko' | 'aim' | 'rage' = '') {
+function enemySprite(_ctx: Ctx, d: EnemyDef, frame: number, tint: boolean | 'white' = false, variant: '' | 'b' | 'ko' | 'aim' | 'rage' | 'atk' = '') {
   const k = spriteK;
   const art = (variant && getWorld(`enemy-${d.look ?? d.id}-${variant}`)) || getWorld(`enemy-${d.look ?? d.id}`);
   const key = `${d.id}:${frame}:${k}:${tint === 'white' ? 2 : tint ? 1 : 0}:${art ? 1 : 0}:${variant}`;
@@ -1264,8 +1264,10 @@ function drawEnemy(ctx: Ctx, e: Enemy): void {
     ctx.translate(0, -s * 0.6);
   }
   // 걷기: 2번째 동작 그림이 있으면 번갈아, 쓰러질 땐 기절한 그림
-  const variant: '' | 'b' | 'ko' | 'aim' | 'rage' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
+  const variant: '' | 'b' | 'ko' | 'aim' | 'rage' | 'atk' = e.dead ? (e.deathT >= 0.1 && getWorld(`enemy-${d.look ?? d.id}-ko`) ? 'ko' : '')
+    : e.charge?.phase === 'wind' && getWorld(`enemy-${d.id}-aim`) ? 'aim'
     : e.rage && getWorld(`enemy-${d.id}-rage`) ? 'rage'
+    : e.attacking && ATK_ART.has(d.id) && (e.atkTimer / d.atkInterval > 0.7 || e.atkTimer < 0.12) && getWorld(`enemy-${d.id}-atk`) ? 'atk'
     : (e.aim || (e.act && e.act > 0) || (e.attacking && d.range && d.id !== 'slingrat' && e.atkTimer / d.atkInterval > 0.7)) && getWorld(`enemy-${d.id}-aim`) ? 'aim'
     : moving && frame % 6 >= 3 && getWorld(`enemy-${d.look ?? d.id}-b`) ? 'b' : '';
   const spr = enemySprite(ctx, d, variant ? 6 : frame, e.dead ? (e.deathT < 0.1 ? 'white' : false) : e.hitFlash > 0, variant);
