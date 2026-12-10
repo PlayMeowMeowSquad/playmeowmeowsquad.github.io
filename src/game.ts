@@ -405,7 +405,8 @@ export class Game {
   get xpNeed(): number {
     const n = CONFIG.xpBase + CONFIG.xpPerLevel * this.level;
     // 첫 판: 새 고양이가 합류하는 첫 카드를 10초 안에 보여 준다
-    return this.tutorial && this.level === 1 ? Math.round(n * 0.45) : n;
+    // 첫 판 전체: 카드가 자주 나와 체험 고양이까지 다 합류하고 강화·필살기를 맛보게
+    return this.tutorial ? Math.round(n * (this.level === 1 ? 0.45 : 0.7)) : n;
   }
   get progress(): number {
     if (this.stage.endless) return (this.time % WAVE_SEC) / WAVE_SEC;
@@ -951,8 +952,8 @@ export class Game {
         const kind = this.pickKind(k < 0.5 ? st.early : st.late);
         if (!this.specialSpawn(kind)) this.spawnCapped(kind);
       }
-      // 츄르 도둑: 3판부터 한 판에 한 번, 중반에 옆 구멍에서 나와 위로 도망
-      if (!this.thiefDone && !this.tutorial && st.no >= 3 && k > 0.42) {
+      // 츄르 도둑: 첫 판부터 한 판에 한 번, 중반에 옆 구멍에서 나와 위로 도망
+      if (!this.thiefDone && k > 0.42) {
         this.thiefDone = true;
         const left = Math.random() < 0.5;
         const t = this.spawn('thief', left ? 20 : W - 20, CONFIG.barricadeY - 110, 1);
@@ -980,7 +981,7 @@ export class Game {
           // 곁다리 보스는 주인공 보스보다 약하게 때린다 (둘이 같이 때리면 한두 방에 무너지지 않게)
           if (i >= st.boss!.count) e.atk *= st.boss!.sideAtk ?? 1;
           // 맛보기 보스 (첫 판): 체력·공격을 줄여 겁만 준다
-          else if (st.boss!.taste) { e.atk *= st.boss!.taste; e.hp *= st.boss!.taste; e.maxHp = e.hp; }
+          else if (st.boss!.taste) { e.atk *= st.boss!.taste; e.hp *= st.boss!.taste; e.maxHp = e.hp; e.chargeT = Game.CHARGE_EVERY - 3; }
         });
         this.bossIntro = { kinds: [...new Set(kinds)], at: this.time };
         this.banner = { text: `👑 ${ENEMIES[st.boss.kind].name}${st.boss.with ? `와 ${ENEMIES[st.boss.with].name}` : ''} 등장!`, t: 2.5 };
@@ -1203,8 +1204,8 @@ export class Game {
       if (real <= 0) return;
     }
     this.hp -= real;
-    // 첫 판(튜토리얼)은 지지 않는다: 바리케이드가 절반 밑으로 내려가지 않게
-    if (this.tutorial && this.stage.no === 1) this.hp = Math.max(this.hp, this.maxHp * 0.5);
+    // 첫 판(튜토리얼) 첫 1분(대본 돌격)만 지켜 준다. 그 뒤로는 잘못하면 진짜 무너진다
+    if (this.tutorial && this.stage.no === 1 && this.time < 60) this.hp = Math.max(this.hp, this.maxHp * 0.5);
     this.lastHurtT = this.time;
     this.minHpRatio = Math.min(this.minHpRatio, Math.max(0, this.hp / this.maxHp));
     this.hitFlash = 0.12;
@@ -1569,7 +1570,7 @@ export class Game {
   /** 집사 비상벨: 바리케이드가 25% 아래로 떨어지면 판마다 한 번. 참치캔 폭탄으로 화면 정리 + 회복 */
   bellUsed = false;
   bellAt = -1;
-  get bellReady(): boolean { return !this.tutorial && !this.ch(3) && !this.bellUsed && this.phase === 'playing' && this.hp > 0 && this.hp < this.maxHp * 0.25; }
+  get bellReady(): boolean { return !this.ch(3) && !this.bellUsed && this.phase === 'playing' && this.hp > 0 && this.hp < this.maxHp * 0.25; }
   useBell(): boolean {
     if (!this.bellReady) return false;
     this.bellUsed = true;
