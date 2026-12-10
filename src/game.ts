@@ -196,6 +196,10 @@ export const ULT_CD = 32;
 export const ULT_DUR = 4;
 const ULT_RATE = 2.2;
 const ULT_DMG = 1.3;
+/** 기본 게임 속도: 예전 2배속을 지금의 1배속으로 */
+const TIME_SCALE = 2;
+/** 레벨당 공격력 보너스 */
+const LEVEL_ATK = 0.1;
 
 /** 혼자서는 약한 고양이(지원·느린 공격형)가 대장이 되면 발도장을 더 세게 (대장끼리 비슷한 힘이 되게) */
 /** [피해 배율, 빈도 배율] */
@@ -416,7 +420,7 @@ export class Game {
     const n = CONFIG.xpBase + CONFIG.xpPerLevel * this.level;
     // 첫 판: 새 고양이가 합류하는 첫 카드를 10초 안에 보여 준다
     // 첫 판 전체: 카드가 자주 나와 체험 고양이까지 다 합류하고 강화·필살기를 맛보게
-    return this.tutorial ? Math.round(n * (this.level === 1 ? 0.45 : 0.7)) : n;
+    return this.tutorial ? Math.round(n * (this.level === 1 ? 0.25 : 0.5)) : n;
   }
   get progress(): number {
     if (this.stage.endless) return (this.time % WAVE_SEC) / WAVE_SEC;
@@ -433,8 +437,8 @@ export class Game {
     this.startWave = w;
     this.time = (w - 1) * WAVE_SEC;
     this.lastWave = w;
-    // 처음부터 왔다면 이쯤 골랐을 카드 수 (웨이브당 약 4장). 대부분 자동으로 고르고 마지막 5장은 직접
-    const k = Math.round(w * 4);
+    // 처음부터 왔다면 이쯤 골랐을 카드 수 (웨이브당 약 2.5장). 대부분 자동으로 고르고 마지막 5장은 직접
+    const k = Math.round(w * 2.5);
     this.level += k;
     this.pendingLevels += k;
     this.choice = this.rollCards();
@@ -479,7 +483,8 @@ export class Game {
   get dmgMul(): number {
     let m = 1 + 0.12 * this.generic.tuna + this.bonus.atk + this.bonus.collection + this.syn('kosho');
     for (const s of this.squad) if (s.level > 0 && s.weapon.kind === 'aura') m += (this.params(s).buff ?? 0) * (s.ultT > 0 ? 2.5 : 1);
-    return m;
+    // 레벨마다 공격력 +10%: 카드 수를 줄인 만큼 한 번의 레벨업을 더 든든하게
+    return m * (1 + LEVEL_ATK * (this.level - 1));
   }
   get speedMul(): number {
     return (1 + 0.12 * this.generic.catnip + this.bonus.speed + this.syn('hunter')) * (1 + (this.rallyT > 0 ? this.heroRally.speed : 0));
@@ -719,7 +724,7 @@ export class Game {
     if (!this.active) return;
     if (this.hitStop > 0) { this.hitStop -= Math.min(rawDt, 0.05); return; }
     // 배속일 때도 한 번에 너무 많이 움직이지 않게 잘게 나눠 계산 (빠른 투사체가 적을 뚫고 지나가지 않게)
-    const total = Math.min(rawDt, 0.05) * this.speed;
+    const total = Math.min(rawDt, 0.05) * this.speed * TIME_SCALE;
     const n = Math.max(1, Math.ceil(total / 0.034));
     for (let i = 0; i < n; i++) {
       if (!this.active || this.hitStop > 0) break;

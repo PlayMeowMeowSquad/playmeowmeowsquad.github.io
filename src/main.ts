@@ -330,14 +330,14 @@ function toLogical(e: PointerEvent): { x: number; y: number } {
 // ───────────── 입력 ─────────────
 let pressed: string | null = null;
 
-/** 배속: 기본 2배, 바꾼 값은 기억한다 */
+/** 배속: 기본 1배 (예전 2배속 빠르기), 바꾼 값은 기억한다. 예전 저장값(1~3배)과 섞이지 않게 키를 새로 쓴다 */
 function savedSpeed(): number {
-  try { const v = Number(store.getItem('catwar.speed')); return v === 1 || v === 2 || v === 3 ? v : 2; } catch { return 2; }
+  try { const v = Number(store.getItem('catwar.speed2')); return v === 1 || v === 1.5 || v === 2 ? v : 1; } catch { return 1; }
 }
-/** 2배 → 3배 → 1배 → 2배 */
+/** 1배 → 1.5배 → 2배 → 1배 */
 function cycleSpeed(g: Game): void {
-  g.speed = g.speed >= 3 ? 1 : g.speed >= 2 ? 3 : 2;
-  try { store.setItem('catwar.speed', String(g.speed)); } catch { /* noop */ }
+  g.speed = g.speed >= 2 ? 1 : g.speed >= 1.5 ? 2 : 1.5;
+  try { store.setItem('catwar.speed2', String(g.speed)); } catch { /* noop */ }
 }
 
 function press(g: Game, b: Button): void {
