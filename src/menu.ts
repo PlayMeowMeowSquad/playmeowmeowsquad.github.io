@@ -403,7 +403,15 @@ export class Menu {
           if ((s.stages[ENDLESS_UNLOCK] ?? 0) <= 0) { this.toast('5단계를 깨면 무한 모드가 열려요!'); break; }
           s.endlessSel = true; s.weeklySel = false;
         } else if (arg === 'weekly') { s.weeklySel = true; s.endlessSel = false; }
-        else { s.endlessSel = false; s.weeklySel = false; s.hardMode = arg === 'hard'; }
+        else {
+          s.endlessSel = false; s.weeklySel = false; s.hardMode = arg === 'hard';
+          // 난이도를 바꿨는데 고른 판이 그 난이도에서 잠겨 있으면, 그 난이도에서 이어 할 판(열린 판 중 안 깬 첫 판)으로 옮긴다
+          if (!isUnlocked(s, this.stage)) {
+            const open = STAGES.map((b) => (s.hardMode && getStage(`${b.id}h`)) || b).filter((x) => isUnlocked(s, x));
+            const next = open.find((x) => (s.stages[x.id] ?? 0) <= 0) ?? open[open.length - 1];
+            if (next) s.selectedStage = STAGES[next.no - 1].id;
+          }
+        }
         this.commit();
         break;
       case 'cat-prev': this.catIdx = (this.catIdx + CATS.length - 1) % CATS.length; this.render(); break;
