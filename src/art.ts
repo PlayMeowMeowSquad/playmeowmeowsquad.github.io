@@ -147,7 +147,7 @@ export const WORLD_FILES: Record<string, string> = {};
 /** 보스 6마리: 평소·걷기2·기 모으기·분노·쓰러짐이 한 디자인으로 통일된 세트 */
 const BOSS_ART = ['ratking', 'roachgen', 'spiderqueen', 'toadking', 'crowboss', 'ratemperor'];
 /** 때리는 순간 그림이 있는 기존 적 */
-export const ATK_ART = new Set(['roach', 'mosquito', 'spider', 'centipede', 'wasp', 'mole']);
+export const ATK_ART = new Set(['roach', 'mosquito', 'spider', 'centipede', 'wasp', 'mole', 'ant', 'mouse', 'shieldmouse', 'slug', 'pigeon', 'frog', 'beetle', 'goldmouse', 'thief', 'fly']);
 const NEW_ENEMIES = ['ladybug', 'grasshopper', 'flea', 'pillbug', 'snail', 'earwig', 'squirrel', 'hamster', 'moth', 'ninjarat', 'rhinobeetle', 'bee', 'gecko', 'bat', 'scorpion', 'hedgehog', 'cannonrat', 'balloonrat', 'antcart', 'firefly'];
 const ENEMY_ART = ['ant', 'mouse', 'roach', 'mosquito', 'spider', 'ratking', 'fly', 'shieldmouse', 'roachgen', 'spiderqueen',
   'slug', 'centipede', 'pigeon', 'wasp', 'mole', 'frog', 'goldmouse', 'beetle', 'toadking', 'crowboss', 'ratemperor', 'slingrat', 'thief', 'bombmole', 'webmage', ...NEW_ENEMIES];
