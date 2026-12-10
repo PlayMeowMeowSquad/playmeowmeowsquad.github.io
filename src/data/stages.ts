@@ -30,7 +30,7 @@ export interface StageDef {
   early: Mix;
   late: Mix;
   bursts: Burst[];
-  boss?: { kind: EnemyKind; count: number; with?: EnemyKind; /** 함께 나오는 보스·불러낸 보스의 공격력 배율 (기본 1) */ sideAtk?: number };
+  boss?: { kind: EnemyKind; count: number; with?: EnemyKind; /** 함께 나오는 보스·불러낸 보스의 공격력 배율 (기본 1) */ sideAtk?: number; /** 맛보기 보스: 주인공 보스 체력·공격 배율 */ taste?: number };
   /** 바리케이드 기본 체력 */
   baseHp: number;
   reward: { coins: number; tuna: number };
@@ -49,10 +49,11 @@ const b = (t: number, kind: EnemyKind, count: number): Burst => ({ t, kind, coun
 type Raw = Omit<StageDef, 'id' | 'no' | 'reward'>;
 
 const RAW: Raw[] = [
-  { area: 'entrance', name: '현관 앞 정찰병', mul: 1.9, duration: 150, rate: [2.5, 5.6], baseHp: 400,
+  { area: 'entrance', name: '현관 앞 정찰병', mul: 2.6, duration: 150, rate: [2.5, 5.6], baseHp: 400,
     early: { mouse: 3, ant: 2 }, late: { mouse: 3, ant: 3, roach: 1 },
-    bursts: [b(75, 'ant', 24), b(133, 'mouse', 20)] },
-  { area: 'entrance', name: '신발장의 비밀', mul: 3.3, duration: 162, rate: [3.2, 7.0], baseHp: 400,
+    // 첫 판부터 보스 맛보기: 정찰 나온 대왕쥐 (6판의 진짜 습격 전 예고편)
+    bursts: [b(75, 'ant', 24), b(133, 'mouse', 20)], boss: { kind: 'ratking', count: 1, taste: 0.5 } },
+  { area: 'entrance', name: '신발장의 비밀', mul: 4.0, duration: 162, rate: [3.2, 7.0], baseHp: 400,
     early: { ant: 3, mouse: 2 }, late: { roach: 3, mouse: 2, ant: 2 },
     bursts: [b(65, 'roach', 20), b(138, 'ant', 39)] },
   { area: 'entrance', name: '현관문 사수', mul: 5.6, duration: 174, rate: [3.5, 7.7], baseHp: 450,
