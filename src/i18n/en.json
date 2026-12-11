@@ -1793,5 +1793,9 @@
  "밀림의 왕": "King of the Jungle",
  "갈기 최대치 +20번": "Mane cap +20",
  "사자 발톱": "Lion Claws",
- "🦁 갈기 ×{0}": "🦁 Mane ×{0}"
+ "🦁 갈기 ×{0}": "🦁 Mane ×{0}",
+ "📅 오늘 출석 보상: {0}": "📅 Today's check-in reward: {0}",
+ "📅 내일 출석 보상: {0}": "📅 Tomorrow's check-in reward: {0}",
+ "홈 화면 보상 탭에서 받아요!": "Claim it in the Rewards tab on the home screen!",
+ "내일 또 오면 {0}일째 출석!": "Come back tomorrow for day {0}!"
 }
