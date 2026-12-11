@@ -19,7 +19,7 @@ type Ctx = CanvasRenderingContext2D;
 const W = CONFIG.width;
 const FONT = '"Jua", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
 
-export interface RewardView { coins: number; tuna: number; yarn: number; exp: number; heroShards: number; firstClear: boolean; newStars: number; items: { slot: string; rarity: string }[]; discovered: number; }
+export interface RewardView { coins: number; tuna: number; yarn: number; exp: number; heroShards: number; firstClear: boolean; newStars: number; items: { slot: string; rarity: string }[]; discovered: number; attend?: { today: boolean; day: number; label: string }; }
 
 function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
@@ -3181,6 +3181,20 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
       text(ctx, fmtDmg(m.dealt), 360, y, 14, '#fff', 'right', false);
       text(ctx, `${Math.round(m.dealt / Math.max(1, res.time))}`, W - 60, y, 14, '#fff', 'right', false);
     });
+  }
+  // 출석 예고: 내일 다시 올 이유를 결과 화면에서 바로 보여 준다
+  const at = reward?.attend;
+  if (at && !game.showStats) {
+    const y = 622;
+    roundRect(ctx, 50, y, W - 100, 52, 16);
+    ctx.fillStyle = at.today ? 'rgba(255,176,0,0.28)' : 'rgba(155,123,214,0.32)';
+    ctx.fill();
+    const pulse = at.today ? 1 + Math.sin(t * 5) * 0.04 : 1;
+    ctx.save();
+    ctx.translate(W / 2, y + 18); ctx.scale(pulse, pulse); ctx.translate(-W / 2, -(y + 18));
+    text(ctx, at.today ? `📅 오늘 출석 보상: ${at.label}` : `📅 내일 출석 보상: ${at.label}`, W / 2, y + 18, 17, '#ffe98a');
+    ctx.restore();
+    text(ctx, at.today ? '홈 화면 보상 탭에서 받아요!' : `내일 또 오면 ${at.day}일째 출석!`, W / 2, y + 38, 12, '#fff');
   }
   ctx.restore();
   if (!reward) return;

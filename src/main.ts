@@ -28,7 +28,7 @@ import * as baseMeta from './meta/base';
 import * as items from './meta/items';
 import * as progression from './meta/progression';
 import { playerLevel } from './meta/items';
-import { bump } from './meta/daily';
+import { attendPreview, bump } from './meta/daily';
 import { energyNow, spendEnergy } from './meta/energy';
 import { defeatAdvice } from './meta/advice';
 import * as rewards from './meta/rewards';
@@ -508,6 +508,7 @@ function frameBody(now: number): void {
         reportError(err);
         reward = { coins: 0, tuna: 0, yarn: 0, exp: 0, heroShards: 0, firstClear: false, newStars: 0, items: [], discovered: 0, levelUp: null, levelTuna: 0 } as unknown as RewardView;
       }
+      try { (reward as RewardView).attend = attendPreview(save); } catch (err) { reportError(err); }
       try { afterBattle(g); } catch (err) { reportError(err); }
     }
     try { drawFrame(g); lastFrameOk = performance.now(); } catch (err) { reportError(err); }
