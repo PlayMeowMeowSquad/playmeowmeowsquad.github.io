@@ -110,6 +110,13 @@ export function attend(save: SaveData): number | null {
   return idx;
 }
 
+/** 결과 화면 출석 예고: 오늘 아직 안 받았으면 오늘 보상, 받았으면 내일 보상 */
+export function attendPreview(save: SaveData): { today: boolean; day: number; label: string } {
+  const st = daily(save);
+  const idx = st.att % ATTEND.length;
+  return { today: canAttend(save), day: idx + 1, label: ATTEND[idx].label };
+}
+
 /** 로비 빨간 점: 받을 게 있는지 */
 export function dailyPending(save: SaveData): boolean {
   const st = daily(save);
