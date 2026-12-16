@@ -68,7 +68,7 @@ import { SLOTS, SLOT_INFO, ITEM_MAX_LV, type Slot } from './data/items';
 import { AREA_NAME, CHAPTERS, ENDLESS_UNLOCK, STAGES, WAVE_SEC, getStage, type StageDef, endlessCheckpoints } from './data/stages';
 import { rallyDesc } from './data/weapons';
 import {
-  ITEM_BOX10_COST, ITEM_BOX_COST, PULL10_COST, PULL_COST, RATES, claimFree, pull, pullItems, today, type PullResult,
+  ITEM_BOX10_COST, ITEM_BOX_COST, PULL10_COST, PULL_COST, RATES, claimFree, claimStarterBox, pull, pullItems, today, type PullResult,
 } from './meta/gacha';
 import {
   NAP_MAX_HOURS, bonuses, canItemUp, claimNap, collectionBonus, dismantle, dismantleValue, equip, fmtStat, isEquipped,
@@ -671,6 +671,15 @@ export class Menu {
         this.closeModal();
         this.commit();
         this.toast(`✨ 강화 완료! 레벨 업 ${p.levels} · 진화 ${p.stars} · 장비 ${p.equips}`);
+        break;
+      }
+      case 'gift-go': {
+        const p = smartUp(s);
+        track('smart_up', { levels: p.levels, stars: p.stars, equips: p.equips });
+        sound.play('levelup');
+        this.closeModal();
+        this.commit();
+        this.onStart(arg);
         break;
       }
       case 'settings': this.resetArmed = false; this.openSettings(); break;
@@ -1796,7 +1805,21 @@ export class Menu {
       <div class="same-row">${same.map((x) => this.itemCard(x, x.uid === it.uid ? 'data-sel="1"' : '')).join('')}</div>`, 'workbench');
   }
 
-  private openPullResult(res: PullResult[], items: Item[]): void {
+  /** 2단계 클리어 선물: 고양이 10마리 상자를 열고, 버튼 하나로 강화해서 다음 판으로 */
+  openStarterBox(): void {
+    const s = this.save;
+    const res = claimStarterBox(s);
+    if (!res) return;
+    // 상점이 열렸다는 안내는 이 창이 대신한다
+    markSeen(s, newlyUnlocked(s));
+    s.guide = 0;
+    track('gacha', { type: 'starter', n: 10 });
+    bump(s, 'gacha');
+    this.commit();
+    this.openPullResult(res, [], true);
+  }
+
+  private openPullResult(res: PullResult[], items: Item[], gift = false): void {
     sound.play('gacha');
     if (res.some((r) => r.isNew)) setTimeout(() => sound.play('meow'), 350);
     const cards = res.map((r, i) => `
@@ -1809,10 +1832,11 @@ export class Menu {
     this.openModal(`
       <button class="x" data-act="close">✕</button>
       ${iconHtml('box-open', '', 'box-open-img')}
-      <h2>상자에서 나온 고양이들!</h2>
+      <h2>${gift ? '🎁 새 친구들이 도와주러 왔어요!' : '상자에서 나온 고양이들!'}</h2>
+      ${gift ? '<p class="muted center">2단계 클리어 선물이에요. 다음 판부터 카드로 합류해요</p>' : ''}
       <div class="pull-grid ${res.length === 1 ? 'single' : ''}">${cards}</div>
       ${items.length ? `<h3>함께 받은 장비</h3><div class="inv-grid">${items.map((it) => this.itemCard(it)).join('')}</div>` : ''}
-      <div class="row center"><button class="btn" data-act="close">확인</button></div>`);
+      <div class="row center">${gift ? `<button class="btn gold" data-act="gift-go" data-arg="${this.save.selectedStage}">✨ 강화하고 함께 출동!</button>` : '<button class="btn" data-act="close">확인</button>'}</div>`);
   }
 
   private openItemsResult(items: Item[], title: string): void {

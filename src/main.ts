@@ -6,6 +6,7 @@ import { STAGES, endlessStage, getStage, type StageDef } from './data/stages';
 import { Game, buildSquad, type SquadEntry } from './game';
 import { Menu } from './menu';
 import { bonuses } from './meta/items';
+import { starterBoxDue } from './meta/gacha';
 import { applyResult, isUnlocked } from './meta/rewards';
 import { INVITE, UUID_RE } from './meta/invite';
 import { stageWeather } from './data/tactics';
@@ -164,7 +165,7 @@ async function leaveResult(g: Game, toLobby: boolean): Promise<void> {
     const shown = onPortal && toLobby ? false : await maybeInterstitial(save, toLobby ? 'result_lobby' : 'result_next', !!g.result?.victory);
     if (shown) track('ad', { kind: 'interstitial', ok: true, stage: g.stage.id });
     if (game !== g) return;
-    if (toLobby) { const lost = !g.result?.victory; endBattle(); if (lost) menu.openGrow(); }
+    if (toLobby) { const grow = !g.result?.victory && !starterBoxDue(save); endBattle(); if (grow) menu.openGrow(); }
     else afterResult(g);
   } finally { leaving = false; }
 }
@@ -172,7 +173,8 @@ async function leaveResult(g: Game, toLobby: boolean): Promise<void> {
 function afterResult(g: Game): void {
   clearAdUi();
   // 첫 승리 뒤엔 로비로: 이메일 저장 권유 + 입양 안내
-  if (wantsCloudAsk(g) || (g.result?.victory && save.guide === undefined)) { endBattle(); return; }
+  // 2단계를 깬 뒤 아직 뽑아 본 적이 없으면 로비에서 선물 상자를 연다 (새 친구들과 바로 다음 판으로)
+  if (wantsCloudAsk(g) || (g.result?.victory && (save.guide === undefined || starterBoxDue(save)))) { endBattle(); return; }
   const lv = reward && (reward as { levelUp?: [number, number] | null }).levelUp;
   const target = (g.result?.victory && g.nextId ? getStage(g.nextId) : null) ?? g.stage;
   pressed = null;
@@ -258,6 +260,9 @@ function endBattle(): void {
   sound.music('lobby');
   // 로비로 돌아오는 터치가 모달 바깥 클릭으로 이어져 바로 닫히지 않게 조금 뒤에 띄운다
   const cleared = Object.keys(save.stages).filter((k) => !k.endsWith('h')).length;
+  // 선물 상자가 있으면 그것만 띄운다 (안내·레벨 업 창과 겹치지 않게)
+  const gift = starterBoxDue(save);
+  if (gift) { menu.openStarterBox(); if (lv) setTimeout(() => menu.toastMsg(`🎉 집사 레벨 ${lv[1]}! 참치 +${lt}`), 1800); return; }
   if (cleared > 0) menu.startGuide();
   if (bu?.bondUps?.length) setTimeout(() => menu.toastMsg(`💞 ${bu.bondUps!.map(([n, l]) => `${n} 친밀도 Lv.${l}`).join(', ')}! 참치 +${bu.bondTuna}`), 1800);
   // 팝업은 한 번에 하나만: 안내 중이면 레벨 업은 짧은 알림으로
