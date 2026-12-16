@@ -65,6 +65,19 @@ export function pullItems(save: SaveData, count: 1 | 10): Item[] | null {
   });
 }
 
+/** 2단계를 깼는데 아직 한 번도 안 뽑아 본 사람에게 선물 상자를 준다 ('다음 단계'만 누르면 뽑기를 모르고 지나가던 문제) */
+export function starterBoxDue(save: SaveData): boolean {
+  return !save.starterBox && save.pulls === 0 && (save.stages.s2 ?? 0) > 0;
+}
+
+/** 선물 상자: 참치를 쓰지 않고 10마리 (마지막 칸 SR 이상) */
+export function claimStarterBox(save: SaveData): PullResult[] | null {
+  if (!starterBoxDue(save)) return null;
+  save.starterBox = true;
+  save.tuna += PULL10_COST;
+  return pull(save, 10);
+}
+
 /** 하루 한 번 무료: 고양이 1회 + 장비 1개 */
 export function today(): string {
   const d = new Date();

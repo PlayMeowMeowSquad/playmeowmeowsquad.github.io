@@ -57,6 +57,7 @@ export interface SaveData {
   deck: string[];  // 주인공 제외 최대 4마리
   stages: Record<string, number>; // 스테이지 id → 최고 별 개수
   pulls: number;
+  starterBox?: boolean; // 2단계 클리어 선물 상자(10마리)를 받았는지
   items: Item[];
   equip: Partial<Record<Slot, number>>; // 부위 → 아이템 uid
   nextItemUid: number;
