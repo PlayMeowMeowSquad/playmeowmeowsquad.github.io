@@ -6,7 +6,7 @@ import { STAGES, endlessStage, getStage, type StageDef } from './data/stages';
 import { Game, buildSquad, type SquadEntry } from './game';
 import { Menu } from './menu';
 import { bonuses } from './meta/items';
-import { starterBoxDue } from './meta/gacha';
+import { promiseTmrGift, starterBoxDue, tmrGiftCat, tmrGiftDue, tmrGiftPending } from './meta/gacha';
 import { applyResult, isUnlocked } from './meta/rewards';
 import { INVITE, UUID_RE } from './meta/invite';
 import { stageWeather } from './data/tactics';
@@ -29,7 +29,7 @@ import * as baseMeta from './meta/base';
 import * as items from './meta/items';
 import * as progression from './meta/progression';
 import { playerLevel } from './meta/items';
-import { attendPreview, bump } from './meta/daily';
+import { ATTEND, attend, attendPreview, bump } from './meta/daily';
 import { energyNow, spendEnergy } from './meta/energy';
 import { defeatAdvice } from './meta/advice';
 import * as rewards from './meta/rewards';
@@ -103,6 +103,7 @@ function startBattle(stageId: string, resume?: BattleSnap): void {
     game.challenge = wk.chLv;
   } else {
     game = new Game(stage, withGuests(stage, buildSquad(save.cats)), bonuses(save), save.seen, save.base);
+    game.tmrCat = save.tmrGiftDone ? null : tmrGiftCat(save)?.id ?? null;
     // 도전 단계: 한 번 깬 판에서만, 그 판 최고 기록 +1까지
     if (!stage.endless && (save.stages[stage.id] ?? 0) > 0) game.challenge = Math.min(save.challenge ?? 0, (save.chBest?.[stage.id] ?? 0) + 1);
     // 별 3개 받은 판을 다시 하면 냥냥 경보가 5단계까지 오른다 (강한 팀일수록 더 바쁘고 보상도 크게)
@@ -513,7 +514,17 @@ function frameBody(now: number): void {
         reportError(err);
         reward = { coins: 0, tuna: 0, yarn: 0, exp: 0, heroShards: 0, firstClear: false, newStars: 0, items: [], discovered: 0, levelUp: null, levelTuna: 0 } as unknown as RewardView;
       }
-      try { (reward as RewardView).attend = attendPreview(save); } catch (err) { reportError(err); }
+      try {
+        // 판이 끝나면 오늘 출석은 자동으로 받고 (홈 보상 탭까지 안 가도 되게), 띠에는 항상 내일 보상을 보여 준다
+        const rv = reward as RewardView;
+        const ai = attend(save);
+        if (ai !== null) { rv.attendGot = ATTEND[ai].label; track('attend', { day: ai + 1, auto: 1 }); }
+        // 처음 판을 끝낸 날: '내일 또 오면 범이가 식구가 돼요' 약속
+        promiseTmrGift(save);
+        if (tmrGiftPending(save)) rv.tmr = tmrGiftCat(save)?.id ?? 'tuna';
+        rv.attend = attendPreview(save);
+        writeSave(save);
+      } catch (err) { reportError(err); }
       try { afterBattle(g); } catch (err) { reportError(err); }
     }
     try { drawFrame(g); lastFrameOk = performance.now(); } catch (err) { reportError(err); }
@@ -665,6 +676,7 @@ function enterGame(): void {
   else {
     const snap = loadSnap();
     if (snap) offerResume(snap);
+    else if (tmrGiftDue(save)) setTimeout(() => menu.openTmrGift(), 400);
     else setTimeout(() => menu.maybeDaily(), 500);
   }
 }

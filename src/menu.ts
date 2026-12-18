@@ -68,7 +68,7 @@ import { SLOTS, SLOT_INFO, ITEM_MAX_LV, type Slot } from './data/items';
 import { AREA_NAME, CHAPTERS, ENDLESS_UNLOCK, STAGES, WAVE_SEC, getStage, type StageDef, endlessCheckpoints } from './data/stages';
 import { rallyDesc } from './data/weapons';
 import {
-  ITEM_BOX10_COST, ITEM_BOX_COST, PULL10_COST, PULL_COST, RATES, claimFree, claimStarterBox, pull, pullItems, today, type PullResult,
+  ITEM_BOX10_COST, ITEM_BOX_COST, PULL10_COST, PULL_COST, RATES, claimFree, claimStarterBox, claimTmrGift, tmrGiftCat, tmrGiftPending, TMR_GIFT_TUNA, pull, pullItems, today, type PullResult,
 } from './meta/gacha';
 import {
   NAP_MAX_HOURS, bonuses, canItemUp, claimNap, collectionBonus, dismantle, dismantleValue, equip, fmtStat, isEquipped,
@@ -1195,6 +1195,7 @@ export class Menu {
         <div class="chest-line"></div>
         ${chest(3, `${TUNA()}20 · 장비+1`)}
       </section>`}
+ ${tmrGiftPending(s) ? ((c) => `<div class="tmr-gift">${c ? `<canvas class="mini-face" data-face="${c.id}"></canvas>` : '<span class="tg-ic">🐟</span>'}<span><b>🎁 내일의 선물</b><small>${c?.id === 'toyger' ? '내일 또 오면 범이가 우리 식구가 돼요' : c?.id === 'turkishvan' ? '내일 또 오면 반달이 우리 식구가 돼요' : '내일 또 오면 참치 300을 받아요'}</small></span></div>`)(tmrGiftCat(s)) : ''}
  ${(() => { const a = lobbyAdvice(s)[0]; return a ? `<button class="next-step" data-act="${a.act}" data-arg="${a.arg ?? ''}"><span>다음 할 일</span>${a.text}<b>›</b></button>` : ''; })()}
       <div class="start-wrap">${energyActive(s) ? this.energyRow() : ''}
       <button class="start-btn" data-act="start" data-arg="${wkSel ? 'weekly' : inf ? 'inf' : st.id}" ${unlocked || inf || wkSel ? '' : 'disabled'}>
@@ -1803,6 +1804,26 @@ export class Menu {
         <button class="btn small danger" data-act="item-break" data-arg="${it.uid}"><span>분해 (${YARN()}+${dismantleValue(it)})</span></button>
       </div>
       <div class="same-row">${same.map((x) => this.itemCard(x, x.uid === it.uid ? 'data-sel="1"' : '')).join('')}</div>`, 'workbench');
+  }
+
+  /** 다시 온 날: 어제 약속한 선물(범이)을 주고, 버튼 하나로 바로 출동 */
+  openTmrGift(): void {
+    const s = this.save;
+    const res = claimTmrGift(s);
+    if (!res) return;
+    track('tmr_gift', { cat: res.def?.id ?? 'tuna' });
+    this.commit();
+    this.render();
+    sound.play('gacha');
+    if (res.def) setTimeout(() => sound.play('meow'), 350);
+    const d = res.def;
+    this.openModal(`
+      <h2>🎉 다시 와 줬군요!</h2>
+      ${d ? `<div class="tmr-card" style="--rc:${RARITY_COLOR[d.rarity]}">${rarityBadge(d.rarity)}<canvas class="portrait" data-look="${d.id}"></canvas><b>${esc(d.name)}</b></div>
+      <p>${d.id === 'toyger' ? '약속대로 범이가 우리 식구가 됐어요!' : '약속대로 반달이 우리 식구가 됐어요!'}</p>
+      <p class="muted">다음 판부터 카드로 합류해요</p>` : `<p>${TUNA()} 참치 ${TMR_GIFT_TUNA}을 받았어요!</p>
+      <p class="muted">상점에서 새 고양이를 만나 보세요</p>`}
+      <div class="row center"><button class="btn gold" data-act="gift-go" data-arg="${s.selectedStage}">✨ 강화하고 함께 출동!</button></div>`, 'tmr-sheet');
   }
 
   /** 2단계 클리어 선물: 고양이 10마리 상자를 열고, 버튼 하나로 강화해서 다음 판으로 */

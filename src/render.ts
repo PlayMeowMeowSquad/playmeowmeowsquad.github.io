@@ -19,7 +19,7 @@ type Ctx = CanvasRenderingContext2D;
 const W = CONFIG.width;
 const FONT = '"Jua", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
 
-export interface RewardView { coins: number; tuna: number; yarn: number; exp: number; heroShards: number; firstClear: boolean; newStars: number; items: { slot: string; rarity: string }[]; discovered: number; attend?: { today: boolean; day: number; label: string }; }
+export interface RewardView { coins: number; tuna: number; yarn: number; exp: number; heroShards: number; firstClear: boolean; newStars: number; items: { slot: string; rarity: string }[]; discovered: number; attend?: { today: boolean; day: number; label: string }; attendGot?: string; tmr?: string; }
 
 function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
@@ -2785,7 +2785,7 @@ export function chipAt(game: Game, x: number, y: number): number | null {
 function cardInfo(game: Game, c: Card) {
   if (c.type === 'new') {
     const m = game.squad[c.slot];
-    return { title: m.def.name, sub: m.def.skillName, desc: m.weapon.intro, badge: m.guest ? '체험' : 'NEW', color: RARITY_COLOR[m.def.rarity], look: m.def.look as CatLook | null, icon: m.weapon.icon, iconId: `w-${m.def.id}` };
+    return { title: m.def.name, sub: m.guest && game.tmrCat === m.def.id ? '🎁 내일 또 오면 진짜 식구!' : m.def.skillName, desc: m.weapon.intro, badge: m.guest ? '체험' : 'NEW', color: RARITY_COLOR[m.def.rarity], look: m.def.look as CatLook | null, icon: m.weapon.icon, iconId: `w-${m.def.id}` };
   }
   if (c.type === 'mod') {
     const m = game.squad[c.slot];
@@ -3184,7 +3184,26 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
   }
   // 출석 예고: 내일 다시 올 이유를 결과 화면에서 바로 보여 준다
   const at = reward?.attend;
-  if (at && !game.showStats) {
+  if (at && !game.showStats && reward?.tmr) {
+    // 내일 선물 예고: '내일 또 오면 범이가 우리 식구가 돼요!' + 오늘 받은 출석과 내일 출석
+    const y = 616;
+    roundRect(ctx, 50, y, W - 100, 62, 16);
+    ctx.fillStyle = 'rgba(255,176,0,0.30)';
+    ctx.fill();
+    const tid = reward.tmr;
+    const fx = 86;
+    if (tid !== 'tuna' && CAT_BY_ID[tid]) {
+      const bob = Math.sin(t * 4) * 2;
+      iconFace(ctx, tid, fx, y + 31 + bob, 24, () => drawFaceAt(ctx, CAT_BY_ID[tid].look as CatLook, fx, y + 31 + bob, 22, t));
+    } else text(ctx, '🐟', fx, y + 31, 30, '#fff');
+    const pulse = 1 + Math.sin(t * 5) * 0.04;
+    const cx = (fx + 26 + W - 60) / 2;
+    ctx.save();
+    ctx.translate(cx, y + 21); ctx.scale(pulse, pulse); ctx.translate(-cx, -(y + 21));
+    text(ctx, tid === 'toyger' ? '내일 또 오면 범이가 우리 식구가 돼요!' : tid === 'turkishvan' ? '내일 또 오면 반달이 우리 식구가 돼요!' : '내일 또 오면 참치 300 선물!', cx, y + 21, 15, '#ffe98a');
+    ctx.restore();
+    text(ctx, reward.attendGot ? `출석 ${reward.attendGot} 받았어요 · 내일은 ${at.label}` : `내일 출석 보상: ${at.label}`, cx, y + 45, 12, '#fff');
+  } else if (at && !game.showStats) {
     const y = 622;
     roundRect(ctx, 50, y, W - 100, 52, 16);
     ctx.fillStyle = at.today ? 'rgba(255,176,0,0.28)' : 'rgba(155,123,214,0.32)';
@@ -3194,7 +3213,7 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
     ctx.translate(W / 2, y + 18); ctx.scale(pulse, pulse); ctx.translate(-W / 2, -(y + 18));
     text(ctx, at.today ? `📅 오늘 출석 보상: ${at.label}` : `📅 내일 출석 보상: ${at.label}`, W / 2, y + 18, 17, '#ffe98a');
     ctx.restore();
-    text(ctx, at.today ? '홈 화면 보상 탭에서 받아요!' : `내일 또 오면 ${at.day}일째 출석!`, W / 2, y + 38, 12, '#fff');
+    text(ctx, at.today ? '홈 화면 보상 탭에서 받아요!' : reward?.attendGot ? `오늘 출석 ${reward.attendGot} 받았어요 · 내일 또 오면 ${at.day}일째!` : `내일 또 오면 ${at.day}일째 출석!`, W / 2, y + 38, 12, '#fff');
   }
   ctx.restore();
   if (!reward) return;

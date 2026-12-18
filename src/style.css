@@ -1015,3 +1015,14 @@ body, #modal, #menu, #story, #loading, #heropick, #toast { word-break: keep-all;
 .energy-pill { top: -22px; min-height: 28px; padding: 2px 3px 2px 9px; }
 .energy-pill b { font-size: 14px; }
 .energy-pill i { width: 20px; height: 20px; font-size: 14px; }
+
+/* 내일 선물 예고 (로비) · 다시 온 날 선물 창 */
+.tmr-gift { display: flex; align-items: center; gap: 10px; width: calc(100% - 24px); margin: 2px auto 4px; padding: 6px 12px; border: 2px solid #ffb00099; border-radius: 14px; background: #ffb0002e; color: #fff; text-align: left; }
+.tmr-gift .mini-face, .tmr-gift .tg-ic { flex: none; width: 36px; height: 36px; font-size: 26px; line-height: 36px; text-align: center; }
+.tmr-gift span { display: flex; flex-direction: column; }
+.tmr-gift b { font-size: 13px; color: #ffe98a; }
+.tmr-gift small { font-size: 12px; }
+.tmr-card { position: relative; width: 150px; margin: 6px auto 8px; padding: 10px 8px 8px; border: 3px solid var(--rc); border-radius: 16px; background: #ffffff14; display: flex; flex-direction: column; align-items: center; animation: pop .45s ease-out; }
+.tmr-card .rarity { position: absolute; top: 6px; left: 6px; }
+.tmr-card .portrait { width: 120px; height: 120px; }
+.tmr-card b { font-size: 18px; margin-top: 4px; }

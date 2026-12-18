@@ -351,6 +351,8 @@ export class Game {
   ch(n: number): boolean { return this.challenge >= n; }
   /** 결과 화면: 고양이별 피해 표 펼침 */
   showStats = false;
+  /** 내일 선물로 약속한 고양이 (체험 카드에 '내일 오면 진짜 식구' 표시) */
+  tmrCat: string | null = null;
   /** 고양이 성격 붙이기 (main에서 저장값으로) */
   setTraits(saved?: Record<string, TraitId>): void {
     for (const m of this.squad) m.trait = traitOf(m.def.id, saved);
