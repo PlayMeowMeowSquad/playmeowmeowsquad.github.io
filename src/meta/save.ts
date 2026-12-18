@@ -58,6 +58,8 @@ export interface SaveData {
   stages: Record<string, number>; // 스테이지 id → 최고 별 개수
   pulls: number;
   starterBox?: boolean; // 2단계 클리어 선물 상자(10마리)를 받았는지
+  tmrGift?: string; // '내일 오면 식구가 돼요' 약속을 한 날 (today() 형식)
+  tmrGiftDone?: boolean; // 그 선물을 받았는지
   items: Item[];
   equip: Partial<Record<Slot, number>>; // 부위 → 아이템 uid
   nextItemUid: number;

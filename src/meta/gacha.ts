@@ -1,5 +1,5 @@
 // 골판지 상자 뽑기
-import { CATS, type CatDef, type Rarity } from '../data/cats';
+import { CATS, CAT_BY_ID, type CatDef, type Rarity } from '../data/cats';
 import { DUPE_SHARDS } from './progression';
 import { SLOTS } from '../data/items';
 import { newItem, rollRarity as rollItemRarity } from './items';
@@ -76,6 +76,35 @@ export function claimStarterBox(save: SaveData): PullResult[] | null {
   save.starterBox = true;
   save.tuna += PULL10_COST;
   return pull(save, 10);
+}
+
+// ───────────── 내일 선물: 첫 판을 끝낸 날 '내일 또 오면 범이가 식구가 돼요'를 약속하고, 다음 날 들어오면 준다 (한 번만) ─────────────
+export const TMR_GIFT_IDS = ['toyger', 'turkishvan'];
+export const TMR_GIFT_TUNA = 300;
+/** 줄 고양이: 범이 → (이미 있으면) 반달 → 둘 다 있으면 null (참치) */
+export function tmrGiftCat(save: SaveData): CatDef | null {
+  const id = TMR_GIFT_IDS.find((x) => !save.cats[x] && CAT_BY_ID[x]);
+  return id ? CAT_BY_ID[id] : null;
+}
+/** 판이 끝날 때: 아직 약속하지 않았으면 오늘 약속한다 */
+export function promiseTmrGift(save: SaveData): void {
+  if (!save.tmrGiftDone && !save.tmrGift) save.tmrGift = today();
+}
+/** 오늘 약속했고 내일 받을 차례 (예고를 보여 줄 때) */
+export function tmrGiftPending(save: SaveData): boolean {
+  return !save.tmrGiftDone && save.tmrGift === today();
+}
+/** 약속한 날이 지났으니 받을 수 있다 */
+export function tmrGiftDue(save: SaveData): boolean {
+  return !save.tmrGiftDone && !!save.tmrGift && save.tmrGift !== today();
+}
+export function claimTmrGift(save: SaveData): { def: CatDef | null; tuna: number } | null {
+  if (!tmrGiftDue(save)) return null;
+  save.tmrGiftDone = true;
+  const def = tmrGiftCat(save);
+  if (def) { save.cats[def.id] = { level: 1, stars: 1, shards: 0 }; return { def, tuna: 0 }; }
+  save.tuna += TMR_GIFT_TUNA;
+  return { def: null, tuna: TMR_GIFT_TUNA };
 }
 
 /** 하루 한 번 무료: 고양이 1회 + 장비 1개 */
