@@ -1,0 +1,277 @@
+// 냥냥 대결 — 본 게임 전투(Game)를 그대로 쓰는 대결 규칙
+// 내 화면 = 본 게임 화면 그대로 (위에서 적이 내려오고, 아래 바리케이드 뒤에 내 고양이).
+// 화면 맨 위 너머가 상대 진영이다.
+//  · 내가 보낸 쥐(우리 편)는 내 바리케이드 앞에서 나와 위로 걸어 올라가다, 내려오는 상대 쥐와 만나면 싸운다.
+//  · 위 끝에 닿으면 상대 화면 맨 위에서 '적'으로 나타나 상대 바리케이드로 내려간다.
+//  · 고양이는 본 게임처럼 화면 어디든 적을 공격한다. 적을 잡을수록 경험치 → 카드로 새 고양이 합류·스킬 강화.
+//  · 상대 바리케이드를 먼저 부수면 승리.
+import { Game, type Enemy, type SquadEntry } from '../src/game';
+import { CATS, CAT_BY_ID } from '../src/data/cats';
+import { CONFIG } from '../src/data/config';
+import { ENEMIES, type EnemyKind } from '../src/data/enemies';
+import type { StageDef } from '../src/data/stages';
+
+const W = CONFIG.width;
+
+/** 숫자 조정은 여기서 (친구랑 해 보면서 바꾸기 쉽게 한곳에) */
+export const VS = {
+  /** 모든 고양이 같은 세기 (주간 도전처럼 레벨·별 고정) */
+  catLevel: 12,
+  catStars: 2,
+  /** 적(쥐) 체력·공격 배율 */
+  mul: 3.5,
+  /** 쥐가 세지는 속도: 이 초마다 growth배 (본 게임 무한 모드처럼) */
+  growEvery: 30,
+  growth: 1.15,
+  /** 바리케이드 기본 체력 (대장 체력이 더해지고, 고양이가 합류할 때마다 늘어난다) */
+  baseHp: 900,
+  /** 츄르: 시작 · 초당 · 최대 · 잡은 적 한 마리(몫)당 */
+  resStart: 5,
+  resPerSec: 0.7,
+  resMax: 20,
+  resPerKill: 0.12,
+  /** 시간이 갈수록 츄르가 빨리 차고(최대 2.5배), 보내는 쥐도 세진다 */
+  rampSec: 300,
+  /** 공짜 쥐: 몇 초마다, 몇 마리부터 (시간이 갈수록 늘어남) */
+  freeEvery: 7,
+  freeStart: 3,
+  /** 우리 편 쥐가 상대 쥐와 싸울 때 공격력 배율 */
+  allyDmg: 1.4,
+};
+
+/** 보낼 수 있는 쥐 (본 게임 적 그대로) */
+export interface SendDef { k: EnemyKind; name: string; cost: number; n: number; w: number; desc: string; /** 이 시각(초)부터 보낼 수 있음 */ after?: number }
+export const SENDS: SendDef[] = [
+  { k: 'mouse', name: '생쥐 떼', cost: 2, n: 4, w: 1, desc: '싸고 많이' },
+  { k: 'roach', name: '바퀴 돌격대', cost: 3, n: 5, w: 1, desc: '빠르게 달려요' },
+  { k: 'shieldmouse', name: '방패쥐', cost: 4, n: 2, w: 1.6, desc: '단단해요' },
+  { k: 'slingrat', name: '새총 저격쥐', cost: 4, n: 1, w: 1.6, desc: '고양이를 저격' },
+  { k: 'firefly', name: '반딧불 폭탄', cost: 5, n: 2, w: 1.5, desc: '날아가서 펑' },
+  { k: 'beetle', name: '철갑 사슴벌레', cost: 6, n: 1, w: 2.2, desc: '아주 단단' },
+  { k: 'ratking', name: '대왕쥐 (보스)', cost: 20, n: 1, w: 1, desc: '2분부터 · 한 방 역전', after: 120 },
+];
+
+export const ALL_CAT_IDS = CATS.map((c) => c.id);
+
+export function versusStage(): StageDef {
+  return {
+    id: 'versus', no: 4, area: 'living', name: '냥냥 대결', mul: VS.mul, duration: 99999, rate: [0, 0],
+    early: { mouse: 1 }, late: { mouse: 1 }, bursts: [], baseHp: VS.baseHp, reward: { coins: 0, tuna: 0 },
+  };
+}
+
+/** 대장 + 나머지 고양이 전부 (대장 말고는 전투 중 NEW 카드로 합류) */
+export function versusSquad(leader: string): SquadEntry[] {
+  const ids = [leader, ...ALL_CAT_IDS.filter((id) => id !== leader)];
+  return ids.filter((id) => CAT_BY_ID[id]).map((id) => ({ def: CAT_BY_ID[id], owned: { level: VS.catLevel, stars: VS.catStars, shards: 0 } }));
+}
+
+export function makeGame(leader: string): Game {
+  const g = new Game(versusStage(), versusSquad(leader), undefined, Object.keys(ENEMIES));
+  g.speed = 1;
+  return g;
+}
+
+type Spawner = { spawn(kind: EnemyKind, x?: number, y?: number, worth?: number): Enemy };
+export function spawnEnemy(g: Game, kind: EnemyKind, x: number, worth = 1, hpFrac = 1, power = 1): Enemy {
+  const e = (g as unknown as Spawner).spawn(kind, Math.max(30, Math.min(W - 30, x)), CONFIG.fieldTop - 20, worth);
+  e.hp *= power; e.maxHp *= power; e.atk *= power;
+  if (hpFrac < 1) e.hp *= Math.max(0.05, hpFrac);
+  return e;
+}
+/** 시간이 갈수록 쥐가 세진다 */
+export const growth = (t: number) => Math.pow(VS.growth, t / VS.growEvery);
+
+/** 엔진이 실제로 쓰는 시간 (본 게임은 2배 빠르기가 기본) */
+export const TIME_SCALE = 2;
+/** 엔진이 멈춰 있는지 (카드 고르는 중·일시정지·끝남) */
+export function engineFrozen(g: Game): boolean { return g.phase !== 'playing' || g.paused || !!g.choice || !!g.pickAnim; }
+
+export const ramp = (t: number) => 1 + Math.min(1.5, t / VS.rampSec);
+
+/** 우리 편 쥐: 내 화면에서 위로 올라간다 */
+export interface Ally {
+  id: number; k: EnemyKind; x: number; y: number; hp: number; max: number; w: number; p: number;
+  cd: number; fighting: boolean;
+  /** 그리기용 (본 게임 적 그리는 함수에 넘길 가짜 적) */
+  view: Enemy;
+}
+
+export interface Arrival { k: EnemyKind; x: number; w: number; f: number; p: number }
+
+/** 한쪽 진영: 본 게임 전투 + 우리 편 쥐 + 츄르 */
+export class Side {
+  readonly g: Game;
+  allies: Ally[] = [];
+  res = VS.resStart;
+  private nextId = 1;
+  private freeT = 4;
+  private lastKills = 0;
+  /** 상대에게 보낼 쥐 (main이 꺼내서 보낸다) */
+  out: Arrival[] = [];
+  /** 보낸 쥐 수 · 위 끝까지 간 쥐 수 (통계) */
+  sent = 0;
+  crossed = 0;
+  constructor(readonly leader: string) { this.g = makeGame(leader); }
+
+  get t(): number { return this.g.time / TIME_SCALE; }
+
+  canSend(i: number): boolean {
+    const s = SENDS[i];
+    return !!s && this.res >= s.cost && this.t >= (s.after ?? 0) && !engineFrozen(this.g);
+  }
+
+  send(i: number): boolean {
+    const s = SENDS[i];
+    if (!this.canSend(i)) return false;
+    this.res -= s.cost;
+    for (let n = 0; n < s.n; n++) this.addAlly(s.k, 40 + Math.random() * (W - 80), s.w, growth(this.t));
+    this.sent += s.n;
+    this.g.events.push('pop');
+    return true;
+  }
+
+  private addAlly(k: EnemyKind, x: number, w: number, p: number): void {
+    const def = ENEMIES[k];
+    const boss = !!def.boss;
+    const hp = def.hp * VS.mul * 1.12 * p * (boss ? 1 : 0.3 * Math.pow(w, 0.75));
+    const y = CONFIG.barricadeY - 40 - Math.random() * 30;
+    const view = { uid: -this.nextId, def, x, y, baseX: x, hp, maxHp: hp, atk: 0, atkTimer: 0, attacking: false, slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0, animT: Math.random() * 10, dead: false, deathT: 0, worth: boss ? 1 : w } as Enemy;
+    this.allies.push({ id: this.nextId++, k, x, y, hp, max: hp, w, p, cd: 0.4, fighting: false, view });
+  }
+
+  /** 상대가 보낸 쥐가 내 화면 위에 나타난다 */
+  arrive(a: Arrival): void {
+    spawnEnemy(this.g, a.k, W - a.x, a.w, a.f, a.p);
+  }
+
+  /** 실제 경과 시간 dt(초)만큼 진행 */
+  update(dt: number): void {
+    const g = this.g;
+    const frozen = engineFrozen(g);
+    g.update(dt);
+    if (frozen || engineFrozen(g)) return;
+    const edt = Math.min(dt, 0.05) * g.speed * TIME_SCALE;
+    const t = this.t;
+    // 츄르
+    const kills = g.kills - this.lastKills;
+    this.lastKills = g.kills;
+    this.res = Math.min(VS.resMax, this.res + VS.resPerSec * ramp(t) * Math.min(dt, 0.05) + kills * VS.resPerKill);
+    // 공짜 쥐 (양쪽 모두 같은 때에 같은 수: 경험치가 꾸준히 들어오게)
+    this.freeT -= Math.min(dt, 0.05);
+    if (this.freeT <= 0) {
+      this.freeT = VS.freeEvery;
+      const n = VS.freeStart + Math.min(5, Math.floor(t / 60));
+      const kinds: EnemyKind[] = t < 60 ? ['mouse', 'ant'] : t < 150 ? ['mouse', 'roach', 'ant', 'fly'] : ['mouse', 'roach', 'centipede', 'wasp', 'shieldmouse'];
+      for (let i = 0; i < n; i++) spawnEnemy(g, kinds[Math.floor(Math.random() * kinds.length)], 40 + ((i + 0.5) / n) * (W - 80), 1, 1, growth(t));
+    }
+    this.updateAllies(edt);
+  }
+
+  private updateAllies(dt: number): void {
+    const g = this.g;
+    for (const a of this.allies) {
+      const def = ENEMIES[a.k];
+      a.cd -= dt;
+      a.view.animT += dt;
+      // 가장 가까운 적과 맞붙는다 (날아다니는 적·땅속 적은 지나친다)
+      let target: Enemy | null = null;
+      let td = 1e9;
+      for (const e of g.enemies) {
+        if (e.dead || e.burrowed || e.invis || e.def.flying || e.y < CONFIG.fieldTop - 10) continue;
+        const d = Math.hypot(e.x - a.x, e.y - a.y);
+        if (d < td) { td = d; target = e; }
+      }
+      const reach = def.size + (target ? target.def.size : 0) + 8;
+      a.fighting = !!target && td <= reach && !def.flying;
+      if (a.fighting && target) {
+        // 붙잡고 싸운다: 상대 쥐도 거의 멈춘다
+        target.slowAmt = Math.max(target.slowAmt, 0.85);
+        target.slowT = Math.max(target.slowT, 0.15);
+        if (a.cd <= 0) {
+          a.cd = def.atkInterval;
+          const dmg = def.atk * VS.mul * a.p * (def.boss ? 1 : 0.35 * Math.pow(a.w, 0.7)) * VS.allyDmg;
+          g.damageEnemy(target, dmg, { quiet: true });
+        }
+        // 상대 쥐의 반격
+        a.hp -= (target.atk / Math.max(0.3, target.def.atkInterval)) * dt;
+      } else {
+        // 가까운 적 쪽으로 살짝 붙으며 위로
+        let vx = 0;
+        if (target && td < 120 && !def.flying) vx = Math.sign(target.x - a.x) * 0.6;
+        a.x += vx * def.speed * dt;
+        a.y -= def.speed * dt;
+      }
+      a.view.x = a.x; a.view.y = a.y; a.view.attacking = a.fighting;
+      a.view.hp = a.hp;
+      if (a.y < CONFIG.fieldTop - 30) {
+        this.out.push({ k: a.k, x: Math.round(a.x), w: a.w, f: Math.max(0.05, a.hp / a.max), p: a.p });
+        this.crossed++;
+        a.hp = -1;
+      }
+    }
+    // 우리 편끼리 겹치지 않게
+    for (let i = 0; i < this.allies.length; i++) for (let j = i + 1; j < this.allies.length; j++) {
+      const p = this.allies[i], q = this.allies[j];
+      const min = (ENEMIES[p.k].size + ENEMIES[q.k].size) * 0.9;
+      const dx = q.x - p.x, dy = q.y - p.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      if (d < min) { const k = (min - d) / 2 / d; p.x -= dx * k; p.y -= dy * k * 0.3; q.x += dx * k; q.y += dy * k * 0.3; }
+    }
+    for (const a of this.allies) {
+      if (a.hp <= 0 && a.y >= CONFIG.fieldTop - 30) {
+        g.particles.push(...Array.from({ length: 6 }, () => ({ x: a.x, y: a.y, vx: (Math.random() - 0.5) * 200, vy: (Math.random() - 0.5) * 200, t: 0, life: 0.4, color: '#7ab8ff', r: 3 })));
+      }
+      a.x = Math.max(20, Math.min(W - 20, a.x));
+    }
+    this.allies = this.allies.filter((a) => a.hp > 0);
+  }
+
+  /** 상대에게 보여 줄 내 상태 */
+  status(): Status {
+    const g = this.g;
+    return { hp: Math.ceil(g.hp), max: g.maxHp, lv: g.level, cats: g.squad.filter((m) => m.level > 0).map((m) => m.def.id), over: g.phase === 'defeat' };
+  }
+}
+
+export interface Status { hp: number; max: number; lv: number; cats: string[]; over: boolean }
+
+/** 혼자 연습용 상대: 카드를 대충 고르고, 츄르가 모이면 쥐를 보낸다 */
+export class Bot {
+  private think = 1.5;
+  private cardT = 0;
+  private saveBoss = false;
+  constructor(readonly side: Side, readonly skill = 1) {}
+
+  update(dt: number): void {
+    const s = this.side, g = s.g;
+    if (g.choice && !g.pickAnim) {
+      this.cardT += dt;
+      if (this.cardT > 0.8) {
+        this.cardT = 0;
+        // 새 고양이 > 각성 > 아무거나 (약간 무작위)
+        const cs = g.choice;
+        let i = cs.findIndex((c) => c.type === 'evolve');
+        if (i < 0 && Math.random() < 0.7) i = cs.findIndex((c) => c.type === 'new');
+        if (i < 0) i = Math.floor(Math.random() * cs.length);
+        g.pick(i);
+      }
+      return;
+    }
+    // 필살기·응원은 준비되면 쓴다
+    for (const m of g.squad) if (m.level > 0 && g.canUlt(m.slot) && g.enemies.filter((e) => !e.dead).length > 6) g.useUlt(m.slot);
+    if (g.canRally() && g.hp < g.maxHp * 0.7) g.useRally();
+    this.think -= dt;
+    if (this.think > 0) return;
+    this.think = (1 + Math.random() * 1.5) / this.skill;
+    if (this.saveBoss) {
+      if (s.canSend(6)) { s.send(6); this.saveBoss = Math.random() < 0.3; }
+      if (s.t >= 120) return;
+    }
+    if (s.res < 6 && Math.random() < 0.6) return; // 조금 모았다가 몰아서
+    const ok = SENDS.map((_, i) => i).filter((i) => i < 6 && s.res >= SENDS[i].cost);
+    if (!ok.length) return;
+    s.send(ok[Math.floor(Math.random() * ok.length)]);
+    if (s.t > 100 && Math.random() < 0.1) this.saveBoss = true;
+  }
+}
