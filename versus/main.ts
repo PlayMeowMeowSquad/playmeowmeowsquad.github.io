@@ -1,8 +1,8 @@
 // 냥냥 대결 시제품 — 화면·조작·대기실
-import { W, H, TUNE, KINDS, rampMul, newState, step, applyInput, botThink, toSnap, snapMobs, snapFx, type State, type Snap, type Input, type Kind, type Fx, type ViewMob } from './sim';
+import { W, H, TUNE, KINDS, CATS, CAT_IDS, rampMul, upCost, newState, step, applyInput, botThink, toSnap, snapMobs, snapFx, type State, type Snap, type Input, type Kind, type Fx, type ViewMob, type CatId } from './sim';
 import { joinRoom, makeCode, type Room, type Msg } from './net';
 
-const HUD = 110;
+const HUD = 176;
 const CW = W, CH = H + HUD;
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -15,9 +15,9 @@ function img(path: string): HTMLImageElement {
   if (!IMG[path]) { const i = new Image(); i.src = path; IMG[path] = i; }
   return IMG[path];
 }
-const TEAM_CATS: [string[], string[]] = [['cheese', 'russianblue', 'persian'], ['bengal', 'ragdoll', 'munchkin']];
 const bg = img('art/world/bg/living.jpg');
-for (const t of TEAM_CATS) for (const c of t) { img(`art/cats/${c}-back.webp`); img(`art/world/front/${c}.webp`); }
+const BAR_IMG = [0, 1, 2].map((n) => img(`art/world/props/barricade-${n}.webp`));
+for (const c of CAT_IDS) { img(`art/cats/${c}-back.webp`); img(`art/world/front/${c}.webp`); img(`art/cats/${c}-face.jpg`); }
 for (const k of Object.values(KINDS)) { img(`art/world/enemies/${k.sprite}.webp`); img(`art/world/enemies/${k.sprite}-b.webp`); }
 const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0;
 
@@ -30,11 +30,26 @@ let room: Room | null = null;
 const bot = { next: 0 };
 let botTakesOver = false;
 let lastPeer = 0;
+let myPicks: CatId[] = loadPicks();
 // 참가자 화면용: 마지막 두 상태로 부드럽게
 let snapPrev: Snap | null = null, snapCur: Snap | null = null, snapAt = 0;
 let fxLocal: (Fx & { life: number })[] = [];
 let myFocus: { x: number; y: number } | null = null;
 let running = false;
+
+function loadPicks(): CatId[] {
+  try {
+    const p = JSON.parse(localStorage.getItem('mms.versus.picks') || '[]') as CatId[];
+    if (p.length === 3 && p.every((c) => CAT_IDS.includes(c))) return p;
+  } catch { /* 처음 */ }
+  return ['cheese', 'cow', 'samsaek'];
+}
+const savePicks = () => localStorage.setItem('mms.versus.picks', JSON.stringify(myPicks));
+const validPicks = (p: unknown): p is CatId[] => Array.isArray(p) && p.length === 3 && p.every((c) => CAT_IDS.includes(c));
+function randomPicks(): CatId[] {
+  const a = [...CAT_IDS].sort(() => Math.random() - 0.5);
+  return a.slice(0, 3);
+}
 
 // ── 화면 크기 ──
 let scale = 1;
@@ -63,29 +78,24 @@ function toLogical(e: PointerEvent): { x: number; y: number } {
   const r = canvas.getBoundingClientRect();
   return { x: ((e.clientX - r.left) / r.width) * CW, y: ((e.clientY - r.top) / r.height) * CH };
 }
-const BTN: { k: Kind | 'up'; label: string; cost: number }[] = [
-  { k: 'mouse', label: KINDS.mouse.name, cost: KINDS.mouse.cost },
-  { k: 'sling', label: KINDS.sling.name, cost: KINDS.sling.cost },
-  { k: 'shield', label: KINDS.shield.name, cost: KINDS.shield.cost },
-  { k: 'up', label: '고양이 강화', cost: TUNE.upgradeCost },
-];
-const btnRect = (i: number) => ({ x: 8 + i * 109, y: H + 38, w: 102, h: 64 });
+const MOB_BTN: Kind[] = ['mouse', 'sling', 'shield'];
+const mobRect = (i: number) => ({ x: 8 + i * 147, y: H + 36, w: 140, h: 60 });
+const upRect = (i: number) => ({ x: 8 + i * 147, y: H + 104, w: 140, h: 64 });
+const inRect = (p: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 let dragging = false;
 canvas.addEventListener('pointerdown', (e) => {
   if (!running) return;
   const p = toLogical(e);
   if (p.y > H) {
-    BTN.forEach((b, i) => {
-      const r = btnRect(i);
-      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) send(b.k === 'up' ? { a: 'up' } : { a: 'send', k: b.k });
-    });
+    MOB_BTN.forEach((k, i) => { if (inRect(p, mobRect(i))) send({ a: 'send', k }); });
+    for (let i = 0; i < 3; i++) if (inRect(p, upRect(i))) send({ a: 'up', i });
     return;
   }
-  // 내 고양이를 누르면 궁극기
+  // 내 고양이를 눌러도 스킬 올리기
   for (let i = 0; i < 3; i++) {
     const cx = vx(me === 0 ? TUNE.catX[i] : W - TUNE.catX[i]);
     const cy = vy(TUNE.catY[me]);
-    if (Math.hypot(p.x - cx, p.y - (cy - 20)) < 38) { send({ a: 'ult', i }); return; }
+    if (Math.hypot(p.x - cx, p.y - (cy - 10)) < 34) { send({ a: 'up', i }); return; }
   }
   dragging = true;
   canvas.setPointerCapture(e.pointerId);
@@ -105,14 +115,13 @@ function focusAt(p: { x: number; y: number }): void {
 }
 
 // ── 그리기 ──
-interface CatView { ult: number; hp: number; down: number }
-interface View { t: number; base: [number, number]; res: [number, number]; lv: [number, number]; over: number; mobs: ViewMob[]; cats: CatView[]; push: [number, number] }
+interface View { t: number; bar: [number, number]; barMax: [number, number]; res: [number, number]; over: number; mobs: ViewMob[]; picks: CatId[]; lv: number[] }
 
 function viewFromSim(s: State): View {
   return {
-    t: s.t, base: s.base, res: s.res, lv: s.lv, over: s.over,
-    mobs: s.mobs.map((m) => ({ id: m.id, side: m.side, kind: m.kind, x: m.x, y: m.y, hpPct: (m.hp / KINDS[m.kind].hp) * 100, atk: m.atk > 0 })),
-    cats: s.cats.map((c) => ({ ult: c.ult, hp: (c.hp / TUNE.catHp) * 100, down: c.down })), push: s.push,
+    t: s.t, bar: s.bar, barMax: [toSnap(s).bm[0], toSnap(s).bm[1]], res: s.res, over: s.over,
+    mobs: s.mobs.map((m) => ({ id: m.id, side: m.side, kind: m.kind, x: m.x, y: m.y, hpPct: (m.hp / m.max) * 100, atk: m.atk > 0, slow: m.slow > 0 })),
+    picks: s.cats.map((c) => c.id), lv: s.cats.map((c) => c.lv),
   };
 }
 function viewFromSnaps(): View | null {
@@ -123,10 +132,7 @@ function viewFromSnaps(): View | null {
     const p = prev.get(m.id);
     return p ? { ...m, x: p.x + (m.x - p.x) * k, y: p.y + (m.y - p.y) * k } : m;
   });
-  const c = snapCur.c;
-  const cats: CatView[] = [];
-  for (let i = 0; i < c.length; i += 3) cats.push({ ult: c[i], hp: c[i + 1], down: c[i + 2] });
-  return { t: snapCur.t, base: snapCur.b, res: snapCur.r, lv: snapCur.lv, over: snapCur.o, mobs, cats, push: snapCur.p };
+  return { t: snapCur.t, bar: snapCur.b, barMax: snapCur.bm, res: snapCur.r, over: snapCur.o, mobs, picks: snapCur.k, lv: snapCur.c };
 }
 
 function drawSprite(i: HTMLImageElement, x: number, y: number, h: number, alpha = 1): void {
@@ -148,30 +154,28 @@ function draw(v: View, fx: Fx[]): void {
     ctx.drawImage(bg, (W - bg.naturalWidth * s) / 2, (H - bg.naturalHeight * s) / 2, bg.naturalWidth * s, bg.naturalHeight * s);
     ctx.globalAlpha = 1;
   }
-  // 위는 상대(붉은), 아래는 우리(푸른) 땅
   ctx.fillStyle = 'rgba(255,90,90,0.08)'; ctx.fillRect(0, 0, W, H / 2);
   ctx.fillStyle = 'rgba(74,163,255,0.08)'; ctx.fillRect(0, H / 2, W, H / 2);
-  // 가운데 선
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
   ctx.setLineDash([8, 8]);
   ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
   ctx.setLineDash([]);
-  // 고양이 사거리 (내 쪽만 은은하게)
-  ctx.fillStyle = 'rgba(74,163,255,0.07)';
-  ctx.fillRect(0, vy(TUNE.catY[me]) - TUNE.catRange * 0.85, W, TUNE.catRange * 0.85);
 
-  // 진영
+  // 바리케이드 (부서질수록 그림이 바뀜)
   for (const side of [0, 1] as const) {
-    const y = vy(TUNE.baseY[side]);
+    const y = vy(TUNE.barY[side]);
+    const pct = v.bar[side] / v.barMax[side];
+    const bi = BAR_IMG[pct > 0.6 ? 0 : pct > 0.3 ? 1 : 2];
+    if (ready(bi)) {
+      const h = (W * bi.naturalHeight) / bi.naturalWidth;
+      ctx.drawImage(bi, 0, y - h / 2, W, h);
+    } else { ctx.fillStyle = '#8a5a34'; ctx.fillRect(0, y - 18, W, 36); }
     const top = y < H / 2;
-    ctx.fillStyle = side === me ? 'rgba(40,90,160,0.85)' : 'rgba(160,50,50,0.85)';
-    roundRect(10, top ? y - 22 : y - 8, W - 20, 30, 10); ctx.fill();
-    const hp = v.base[side] / TUNE.baseHp;
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    roundRect(20, top ? y - 14 : y, W - 40, 14, 7); ctx.fill();
-    ctx.fillStyle = hp > 0.5 ? '#7ee07a' : hp > 0.25 ? '#ffd24a' : '#ff6b6b';
-    roundRect(20, top ? y - 14 : y, (W - 40) * Math.max(0, hp), 14, 7); ctx.fill();
-    text(`${side === me ? '우리 진영' : '상대 진영'} ${Math.ceil(v.base[side])}`, W / 2, top ? y - 7 : y + 7, 11, '#fff');
+    const by = top ? y - 40 : y + 26;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(30, by, W - 60, 14, 7); ctx.fill();
+    ctx.fillStyle = side === me ? (pct > 0.3 ? '#7ee07a' : '#ff6b6b') : '#ff8a5a';
+    roundRect(30, by, (W - 60) * Math.max(0, pct), 14, 7); ctx.fill();
+    text(`${side === me ? '우리' : '상대'} 바리케이드 ${Math.ceil(v.bar[side])}`, W / 2, by + 7, 11, '#fff');
   }
 
   // 손가락 표시
@@ -182,7 +186,23 @@ function draw(v: View, fx: Fx[]): void {
     ctx.lineWidth = 1;
   }
 
-  // 몹 (화면 위쪽부터 그려서 겹침이 자연스럽게)
+  // 고양이 (바리케이드 뒤)
+  for (let n = 0; n < v.picks.length; n++) {
+    const side: 0 | 1 = n < 3 ? 0 : 1;
+    const i = n % 3;
+    const id = v.picks[n];
+    const wx = side === 0 ? TUNE.catX[i] : W - TUNE.catX[i];
+    const x = vx(wx), y = vy(TUNE.catY[side]);
+    const mine = side === me;
+    const spr = mine ? img(`art/cats/${id}-back.webp`) : img(`art/world/front/${id}.webp`);
+    drawSprite(spr, x, mine ? y + 34 : y + 24, mine ? 66 : 54);
+    const lv = v.lv[n];
+    const ly = mine ? y + 44 : y - 38;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(x - 34, ly - 8, 68, 16, 8); ctx.fill();
+    text(`${CATS[id].name} Lv${lv}`, x, ly, 11, lv >= TUNE.maxLv ? '#ffd24a' : '#fff');
+  }
+
+  // 쥐 (화면 위쪽부터 그려서 겹침이 자연스럽게)
   const mobs = [...v.mobs].sort((a, b) => vy(a.y) - vy(b.y));
   const walk = Math.floor(performance.now() / 220) % 2;
   for (const m of mobs) {
@@ -193,50 +213,16 @@ function draw(v: View, fx: Fx[]): void {
     ctx.beginPath(); ctx.ellipse(x, y, k.r + 3, (k.r + 3) * 0.45, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
     const spr = img(`art/world/enemies/${k.sprite}${walk && !m.atk ? '-b' : ''}.webp`);
+    const use = ready(spr) ? spr : img(`art/world/enemies/${k.sprite}.webp`);
     const h = k.r * 2.9 * (m.atk ? 1.12 : 1);
-    if (m.side === me) {
-      // 우리 편 몹은 위로 걸어가니 좌우를 뒤집어 '다른 편'처럼 보이게
-      ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); drawSprite(ready(spr) ? spr : img(`art/world/enemies/${k.sprite}.webp`), 0, y + 2, h); ctx.restore();
-    } else drawSprite(ready(spr) ? spr : img(`art/world/enemies/${k.sprite}.webp`), x, y + 2, h);
+    if (m.slow) ctx.filter = 'hue-rotate(160deg) saturate(1.4)';
+    if (m.side === me) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); drawSprite(use, 0, y + 2, h); ctx.restore(); }
+    else drawSprite(use, x, y + 2, h);
+    ctx.filter = 'none';
     if (m.hpPct < 100) {
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - 14, y - h - 4, 28, 4);
       ctx.fillStyle = TEAM_COL(m.side); ctx.fillRect(x - 14, y - h - 4, 28 * (m.hpPct / 100), 4);
     }
-  }
-
-  // 고양이
-  for (const side of [0, 1] as const) {
-    TEAM_CATS[side].forEach((name, i) => {
-      const wx = side === 0 ? TUNE.catX[i] : W - TUNE.catX[i];
-      const x = vx(wx), y = vy(TUNE.catY[side]);
-      const mine = side === me;
-      const spr = mine ? img(`art/cats/${name}-back.webp`) : img(`art/world/front/${name}.webp`);
-      const cv = v.cats[side * 3 + i] ?? { ult: 0, hp: 100, down: 0 };
-      if (cv.down > 0) {
-        ctx.filter = 'grayscale(1) brightness(0.6)';
-        drawSprite(spr, x, mine ? y + 30 : y + 26, mine ? 54 : 44, 0.8);
-        ctx.filter = 'none';
-        text(`기절 ${Math.ceil(cv.down)}`, x, y - 30, 12, '#ddd');
-        return;
-      }
-      drawSprite(spr, x, mine ? y + 30 : y + 26, mine ? 70 : 56);
-      if (cv.hp < 100) {
-        const by = mine ? y + 36 : y - 40;
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - 22, by, 44, 5);
-        ctx.fillStyle = TEAM_COL(side); ctx.fillRect(x - 22, by, 44 * (cv.hp / 100), 5);
-      }
-      const ult = cv.ult;
-      if (mine) {
-        // 궁극기 준비 표시
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = ult <= 0 ? '#ffd24a' : 'rgba(255,255,255,0.25)';
-        ctx.beginPath();
-        ctx.arc(x, y - 6, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - Math.min(1, ult / TUNE.ultCd)));
-        ctx.stroke();
-        ctx.lineWidth = 1;
-        if (ult <= 0) text('필살!', x, y - 44, 12, '#ffd24a');
-      }
-    });
   }
 
   // 효과
@@ -249,8 +235,8 @@ function draw(v: View, fx: Fx[]): void {
       ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(vx(e.x2), vy(e.y2), 4, 0, Math.PI * 2); ctx.fill();
     } else if (e.t === 'boom') {
-      const r = TUNE.ultRadius * (0.6 + Math.min(1, e.age / 0.5) * 0.4);
-      ctx.fillStyle = `rgba(255,210,80,${0.5 * (1 - e.age / 0.5)})`;
+      const r = e.r * (0.6 + Math.min(1, e.age / 0.4) * 0.4);
+      ctx.fillStyle = `rgba(255,210,80,${0.5 * (1 - e.age / 0.4)})`;
       ctx.beginPath(); ctx.arc(vx(e.x), vy(e.y), r, 0, Math.PI * 2); ctx.fill();
     } else {
       ctx.fillStyle = 'rgba(255,90,90,0.8)';
@@ -258,35 +244,49 @@ function draw(v: View, fx: Fx[]): void {
     }
   }
 
-  // 가운데: 시간 + 전선 줄다리기 (깊이 밀고 들어간 쪽이 상대 진영을 깎는다)
+  // 가운데: 남은 시간
   const left = Math.max(0, TUNE.matchTime - v.t);
-  text(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, W / 2, H / 2 - 14, 16, 'rgba(255,255,255,0.8)');
-  const pMe = v.push[me], pOp = v.push[me === 0 ? 1 : 0];
-  const tug = Math.max(-1, Math.min(1, (pMe - pOp) / 4));
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; roundRect(W / 2 - 80, H / 2 + 6, 160, 10, 5); ctx.fill();
-  ctx.fillStyle = tug >= 0 ? '#4aa3ff' : '#ff5a5a';
-  if (tug >= 0) { roundRect(W / 2, H / 2 + 6, 80 * tug, 10, 5); ctx.fill(); } else { roundRect(W / 2 + 80 * tug, H / 2 + 6, -80 * tug, 10, 5); ctx.fill(); }
-  if (Math.abs(tug) > 0.05) text(tug > 0 ? '우리가 밀고 있어요! 상대 진영이 깎여요' : '밀리고 있어요! 우리 진영이 깎여요', W / 2, H / 2 + 28, 12, tug > 0 ? '#9fd0ff' : '#ffb0b0');
+  if (left > 0) text(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, W / 2, H / 2, 16, 'rgba(255,255,255,0.8)');
+  else text('연장전! 바리케이드가 무너지고 있어요', W / 2, H / 2, 15, '#ffb0b0');
   const rm = rampMul(v.t);
-  if (rm > 1) text(`츄르 ${rm}배 속도!`, W / 2, H / 2 - 34, 13, '#ff9fcf');
+  if (rm > 1) text(`츄르 ${rm}배 속도!`, W / 2, H / 2 + 20, 13, '#ff9fcf');
 
   // 아래 조작판
   ctx.fillStyle = '#1d1424';
   ctx.fillRect(0, H, CW, HUD);
   const res = v.res[me];
-  ctx.fillStyle = 'rgba(255,255,255,0.12)'; roundRect(10, H + 10, W - 20, 20, 10); ctx.fill();
-  ctx.fillStyle = '#ff9fcf'; roundRect(10, H + 10, (W - 20) * (res / TUNE.resMax), 20, 10); ctx.fill();
-  text(`츄르 ${Math.floor(res)} / ${TUNE.resMax}   ·   고양이 강화 ${v.lv[me]}단계`, W / 2, H + 20, 12, '#fff');
-  BTN.forEach((b, i) => {
-    const r = btnRect(i);
-    const can = res >= b.cost && !(b.k === 'up' && v.lv[me] >= TUNE.catMaxLv);
-    ctx.fillStyle = can ? (b.k === 'up' ? '#c98a2a' : '#3f7fd0') : '#3a3340';
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; roundRect(10, H + 8, W - 20, 20, 10); ctx.fill();
+  ctx.fillStyle = '#ff9fcf'; roundRect(10, H + 8, (W - 20) * (res / TUNE.resMax), 20, 10); ctx.fill();
+  text(`츄르 ${Math.floor(res)} / ${TUNE.resMax}`, W / 2, H + 18, 12, '#fff');
+  MOB_BTN.forEach((kind, i) => {
+    const r = mobRect(i), k = KINDS[kind];
+    const can = res >= k.cost;
+    ctx.fillStyle = can ? '#3f7fd0' : '#3a3340';
     roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill();
-    if (b.k !== 'up') drawSprite(img(`art/world/enemies/${KINDS[b.k].sprite}.webp`), r.x + 22, r.y + 46, 36, can ? 1 : 0.5);
-    else drawSprite(img(`art/cats/${TEAM_CATS[me][0]}-back.webp`), r.x + 22, r.y + 50, 40, can ? 1 : 0.5);
-    text(b.label, r.x + 66, r.y + 22, 11, can ? '#fff' : '#999');
-    text(`🍥 ${b.cost}`, r.x + 66, r.y + 44, 14, can ? '#ffe08a' : '#888');
+    drawSprite(img(`art/world/enemies/${k.sprite}.webp`), r.x + 26, r.y + 50, 40, can ? 1 : 0.5);
+    text(k.name, r.x + 90, r.y + 20, 13, can ? '#fff' : '#999');
+    text(`🍥 ${k.cost}`, r.x + 90, r.y + 42, 14, can ? '#ffe08a' : '#888');
   });
+  for (let i = 0; i < 3; i++) {
+    const r = upRect(i);
+    const n = me * 3 + i;
+    const id = v.picks[n];
+    if (!id) continue;
+    const lv = v.lv[n], max = lv >= TUNE.maxLv, cost = upCost(lv);
+    const can = !max && res >= cost;
+    ctx.fillStyle = max ? '#5a4a20' : can ? '#c98a2a' : '#3a3340';
+    roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill();
+    const face = img(`art/cats/${id}-face.jpg`);
+    if (ready(face)) {
+      ctx.save(); ctx.beginPath(); ctx.arc(r.x + 26, r.y + 32, 20, 0, Math.PI * 2); ctx.clip();
+      ctx.globalAlpha = can || max ? 1 : 0.5;
+      ctx.drawImage(face, r.x + 6, r.y + 12, 40, 40);
+      ctx.restore(); ctx.globalAlpha = 1;
+    }
+    text(`${CATS[id].skill}`, r.x + 92, r.y + 15, 11, can || max ? '#fff' : '#999');
+    text(max ? `Lv${lv} 최고!` : `Lv${lv}→${lv + 1}`, r.x + 92, r.y + 33, 13, can || max ? '#fff' : '#999');
+    if (!max) text(`🍥 ${cost}`, r.x + 92, r.y + 52, 13, can ? '#ffe08a' : '#888');
+  }
 }
 
 function roundRect(x: number, y: number, w: number, h: number, r: number): void {
@@ -330,7 +330,7 @@ function loop(now: number): void {
     view = viewFromSnaps();
     for (const e of fxLocal) e.life -= dt;
     fxLocal = fxLocal.filter((e) => e.life > 0);
-    fx = fxLocal.map((e) => ({ ...e, age: (e.t === 'boom' ? 0.5 : 0.25) - e.life }));
+    fx = fxLocal.map((e) => ({ ...e, age: (e.t === 'boom' ? 0.4 : 0.25) - e.life }));
     if (now - lastPing > 1000) { lastPing = now; room?.send('ping', {}); }
     if (now - lastPeer > 5000) showBanner('방장과 연결이 끊긴 것 같아요…');
   }
@@ -362,6 +362,29 @@ function showBanner(s: string): void {
 }
 
 // ── 대기실 ──
+function pickerHtml(): string {
+  return `<div class="picks">${CAT_IDS.map((id) => {
+    const c = CATS[id];
+    const on = myPicks.includes(id);
+    return `<button class="pick${on ? ' on' : ''}" data-id="${id}"><img src="art/cats/${id}-face.jpg" alt=""><b>${c.name}</b><span class="role">${c.role}</span><span class="d">${c.desc}</span><span class="u">강화: ${c.up}</span></button>`;
+  }).join('')}</div>`;
+}
+function bindPicker(): void {
+  lobby.querySelectorAll<HTMLButtonElement>('.pick').forEach((b) => {
+    b.onclick = () => {
+      const id = b.dataset.id as CatId;
+      if (myPicks.includes(id)) myPicks = myPicks.filter((c) => c !== id);
+      else if (myPicks.length < 3) myPicks = [...myPicks, id];
+      else myPicks = [...myPicks.slice(1), id];
+      savePicks();
+      lobby.querySelectorAll<HTMLButtonElement>('.pick').forEach((x) => x.classList.toggle('on', myPicks.includes(x.dataset.id as CatId)));
+      const cnt = document.getElementById('pick-n');
+      if (cnt) cnt.textContent = `${myPicks.length}/3`;
+    };
+  });
+}
+const needPicks = (): boolean => { if (myPicks.length === 3) return true; note('고양이 3마리를 골라 주세요'); return false; };
+
 function showLobby(head = ''): void {
   running = false;
   canvas.hidden = true;
@@ -375,21 +398,24 @@ function showLobby(head = ''): void {
   lobby.innerHTML = `
     ${head}
     <h1>냥냥 대결 <small>시제품</small></h1>
-    <p class="how">쥐 군단을 보내 상대 진영을 무너뜨려요.<br>
-    우리 고양이는 상대 쪽에서 오는 쥐를 막아요.<br>
-    <b>끌기</b> 그곳 쥐부터 집중 공격 · <b>고양이 누르기</b> 필살기 · <b>아래 버튼</b> 쥐 보내기·고양이 강화</p>
+    <p class="how">쥐 군단을 보내 <b>상대 바리케이드</b>를 부수면 승리!<br>
+    고양이는 바리케이드 뒤에서 상대 쥐를 막아요.<br>
+    <b>아래 버튼</b> 쥐 보내기 · 고양이 스킬 올리기 · <b>끌기</b> 그곳 쥐부터 공격</p>
+    <h3>고양이 3마리 고르기 <span id="pick-n">${myPicks.length}/3</span></h3>
+    ${pickerHtml()}
     <button id="b-bot">AI와 연습</button>
     <button id="b-host">방 만들기 (친구 초대)</button>
     <div class="join"><input id="code" maxlength="4" placeholder="방 코드" autocapitalize="characters"><button id="b-join">참가</button></div>
     <p class="note" id="note"></p>`;
-  (document.getElementById('b-bot') as HTMLButtonElement).onclick = startBot;
-  (document.getElementById('b-host') as HTMLButtonElement).onclick = () => void startHost();
-  (document.getElementById('b-join') as HTMLButtonElement).onclick = () => void startGuest((document.getElementById('code') as HTMLInputElement).value);
+  bindPicker();
+  (document.getElementById('b-bot') as HTMLButtonElement).onclick = () => { if (needPicks()) startBot(); };
+  (document.getElementById('b-host') as HTMLButtonElement).onclick = () => { if (needPicks()) void startHost(); };
+  (document.getElementById('b-join') as HTMLButtonElement).onclick = () => { if (needPicks()) void startGuest((document.getElementById('code') as HTMLInputElement).value); };
 }
 const note = (s: string) => { const n = document.getElementById('note'); if (n) n.innerHTML = s; };
 
 function startBot(): void {
-  mode = 'bot'; me = 0; sim = newState(); bot.next = 0;
+  mode = 'bot'; me = 0; sim = newState([myPicks, randomPicks()]); bot.next = 0;
   start();
 }
 
@@ -405,7 +431,7 @@ async function startHost(): Promise<void> {
   mode = 'host'; me = 0;
   const link = `${location.origin}${location.pathname}?room=${code}`;
   lobby.innerHTML = `<h1>방 코드</h1><div class="code">${code}</div>
-    <p>친구에게 코드나 링크를 보내 주세요.</p>
+    <p>친구에게 코드나 링크를 보내 주세요.<br>친구도 고양이 3마리를 고르고 들어와요.</p>
     <button id="b-copy">링크 복사</button>
     <p class="note">친구를 기다리는 중…</p>
     <button id="b-cancel" class="ghost">취소</button>`;
@@ -421,7 +447,8 @@ async function startHost(): Promise<void> {
 function onHostMsg(m: Msg): void {
   lastPeer = performance.now();
   if (m.ev === 'join' && !sim) {
-    sim = newState();
+    const theirs = (m.data as { picks?: unknown })?.picks;
+    sim = newState([myPicks, validPicks(theirs) ? theirs : randomPicks()]);
     room?.send('start', {});
     start();
   } else if (m.ev === 'join' && sim) {
@@ -449,7 +476,7 @@ async function startGuest(raw: string): Promise<void> {
   let tries = 0;
   const knock = () => {
     if (running || !room || mode !== 'guest') return;
-    room.send('join', {});
+    room.send('join', { picks: myPicks });
     if (++tries > 20) { note('방장이 응답하지 않아요. 코드를 확인해 주세요'); return; }
     setTimeout(knock, 1000);
   };
@@ -458,14 +485,14 @@ async function startGuest(raw: string): Promise<void> {
 
 function onGuestMsg(m: Msg): void {
   lastPeer = performance.now();
-  if (m.ev === 'start' && !running) start();
-  else if (m.ev === 'st') {
-    if (!running) start();
-    banner.hidden = true;
+  if (m.ev === 'st') {
+    // 첫 상태가 와야 고양이 정보를 알 수 있으니 그때 시작
     snapPrev = snapCur;
     snapCur = m.data as Snap;
     snapAt = performance.now();
-    for (const e of snapFx(snapCur)) fxLocal.push({ ...e, life: e.t === 'boom' ? 0.5 : 0.25 });
+    if (!running) start();
+    banner.hidden = true;
+    for (const e of snapFx(snapCur)) fxLocal.push({ ...e, life: e.t === 'boom' ? 0.4 : 0.25 });
     if (fxLocal.length > 200) fxLocal.splice(0, fxLocal.length - 200);
   }
 }
@@ -474,5 +501,5 @@ showLobby();
 const q = new URLSearchParams(location.search).get('room');
 if (q) {
   (document.getElementById('code') as HTMLInputElement).value = q;
-  void startGuest(q);
+  note('고양이를 고르고 <b>참가</b>를 눌러 주세요');
 }
