@@ -27,6 +27,17 @@
       #lobby .join button { width: auto; margin: 0; padding: 12px 18px; background: #3f7fd0; box-shadow: 0 4px 0 #234f8a; }
       #lobby .code { font-size: 64px; letter-spacing: 12px; color: #ffd24a; margin: 6px 0; }
       #lobby .note { min-height: 20px; opacity: .85; }
+      #lobby h3 { margin: 12px 0 6px; font-size: 17px; font-weight: normal; }
+      #lobby h3 span { color: #ffd24a; }
+      #lobby .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      #lobby button.pick { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto auto; column-gap: 8px; align-items: center; margin: 0; padding: 6px 8px; font-size: 13px; text-align: left; background: rgba(255,255,255,.08); box-shadow: none; border: 2px solid transparent; border-radius: 12px; }
+      #lobby button.pick.on { background: rgba(255,159,46,.25); border-color: #ff9f2e; }
+      #lobby button.pick img { grid-row: 1 / 4; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+      #lobby button.pick b { font-size: 15px; font-weight: normal; }
+      #lobby button.pick .role { display: none; }
+      #lobby button.pick .d { font-size: 11px; opacity: .85; line-height: 1.25; }
+      #lobby button.pick .u { font-size: 10px; color: #ffd24a; line-height: 1.25; }
+      #lobby { max-height: 100vh; overflow-y: auto; padding: 8px 0; touch-action: pan-y; }
       #banner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.75); padding: 8px 14px; border-radius: 12px; font-size: 14px; }
     </style>
   </head>
