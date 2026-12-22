@@ -1411,6 +1411,8 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
     ctx.translate(m.x + mox, m.y + moy + (enter > 0 ? -Math.sin((1 - enter) * Math.PI) * 60 + enter * enter * 70 : 0));
     if (sleeping) { ctx.rotate(-0.25 * mk); ctx.scale(1 + 0.08 * mk, 1 - 0.12 * mk); }
     if (enter > 0) ctx.scale(1 - enter * 0.3, 1 + enter * 0.2);
+    // 대결 모드 상대 진영: 고양이를 위아래로 뒤집어 아래(전장)를 보게
+    if (renderOpts.flipY) ctx.scale(1, -1);
     const atkArt = m.swing > 0.35 || m.ultT > 0 && m.swing > 0.1 ? getWorld(`atk-${m.def.id}`) : null;
     const art = getArt(m.def.id, 'back');
     // 크기는 '키' 기준으로 통일 (모든 뒷모습이 귀~발끝 전신이라 키가 같으면 몸집도 같아 보임)
@@ -1432,7 +1434,7 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
     }
     ctx.restore();
     if (!sleeping && m.swing > 0.6 && !getWorld(`atk-${m.def.id}`)) {
-      const fy = m.y - s * 2.6;
+      const fy = renderOpts.flipY ? m.y + s * 2.6 : m.y - s * 2.6;
       ctx.save();
       ctx.globalAlpha = (m.swing - 0.6) * 2.5;
       const g = ctx.createRadialGradient(m.x + s * 0.3, fy, 2, m.x + s * 0.3, fy, s * 0.9);
