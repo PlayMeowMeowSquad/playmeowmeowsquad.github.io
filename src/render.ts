@@ -613,6 +613,24 @@ export function drawField(ctx: Ctx, area: Area, t: number): void {
   const key = `${area}:${CONFIG.height}:${CONFIG.barricadeY}:${k}:${art ? art.src.length : 0}`;
   let c = floorCache.get(key);
   if (!c) { c = buildFloor(area, CONFIG.height, k); floorCache.set(key, c); }
+  if (renderOpts.flipY && art && bga) {
+    // 대결 모드 상대 진영: 그림은 바로 선 채, 조각 순서만 뒤집는다 (위: 집 안 바닥 · 가운데: 방 · 아래: 쥐구멍 벽)
+    const h = CONFIG.height;
+    const band = (art.naturalHeight * bga.layout.band * W) / art.naturalWidth;
+    const roomBottom = CONFIG.barricadeY + 20;
+    const sk = c.height / h;
+    const piece = (sy: number, sh: number, dy: number): void => { if (sh > 0) ctx.drawImage(c!, 0, sy * sk, c!.width, sh * sk, 0, dy, W, sh); };
+    piece(roomBottom, h - roomBottom, 0);
+    piece(band, roomBottom - band, h - roomBottom);
+    piece(0, band, h - band);
+    const eyeY2 = h - band + (art.naturalHeight * bga.layout.eyeY * W) / art.naturalWidth;
+    for (const hx of bga.layout.holes.map((f) => f * W)) {
+      const blink = Math.sin(t * 2 + hx) > 0.9 ? 0.2 : 1;
+      ellipse(ctx, hx - 9, eyeY2, 3.5, 3.5 * blink, '#ffdf5e');
+      ellipse(ctx, hx + 9, eyeY2, 3.5, 3.5 * blink, '#ffdf5e');
+    }
+    return;
+  }
   ctx.drawImage(c, 0, 0, W, CONFIG.height);
   // 구멍 속 눈빛 (깜빡임)
   const eyeY = art && bga ? (art.naturalHeight * bga.layout.eyeY * W) / art.naturalWidth : CONFIG.fieldTop - 20;
@@ -2419,11 +2437,6 @@ export const renderOpts: { versus: boolean; flipY: number; mark: ((e: Enemy) => 
 /** 대결 모드: 고양이 스킬 칩 세로 위치 */
 const chipY0 = () => (renderOpts.versus ? 14 : 130);
 const chipStep = () => (renderOpts.versus ? 50 : 58);
-/** 대결 모드 상대 진영: 바닥·바리케이드만 위아래로 뒤집어 그린다 (적·고양이는 바로 선 채 좌표만 뒤집힘) */
-function flipBg(ctx: Ctx, fn: () => void): void {
-  if (!renderOpts.flipY) { fn(); return; }
-  ctx.save(); ctx.translate(0, renderOpts.flipY); ctx.scale(1, -1); fn(); ctx.restore();
-}
 
 function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void {
   if (!renderOpts.versus) drawHudTop(ctx, game);
@@ -3347,7 +3360,7 @@ export function drawScene(ctx: Ctx, game: Game, t: number, pressed: string | nul
 export function drawWorld(ctx: Ctx, game: Game, t: number): void {
   ctx.save();
   if (game.shake > 0) ctx.translate((Math.random() - 0.5) * 8 * game.shake * 2, (Math.random() - 0.5) * 8 * game.shake * 2);
-  flipBg(ctx, () => drawField(ctx, game.stage.area, t));
+  drawField(ctx, game.stage.area, t);
   drawDecals(ctx, game.decals);
   drawFields(ctx, game, t);
   drawMines(ctx, game, t);
@@ -3411,7 +3424,15 @@ export function drawWorld(ctx: Ctx, game: Game, t: number): void {
       text(ctx, '🍥', e.x, e.y - e.def.size * 2.6, 12, '#fff', 'center', false);
     }
   }
-  flipBg(ctx, () => { drawBarricade(ctx, game, t); drawBase(ctx, game, t); drawShield(ctx, game, t); });
+  if (renderOpts.flipY) {
+    // 상대 진영 바리케이드: 뒤집지 않고 바로 선 채로, 뒤집힌 자리(가운데 높이 기준)로 옮겨 그린다
+    const bar = getWorld('barricade-0');
+    const bh = bar ? ((W + 16) * bar.naturalHeight) / bar.naturalWidth : 60;
+    const cy = CONFIG.barricadeY + 48 - bh / 2;
+    ctx.save(); ctx.translate(0, renderOpts.flipY - 2 * cy);
+    drawBarricade(ctx, game, t); drawBase(ctx, game, t); drawShield(ctx, game, t);
+    ctx.restore();
+  } else { drawBarricade(ctx, game, t); drawBase(ctx, game, t); drawShield(ctx, game, t); }
   drawSquad(ctx, game, t);
   drawShots(ctx, game);
   drawFx(ctx, game);
