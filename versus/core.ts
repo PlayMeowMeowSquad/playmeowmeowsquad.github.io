@@ -28,13 +28,19 @@ export const VS = {
   /** 츄르: 시작 · 초당 · 최대 · 잡은 적 한 마리(몫)당 */
   resStart: 5,
   resPerSec: 0.7,
-  resMax: 20,
+  resMax: 30,
+  /** 보스: 체력 배율 · 한 번 보내면 다시 보낼 때까지(초) */
+  bossHp: 0.55,
+  bossCd: 75,
   resPerKill: 0.12,
   /** 시간이 갈수록 츄르가 빨리 차고(최대 2.5배), 보내는 쥐도 세진다 */
   rampSec: 300,
-  /** 공짜 쥐: 몇 초마다, 몇 마리부터 (시간이 갈수록 늘어남) */
-  freeEvery: 7,
-  freeStart: 3,
+  /** 자동 진격대: 몇 초마다, 몇 마리부터 (시간이 갈수록 늘어남). 양쪽 모두 상대 진영으로 밀고 올라간다 */
+  freeEvery: 6,
+  freeStart: 4,
+  freeMax: 10,
+  /** 몬스터끼리 부딪쳤을 때 한 대에 밀어내는 거리 */
+  push: 7,
   /** 우리 편 쥐가 상대 쥐와 싸울 때 공격력 배율 */
   allyDmg: 1.4,
   /** 이 시각(초)부터 쥐가 훨씬 빨리 세진다 (끝장 시간) */
@@ -44,6 +50,9 @@ export const VS = {
 
 /** 한 진영 크기 (가로 540 × 세로 BOX_H). 두 진영을 위아래로 붙여 한 화면에 담는다 */
 export const BOX_H = 480;
+/** 몬스터 걸음 배율 (대결은 빠르고 박진감 있게 1 그대로) */
+export const SPEED_MUL = 1;
+for (const d of Object.values(ENEMIES) as EnemyDef[]) d.speed *= SPEED_MUL;
 export function setVersusLayout(): void {
   CONFIG.height = BOX_H;
   CONFIG.fieldTop = 20;
@@ -54,7 +63,7 @@ export function setVersusLayout(): void {
 /** 보낼 수 있는 쥐: 본 게임 적 전부 (값·마릿수는 체력·공격력으로 자동 계산) */
 export interface SendDef { k: EnemyKind; name: string; cost: number; n: number; w: number; boss: boolean; /** 이 시각(초)부터 보낼 수 있음 */ after?: number }
 export const SENDS: SendDef[] = (Object.values(ENEMIES) as EnemyDef[]).map((d) => {
-  if (d.boss) return { k: d.id as EnemyKind, name: d.name, cost: Math.min(20, Math.round(16 + d.hp / 1000)), n: 1, w: 1, boss: true, after: d.hp > 5000 ? 180 : 120 };
+  if (d.boss) return { k: d.id as EnemyKind, name: d.name, cost: Math.min(30, Math.round(24 + d.hp / 1000)), n: 1, w: 1, boss: true, after: d.hp > 5000 ? 210 : 150 };
   const v = Math.sqrt(d.hp * (d.atk + 4));
   const n = d.hp < 30 ? 4 : d.hp < 50 ? 2 : 1;
   const w = d.hp < 30 ? 1 : d.hp < 50 ? 1.3 : 1.6 + Math.min(1, d.hp / 300);
@@ -124,30 +133,35 @@ export class Side {
   /** 보낸 쥐 수 · 위 끝까지 간 쥐 수 (통계) */
   sent = 0;
   crossed = 0;
+  /** 몬스터끼리 부딪친 횟수 (효과음용) */
+  clash = 0;
+  /** 다음 보스를 보낼 수 있는 시각 */
+  bossReadyAt = 0;
   constructor(readonly leader: string) { this.g = makeGame(leader); }
 
   get t(): number { return this.g.time / TIME_SCALE; }
 
   canSend(i: number): boolean {
     const s = SENDS[i];
-    return !!s && this.res >= s.cost && this.t >= (s.after ?? 0) && !engineFrozen(this.g);
+    return !!s && this.res >= s.cost && this.t >= (s.after ?? 0) && !(s.boss && this.t < this.bossReadyAt) && !engineFrozen(this.g);
   }
 
   send(i: number): boolean {
     const s = SENDS[i];
     if (!this.canSend(i)) return false;
     this.res -= s.cost;
+    if (s.boss) this.bossReadyAt = this.t + VS.bossCd;
     for (let n = 0; n < s.n; n++) this.addAlly(s.k, 40 + Math.random() * (W - 80), s.w, growth(this.t));
     this.sent += s.n;
     this.g.events.push('pop');
     return true;
   }
 
-  private addAlly(k: EnemyKind, x: number, w: number, p: number): void {
+  private addAlly(k: EnemyKind, x: number, w: number, p: number, wave = false): void {
     const def = ENEMIES[k];
     const boss = !!def.boss;
-    const hp = def.hp * VS.mul * 1.12 * p * (boss ? 1 : 0.3 * Math.pow(w, 0.75));
-    const y = CONFIG.barricadeY - 40 - Math.random() * 30;
+    const hp = def.hp * VS.mul * 1.12 * p * (boss ? VS.bossHp : 0.3 * Math.pow(w, 0.75));
+    const y = CONFIG.barricadeY - 40 - Math.random() * (wave ? 50 : 30);
     const view = { uid: -this.nextId, def, x, y, baseX: x, hp, maxHp: hp, atk: 0, atkTimer: 0, attacking: false, slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0, animT: Math.random() * 10, dead: false, deathT: 0, worth: boss ? 1 : w } as Enemy;
     this.allies.push({ id: this.nextId++, k, x, y, hp, max: hp, w, p, cd: 0.4, fighting: false, view });
   }
@@ -170,13 +184,13 @@ export class Side {
     const kills = g.kills - this.lastKills;
     this.lastKills = g.kills;
     this.res = Math.min(VS.resMax, this.res + VS.resPerSec * ramp(t) * Math.min(dt, 0.05) + kills * VS.resPerKill);
-    // 공짜 쥐 (양쪽 모두 같은 때에 같은 수: 경험치가 꾸준히 들어오게)
+    // 자동 진격대: 양쪽 모두 같은 때에 같은 수가 상대 진영으로 밀고 올라간다 (라인 밀기)
     this.freeT -= Math.min(dt, 0.05);
     if (this.freeT <= 0) {
       this.freeT = VS.freeEvery;
-      const n = VS.freeStart + Math.min(5, Math.floor(t / 60));
-      const kinds: EnemyKind[] = t < 60 ? ['mouse', 'ant'] : t < 150 ? ['mouse', 'roach', 'ant', 'fly'] : ['mouse', 'roach', 'centipede', 'wasp', 'shieldmouse'];
-      for (let i = 0; i < n; i++) spawnEnemy(g, kinds[Math.floor(Math.random() * kinds.length)], 40 + ((i + 0.5) / n) * (W - 80), 1, 1, growth(t));
+      const n = Math.min(VS.freeMax, VS.freeStart + Math.floor(t / 40));
+      const kinds: EnemyKind[] = t < 60 ? ['mouse', 'ant', 'roach'] : t < 150 ? ['mouse', 'roach', 'shieldmouse', 'centipede', 'frog'] : ['shieldmouse', 'centipede', 'beetle', 'ladybug', 'hedgehog'];
+      for (let i = 0; i < n; i++) this.addAlly(kinds[Math.floor(Math.random() * kinds.length)], 40 + ((i + 0.5) / n) * (W - 80), 1, growth(t), true);
     }
     this.updateAllies(edt);
   }
@@ -198,16 +212,25 @@ export class Side {
       const reach = def.size + (target ? target.def.size : 0) + 8;
       a.fighting = !!target && td <= reach && !def.flying;
       if (a.fighting && target) {
-        // 붙잡고 싸운다: 상대 쥐도 거의 멈춘다
-        target.slowAmt = Math.max(target.slowAmt, 0.85);
-        target.slowT = Math.max(target.slowT, 0.15);
+        // 맞붙으면 둘 다 멈춰 서서 싸운다 (상대 몬스터도 못 지나감)
+        target.slowAmt = Math.max(target.slowAmt, 1);
+        target.slowT = Math.max(target.slowT, 0.12);
         if (a.cd <= 0) {
           a.cd = def.atkInterval;
           const dmg = def.atk * VS.mul * a.p * (def.boss ? 1 : 0.35 * Math.pow(a.w, 0.7)) * VS.allyDmg;
           g.damageEnemy(target, dmg, { quiet: true });
+          // 밀어붙이기: 세게 칠수록 상대를 뒤로 민다
+          const k = Math.min(2.5, (a.hp / a.max + 0.5) * (def.boss ? 2 : 1));
+          if (!target.def.boss) target.y = Math.max(CONFIG.fieldTop - 10, target.y - VS.push * k);
+          a.y -= VS.push * 0.4 * k;
+          for (let i = 0; i < 3; i++) g.particles.push({ x: (a.x + target.x) / 2, y: (a.y + target.y) / 2, vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.5) * 260, t: 0, life: 0.3, color: i ? '#ffe08a' : '#ffffff', r: 2.5 });
+          this.clash++;
         }
-        // 상대 쥐의 반격
-        a.hp -= (target.atk / Math.max(0.3, target.def.atkInterval)) * dt;
+        // 상대 몬스터의 반격 (맞으면 우리 쪽도 밀린다)
+        const hit = (target.atk / Math.max(0.3, target.def.atkInterval)) * dt;
+        a.hp -= hit;
+        if (!def.boss) a.y += hit * 0.6;
+        a.view.hitFlash = 0.1;
       } else {
         // 가까운 적 쪽으로 살짝 붙으며 위로
         let vx = 0;
@@ -281,13 +304,13 @@ export class Bot {
     if (this.saveBoss) {
       const b = bosses.filter((i) => s.canSend(i));
       if (b.length) { s.send(b[Math.floor(Math.random() * b.length)]); this.saveBoss = Math.random() < 0.3; }
-      if (s.t >= 120) return;
+      if (s.t >= 150) return;
     }
     if (s.res < 6 && Math.random() < 0.6) return; // 조금 모았다가 몰아서
     const ok = SENDS.map((_, i) => i).filter((i) => !SENDS[i].boss && s.canSend(i));
     if (!ok.length) return;
     s.send(ok[Math.floor(Math.random() * ok.length)]);
-    if (s.t > 100 && Math.random() < 0.1) this.saveBoss = true;
+    if (s.t > 130 && Math.random() < 0.1) this.saveBoss = true;
   }
 }
 
@@ -296,8 +319,8 @@ export class Bot {
 /** 한 진영 모습 (초당 10번 주고받는다) */
 export interface Snap {
   t: number; hp: number; max: number; sh: number; lv: number; over: boolean; ld: string;
-  /** 합류한 고양이: id · 레벨 · 각성 */
-  c: [string, number, number][];
+  /** 합류한 고양이: id · 레벨 · 각성 · 공격자세 · 폭주 · 맞음 · 기절 · 거미줄 · 딴짓(종류·시간·길이) · 말(내용·시간) · 감정(그림·시간) · 갈기 · 체력% · x */
+  c: (string | number)[][];
   /** 적: uid · 종류 · x · y · 체력% · 상대가 보낸 쥐(1) */
   e: [number, string, number, number, number, number][];
   /** 우리 편 쥐: id · 종류 · x · y · 체력% */
@@ -317,7 +340,8 @@ export function snapshot(s: Side): Snap {
   const g = s.g;
   return {
     t: r2(s.t), hp: Math.ceil(g.hp), max: Math.round(g.maxHp), sh: Math.round(g.shield), lv: g.level, over: g.phase === 'defeat', ld: s.leader,
-    c: g.squad.filter((m) => m.level > 0).map((m) => [m.def.id, m.level, m.evolved ? 1 : 0]),
+    c: g.squad.filter((m) => m.level > 0).map((m) => [m.def.id, m.level, m.evolved ? 1 : 0, r2(m.swing), r2(m.ultT), r2(m.hitT), r2(m.knockT), r2(m.webT),
+      m.mishap?.kind ?? 0, r2(m.mishap?.t), r2(m.mishap?.dur), m.speech?.text ?? 0, r2(m.speech?.t), m.emo?.id ?? 0, r2(m.emo?.t), m.stacks ?? 0, Math.round((m.hp / Math.max(1, m.maxHp)) * 100), r1(m.x)]),
     e: g.enemies.filter((e) => !e.dead).slice(0, 70).map((e) => [e.uid, e.def.id, r1(e.x), r1(e.y), Math.round((e.hp / e.maxHp) * 100), (e as Enemy & { vsFoe?: boolean }).vsFoe ? 1 : 0]),
     a: s.allies.slice(0, 40).map((a) => [a.id, a.k, r1(a.x), r1(a.y), Math.round((a.hp / a.max) * 100)]),
     s: g.shots.filter((x) => !x.done).slice(0, 50).map((x) => [x.kind, r1(x.x), r1(x.y), r1(x.vx), r1(x.vy), r1(x.radius), x.color, x.style ?? 0, r2(x.spin), x.eshot ?? 0, r1(x.sx), r1(x.sy), r1(x.tx), r1(x.ty), r2(x.age), r2(x.dur), x.crit ? 1 : 0]),
@@ -334,6 +358,7 @@ export class Mirror {
   private byUid = new Map<number, { e: Enemy; tx: number; ty: number }>();
   private byAlly = new Map<number, Ally & { tx: number; ty: number }>();
   private catKey = '';
+  private catX = new Map<number, number>();
   constructor(readonly leader: string) {
     this.g = makeGame(leader);
   }
@@ -343,18 +368,31 @@ export class Mirror {
     this.snap = s;
     g.hp = s.hp; g.maxHp = s.max; g.shield = s.sh; g.level = s.lv;
     // 고양이
-    const key = s.c.map((c) => c.join(':')).join(',');
+    const key = s.c.map((c) => `${c[0]}:${c[1]}:${c[2]}`).join(',');
     if (key !== this.catKey) {
       this.catKey = key;
       for (const m of g.squad) {
         const c = s.c.find((x) => x[0] === m.def.id);
         const was = m.level > 0;
-        m.level = c ? c[1] : 0;
+        m.level = c ? +c[1] : 0;
         m.evolved = !!c?.[2];
         if (c && !was) { m.enterT = 0.8; m.wakeFx = 1; }
       }
       (g as unknown as { layout(): void }).layout();
       for (const m of g.squad) { m.x = m.targetX; m.y = CONFIG.squadY; }
+    }
+    // 고양이 동작 (공격 자세·필살기·맞음·딴짓·말풍선…)
+    for (const c of s.c) {
+      const m = g.squad.find((x) => x.def.id === c[0]);
+      if (!m) continue;
+      m.swing = Math.max(m.swing, +c[3]);
+      m.ultT = +c[4]; m.hitT = +c[5]; m.knockT = +c[6]; m.webT = +c[7];
+      m.mishap = c[8] ? { kind: c[8] as NonNullable<typeof m.mishap>['kind'], t: +c[9], dur: +c[10] || 1 } : null;
+      m.speech = c[11] ? { text: String(c[11]), t: +c[12] } : null;
+      m.emo = c[13] ? { id: String(c[13]), t: +c[14] } : null;
+      m.stacks = +c[15] || 0;
+      m.hp = (m.maxHp * +c[16]) / 100;
+      this.catX.set(m.slot, +c[17]);
     }
     // 적
     const seen = new Set<number>();
@@ -434,7 +472,17 @@ export class Mirror {
     g.floats = g.floats.filter((f) => f.t > 0);
     for (const p of g.particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     g.particles = g.particles.filter((p) => p.t < p.life);
-    for (const m of g.squad) { if (m.enterT > 0) m.enterT = Math.max(0, m.enterT - dt); if (m.wakeFx > 0) m.wakeFx = Math.max(0, m.wakeFx - dt); }
+    for (const m of g.squad) {
+      if (m.enterT > 0) m.enterT = Math.max(0, m.enterT - dt);
+      if (m.wakeFx > 0) m.wakeFx = Math.max(0, m.wakeFx - dt);
+      // 공격 자세는 본 게임과 같은 빠르기로 풀린다
+      m.swing = Math.max(0, m.swing - edt * 3);
+      const tx = this.catX.get(m.slot);
+      if (tx !== undefined) m.x += (tx - m.x) * k;
+      if (m.speech) { m.speech.t -= dt; if (m.speech.t <= 0) m.speech = null; }
+      if (m.emo) { m.emo.t -= dt; if (m.emo.t <= 0) m.emo = null; }
+      if (m.mishap) m.mishap.t = Math.min(m.mishap.dur, m.mishap.t + edt);
+    }
     g.events.length = 0;
   }
 }

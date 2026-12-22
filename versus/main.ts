@@ -9,7 +9,7 @@ import { ENEMIES } from '../src/data/enemies';
 import type { Enemy, Game } from '../src/game';
 import { drawScene, drawWorld, renderOpts, setSpriteScale, prewarmEnemies, chipAt, drawEnemy, cardInfo } from '../src/render';
 import { HUD_BUTTONS, buttonKey, hit, layoutButtons, type Button } from '../src/ui';
-import { Side, Bot, Mirror, SENDS, ALL_CAT_IDS, BOX_H, setVersusLayout, snapshot, type Ally, type Arrival, type Snap } from './core';
+import { Side, Bot, Mirror, SENDS, VS, ALL_CAT_IDS, BOX_H, setVersusLayout, snapshot, type Ally, type Arrival, type Snap } from './core';
 import { joinRoom, makeCode, type Room, type Msg } from './net';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -74,7 +74,7 @@ function resize(): void {
 window.addEventListener('resize', resize);
 
 // ── 실시간 카드 (전투는 계속 진행) ──
-const CARD_W = 168, CARD_H = 112;
+const CARD_W = 168, CARD_H = 96;
 const CARD_Y = BOX_H - CARD_H - 18;
 const cardRect = (i: number) => ({ x: 9 + i * (CARD_W + 7), y: CARD_Y, w: CARD_W, h: CARD_H });
 
@@ -147,15 +147,16 @@ function updatePanel(): void {
   const bar = panel.querySelector('.res i') as HTMLElement | null;
   const lab = panel.querySelector('.res span') as HTMLElement | null;
   if (!bar || !lab) return;
-  bar.style.width = `${(me.res / 20) * 100}%`;
-  lab.textContent = `츄르 ${Math.floor(me.res)} / 20 · 보낸 쥐 ${me.sent} · 옆으로 밀면 ${SENDS.length}종 전부`;
+  bar.style.width = `${(me.res / VS.resMax) * 100}%`;
+  lab.textContent = `츄르 ${Math.floor(me.res)} / ${VS.resMax} · 보낸 쥐 ${me.sent} · 옆으로 밀면 ${SENDS.length}종 전부`;
   panel.querySelectorAll<HTMLButtonElement>('.s').forEach((b) => {
     const i = Number(b.dataset.i);
     const s = SENDS[i];
     b.classList.toggle('off', !me!.canSend(i));
     const lock = (s.after ?? 0) > me!.t;
     const em = b.querySelector('em')!;
-    em.textContent = lock ? `${Math.ceil((s.after! - me!.t))}초` : `🍥${s.cost}`;
+    const wait = Math.max(s.after ?? 0, s.boss ? me!.bossReadyAt : 0) - me!.t;
+    em.textContent = wait > 0 && (lock || s.boss) ? `${Math.ceil(wait)}초` : `🍥${s.cost}`;
   });
 }
 
@@ -206,12 +207,8 @@ function flipObj(o: Obj): void {
   if (typeof o.ang === 'number') o.ang = -o.ang;
   for (const k of ['trail', 'pts']) { const arr = o[k] as { y: number }[] | undefined; if (Array.isArray(arr)) for (const p of arr) p.y = BOX_H - p.y; }
 }
-/** 뒤집힌 진영의 고양이는 머리가 화면 밖으로 안 나가게 조금 아래(바리케이드 쪽)로 */
-const SQUAD_SHIFT = 50;
-function flipGame(g: Game, back = false): void {
-  if (back) for (const m of g.squad) m.y -= SQUAD_SHIFT;
+function flipGame(g: Game): void {
   for (const arr of [g.enemies, g.squad, g.shots, g.fx, g.fields, g.slams, g.decals, g.mines, g.warns, g.particles, g.floats] as unknown as Obj[][]) for (const o of arr) flipObj(o);
-  if (!back) for (const m of g.squad) m.y += SQUAD_SHIFT;
 }
 
 function drawFoeSide(t: number): void {
@@ -226,7 +223,7 @@ function drawFoeSide(t: number): void {
     drawWorld(ctx, og, t);
     drawAllies(foeAllies(), RED, true);
   } finally {
-    flipGame(og, true);
+    flipGame(og);
     renderOpts.flipY = 0;
     og.rallyT = rally;
   }
@@ -300,11 +297,11 @@ function drawCards(): void {
     const sub = String(info.sub ?? '');
     const ss = fitText(sub, r.w - 16, 13);
     ctx.font = `${ss}px Jua, sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#b0456a';
-    ctx.fillText(sub, r.w / 2, 68);
+    ctx.fillText(sub, r.w / 2, 62);
     const desc = String(info.desc ?? '');
     const ds = fitText(desc, r.w - 14, 11);
     ctx.font = `${ds}px Jua, sans-serif`; ctx.fillStyle = '#6b5560';
-    ctx.fillText(desc, r.w / 2, 92);
+    ctx.fillText(desc, r.w / 2, 82);
     ctx.restore();
   });
   ctx.restore();
@@ -334,7 +331,7 @@ function draw(t: number): void {
 }
 
 // ── 진행 ──
-let last = 0, elapsed = 0, snT = 0;
+let last = 0, elapsed = 0, snT = 0, lastClash = 0, clashT = 0;
 const outBuf: Arrival[] = [];
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -354,6 +351,8 @@ function frame(now: number): void {
     if (room && outBuf.length) room.send('mob', outBuf.splice(0));
     if (room && (snT += dt) > 0.1) { snT = 0; room.send('sn', snapshot(me)); }
     if (room && now - lastPeer > 8000) showBanner('친구 연결이 끊긴 것 같아요…');
+    // 몬스터끼리 맞붙는 소리 (너무 시끄럽지 않게 가끔)
+    if (me.clash > lastClash) { lastClash = me.clash; if ((clashT -= dt) <= 0) { clashT = 0.18; sound.play(Math.random() < 0.5 ? 'scratch' : 'thud'); } } else clashT -= dt;
     for (const ev of me.g.events.splice(0)) { try { sound.play(ev); } catch { /* 소리 하나 실패해도 계속 */ } }
     // 카드가 새로 뜨면 살짝 튀어나오게
     if (!!me.g.choice !== hadChoice) { hadChoice = !!me.g.choice; if (hadChoice) cardsAt = performance.now(); }
@@ -390,6 +389,7 @@ function startBattle(foeLead: string): void {
   if (!foe) mirror = new Mirror(foeLead);
   over = null;
   hadChoice = false;
+  lastClash = 0;
   loadCatArtNow(ALL_CAT_IDS);
   loadWorldNow(['bg-living']);
   lobby.hidden = true;
@@ -421,7 +421,7 @@ function showLobby(head = ''): void {
     <div class="how">
       🐾 한 화면에 <b>위는 상대 진영, 아래는 우리 진영</b>이에요. 대장 고양이 <b>1마리</b>로 시작해요.<br>
       ⭐ 쥐를 잡을수록 레벨이 올라 <b>카드</b>가 떠요. 전투는 멈추지 않으니 싸우면서 바로 골라요. 새 고양이가 합류하고 스킬이 세져요.<br>
-      🐭 아래 판에서 <b>몬스터 ${SENDS.length}종</b>을 골라 보내요(파란 발판). 가운데 선을 넘으면 상대 진영의 적이 돼요. 상대가 보낸 건 빨간 발판이에요.<br>
+      ⚔️ 양쪽 몬스터가 저절로 진격해 가운데서 맞붙어 <b>서로 밀어붙여요</b>. 🐭 아래 판에서 <b>몬스터 ${SENDS.length}종</b>을 골라 더 보낼 수 있어요(파란 발판). 가운데 선을 넘으면 상대 진영의 적이 돼요. 상대가 보낸 건 빨간 발판이에요.<br>
       🔥 3분이 지나면 몬스터가 훨씬 빨리 세져요. <b>상대 바리케이드</b>를 먼저 부수면 승리!
     </div>
     <h3>대장 고양이 고르기 (40마리)</h3>
