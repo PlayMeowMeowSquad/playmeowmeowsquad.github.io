@@ -1201,7 +1201,7 @@ function shadowSprite(s: number): HTMLCanvasElement {
   return c;
 }
 
-function drawEnemy(ctx: Ctx, e: Enemy): void {
+export function drawEnemy(ctx: Ctx, e: Enemy): void {
   const d = e.def;
   const s = d.size;
   const t = e.animT;
