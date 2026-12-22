@@ -20,6 +20,8 @@ const W = CONFIG.width;
 const HORDE = { hp: 0.3, atk: 0.35 };
 
 export interface Enemy {
+  /** 대결 모드: 상대 진영 쥐를 칠 수 있게 세운 허수아비 (스스로 움직이거나 분열하지 않는다) */
+  ghost?: boolean;
   uid: number;
   def: EnemyDef;
   x: number;
@@ -468,6 +470,9 @@ export class Game {
   get timeLeft(): number { return Math.max(0, this.stage.duration - this.time); }
   /** 대결 모드: 카드를 고르는 동안에도 전투가 멈추지 않는다 */
   liveChoice = false;
+  /** 대결 모드: 고양이 공격이 전장 위쪽(상대 진영)까지 닿는 거리 */
+  reachUp = 0;
+  private get top(): number { return CONFIG.fieldTop - this.reachUp; }
   private get active(): boolean { return this.phase === 'playing' && !this.paused && (this.liveChoice || (!this.choice && !this.pickAnim)); }
 
   /** 지금 출전 중인 고양이들의 조합 효과 (합류할 때마다 다시 계산) */
@@ -1023,6 +1028,7 @@ export class Game {
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.slowT = Math.max(0, e.slowT - dt);
       if (e.dead) { e.deathT += dt; continue; }
+      if (e.ghost) continue;
       if (e.shredT) e.shredT = Math.max(0, e.shredT - dt);
       if (e.weakT) e.weakT = Math.max(0, e.weakT - dt);
       if (e.markT) e.markT = Math.max(0, e.markT - dt);
@@ -1519,9 +1525,9 @@ export class Game {
         const c = 2 + this.stage.no;
         this.bonusCoins += c;
         this.addFloat(e.x, e.y - 30, `✨ 엘리트 +${c}`, '#ffd84d', 16);
-        if (e.elite === 'split') for (let j = 0; j < 2; j++) { const sm = this.spawn('mouse', Math.max(30, Math.min(W - 30, e.x + (j ? 26 : -26))), e.y, Math.max(1, (e.worth ?? 1) * 0.4)); sm.kbV = 80; }
+        if (e.elite === 'split' && !e.ghost) for (let j = 0; j < 2; j++) { const sm = this.spawn('mouse', Math.max(30, Math.min(W - 30, e.x + (j ? 26 : -26))), e.y, Math.max(1, (e.worth ?? 1) * 0.4)); sm.kbV = 80; }
       }
-      if (e.def.split) {
+      if (e.def.split && !e.ghost) {
         const sp = e.def.split;
         for (let j = 0; j < sp.count; j++) {
           const a = (j / sp.count) * Math.PI * 2;
@@ -1570,7 +1576,7 @@ export class Game {
 
   // ───────────── 고양이 스킬 ─────────────
 
-  private alive(): Enemy[] { return this.enemies.filter((e) => !e.dead && !e.burrowed && !e.invis && !e.dropTo && e.y > CONFIG.fieldTop - 30); }
+  private alive(): Enemy[] { return this.enemies.filter((e) => !e.dead && !e.burrowed && !e.invis && !e.dropTo && e.y > this.top - 30); }
 
   private frontmost(list: Enemy[]): Enemy | null {
     let best: Enemy | null = null;
@@ -1777,7 +1783,7 @@ export class Game {
       if (lv <= 0) continue;
       this.turretT[td.id] -= dt;
       if (this.turretT[td.id] > 0) continue;
-      const list = this.alive().filter((e) => e.y > CONFIG.fieldTop);
+      const list = this.alive().filter((e) => e.y > this.top);
       if (!list.length) { this.turretT[td.id] = 0.3; continue; }
       const dmg = this.hero.power * td.dmgK * turretMul(lv) * this.dmgMul;
       const ox = W * td.x;
@@ -1864,7 +1870,7 @@ export class Game {
     this.ffT = Math.max(0, this.ffT - dt);
     if (this.tutorial || this.bossSpawned || this.time < 8 || this.phase !== 'playing') return;
     let n = 0;
-    for (const e of this.enemies) if (!e.dead && e.y > CONFIG.fieldTop - 30) n++;
+    for (const e of this.enemies) if (!e.dead && e.y > this.top - 30) n++;
     const want = 4 + Math.min(8, this.stage.no * 0.35);
     if (n >= want) return;
     const k = 0.9 * (1 - n / want);
@@ -2005,7 +2011,7 @@ export class Game {
     const [dmgK, freqK] = LEADER_STAMP[m.def.id] ?? [1, 1];
     m.stampT = (m.stampT ?? 0) + dt * this.speedMul * freqK;
     if (m.stampT < Game.STAMP_EVERY) return;
-    const list = this.alive().filter((e) => e.y > CONFIG.fieldTop + 20);
+    const list = this.alive().filter((e) => e.y > this.top + 20);
     const near = this.aimed(list);
     const c = this.densest(near ?? list, 70);
     if (!c) return;
@@ -2037,7 +2043,7 @@ export class Game {
       this.fx.push({ kind: 'icon', img: 'fx-post', x: m.x, y: CONFIG.barricadeY - 80, r: 46, t: 0, life: 0.4, color: '#c9c9d6' });
       this.sfx('thud');
     } else {
-      const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+      const t = this.frontmost(list.filter((e) => e.y > this.top));
       if (!t) return;
       const ox = m.x;
       const oy = m.y - 46;
@@ -2159,7 +2165,7 @@ export class Game {
     const color = m.weapon.color;
     switch (m.weapon.kind) {
       case 'bolt': {
-        const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        const t = this.frontmost(list.filter((e) => e.y > this.top));
         if (!t) return false;
         const n = p.count ?? 1;
         const base = Math.atan2(t.y - oy, t.x - ox);
@@ -2296,7 +2302,7 @@ export class Game {
       }
       case 'pounce': {
         // 체력 비율이 낮은 적이 많은 곳으로 덮친다
-        const c = this.densest(list.filter((e) => e.y > CONFIG.fieldTop + 40), p.radius ?? 55);
+        const c = this.densest(list.filter((e) => e.y > this.top + 40), p.radius ?? 55);
         if (!c) return false;
         this.fx.push({ kind: 'pounce', x: ox, y: oy, x2: c.x, y2: c.y, r: p.radius ?? 55, t: 0, life: 0.35, color });
         this.slams.push({ x: c.x, y: c.y, r: p.radius ?? 55, delay: 0.3, dmg, knock: 0, src: m.slot, execute: p.execute ?? 0, pounce: true });
@@ -2358,7 +2364,7 @@ export class Game {
       case 'shred': {
         // 단단한 적(방어력·보호막·보스)부터, 없으면 가장 앞의 적
         const hard = list.filter((e) => e.def.armor || e.shield || e.def.boss);
-        const t = hard.length ? hard.reduce((a, b) => (b.y > a.y ? b : a)) : this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        const t = hard.length ? hard.reduce((a, b) => (b.y > a.y ? b : a)) : this.frontmost(list.filter((e) => e.y > this.top));
         if (!t) return false;
         this.fx.push({ kind: 'icon', img: 'fx-file', x: t.x, y: t.y - t.def.size * 0.3, r: 32 + (p.radius ?? 40) * 0.3, t: 0, life: 0.35, color });
         for (const e of list) {
@@ -2372,7 +2378,7 @@ export class Game {
       case 'antiair': {
         const n = p.count ?? 1;
         const fly = list.filter((e) => e.def.flying).sort((a, b) => b.y - a.y);
-        const ground = list.filter((e) => !e.def.flying && e.y > CONFIG.fieldTop).sort((a, b) => b.y - a.y);
+        const ground = list.filter((e) => !e.def.flying && e.y > this.top).sort((a, b) => b.y - a.y);
         const tg = [...fly, ...ground].slice(0, n);
         if (!tg.length) return false;
         for (const t of tg) {
@@ -2401,7 +2407,7 @@ export class Game {
         return true;
       }
       case 'fortune': {
-        const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        const t = this.frontmost(list.filter((e) => e.y > this.top));
         if (!t) return false;
         const n = p.count ?? 1;
         const base = Math.atan2(t.y - oy, t.x - ox);
@@ -2490,7 +2496,7 @@ export class Game {
       }
       case 'bite': {
         let t: Enemy | null = null;
-        for (const e of list) if (e.y > CONFIG.fieldTop && (!t || e.maxHp > t.maxHp || (e.maxHp === t.maxHp && e.y > t.y))) t = e;
+        for (const e of list) if (e.y > this.top && (!t || e.maxHp > t.maxHp || (e.maxHp === t.maxHp && e.y > t.y))) t = e;
         if (!t) return false;
         const extra = Math.min(t.maxHp * (p.pct ?? 0.04), dmg * 8);
         this.fx.push({ kind: 'pounce', x: ox, y: oy, x2: t.x, y2: t.y, r: 30, t: 0, life: 0.3, color });
@@ -2499,7 +2505,7 @@ export class Game {
         return true;
       }
       case 'split': {
-        const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        const t = this.frontmost(list.filter((e) => e.y > this.top));
         if (!t) return false;
         const a = Math.atan2(t.y - oy, t.x - ox);
         const sp = p.speed ?? 600;
@@ -2509,7 +2515,7 @@ export class Game {
       case 'mark': {
         const n = p.count ?? 1;
         // 아직 표식이 없는 적 중 체력이 가장 많은 적부터
-        const tg = list.filter((e) => e.y > CONFIG.fieldTop).sort((a, b) => Number((a.markT ?? 0) > 0) - Number((b.markT ?? 0) > 0) || b.hp - a.hp).slice(0, n);
+        const tg = list.filter((e) => e.y > this.top).sort((a, b) => Number((a.markT ?? 0) > 0) - Number((b.markT ?? 0) > 0) || b.hp - a.hp).slice(0, n);
         if (!tg.length) return false;
         for (const t of tg) {
           t.markT = p.dur ?? 6;
@@ -2521,7 +2527,7 @@ export class Game {
       }
       case 'pop': {
         const n = p.count ?? 2;
-        const free = list.filter((e) => !e.pop && e.y > CONFIG.fieldTop).sort((a, b) => b.y - a.y);
+        const free = list.filter((e) => !e.pop && e.y > this.top).sort((a, b) => b.y - a.y);
         if (!free.length) return false;
         for (const t of free.slice(0, n)) {
           t.pop = { dmg: dmg * 1.6, r: p.radius ?? 60, src: m.slot, t: 4 };
@@ -2552,7 +2558,7 @@ export class Game {
       }
       case 'drop': {
         const n = p.count ?? 3;
-        const pool = list.filter((e) => e.y > CONFIG.fieldTop + 30);
+        const pool = list.filter((e) => e.y > this.top + 30);
         if (!pool.length) return false;
         for (let i = 0; i < n; i++) {
           const t = pool[Math.floor(Math.random() * pool.length)];
@@ -2576,7 +2582,7 @@ export class Game {
         return true;
       }
       case 'stack': {
-        const t = this.frontmost(list.filter((e) => e.y > CONFIG.fieldTop));
+        const t = this.frontmost(list.filter((e) => e.y > this.top));
         if (!t) return false;
         const a = Math.atan2(t.y - oy, t.x - ox);
         const sp = p.speed ?? 760;
@@ -2617,7 +2623,7 @@ export class Game {
         let tg: Enemy | null = null;
         let bd = 1e9;
         for (const e of list) {
-          if (e.dead || e.burrowed || e.invis || e.y < CONFIG.fieldTop - 20) continue;
+          if (e.dead || e.burrowed || e.invis || e.y < this.top - 20) continue;
           const d = Math.hypot(e.x - s.x, e.y - s.y);
           if (d < bd) { bd = d; tg = e; }
         }
@@ -2654,7 +2660,7 @@ export class Game {
       }
       if (s.kind === 'boomer') {
         s.age = (s.age ?? 0) + dt;
-        if (!s.back && (Math.hypot(s.x - s.sx!, s.y - s.sy!) >= s.range! || s.y < CONFIG.fieldTop)) { s.back = true; s.hit.clear(); }
+        if (!s.back && (Math.hypot(s.x - s.sx!, s.y - s.sy!) >= s.range! || s.y < this.top)) { s.back = true; s.hit.clear(); }
         if (s.back) {
           // 돌아올 땐 던진 고양이에게 곧장 날아온다 (예전엔 빙빙 돌며 안 사라지는 경우가 있었음)
           const dx = s.sx! - s.x;
@@ -2696,7 +2702,7 @@ export class Game {
         }
         continue;
       }
-      if (s.y < CONFIG.fieldTop - 60 || s.x < -40 || s.x > W + 40) { s.done = true; continue; }
+      if (s.y < this.top - 60 || s.x < -40 || s.x > W + 40) { s.done = true; continue; }
       if (s.kind === 'roll') {
         // 차징: 굴러갈수록 빨라지고 커지고 세진다 (최대 피해 3배)
         s.travel = (s.travel ?? 0) + Math.abs(s.vy) * dt;
