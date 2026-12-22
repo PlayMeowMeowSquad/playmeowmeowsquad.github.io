@@ -18,7 +18,8 @@ function adsensePlugin(portal: boolean): Plugin {
   return {
     name: 'catwar-adsense',
     configResolved(c) { outDir = c.build.outDir; },
-    transformIndexHtml: () => portal ? [] : [{
+    // 대결 시제품(versus.html)에는 광고를 넣지 않는다
+    transformIndexHtml: (_html, c) => portal || c.filename.endsWith('versus.html') ? [] : [{
       tag: 'script',
       attrs: {
         async: true,
@@ -39,6 +40,10 @@ export default defineConfig(({ mode }) => ({
     i18nPlugin(fileURLToPath(new URL('./src/i18n/en.json', import.meta.url))),
     adsensePlugin(mode === 'crazygames'),
   ],
+  // 대결 시제품 페이지는 자체 사이트 빌드에만 (CrazyGames 빌드에는 넣지 않는다)
+  build: mode === 'crazygames' ? {} : {
+    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), versus: fileURLToPath(new URL('./versus.html', import.meta.url)) } },
+  },
   // 그림 파일 이름은 그대로라 브라우저가 예전 그림을 기억할 수 있다: 빌드마다 바뀌는 꼬리표를 붙인다
   define: { __ART_V__: JSON.stringify(Date.now().toString(36)) },
 }));

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#2b1d2e" />
+    <link rel="icon" href="favicon.png" />
+    <title>냥냥 대결 (시제품)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #2b1d2e; color: #fff; font-family: Jua, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+      body { display: flex; align-items: center; justify-content: center; }
+      [hidden] { display: none !important; }
+      canvas { display: block; touch-action: none; }
+      #lobby { width: min(92vw, 420px); text-align: center; }
+      #lobby h1 { font-size: 34px; margin: 8px 0 6px; color: #ffd24a; text-shadow: 0 3px 0 #5c2818; }
+      #lobby h1 small { font-size: 14px; color: #fff; opacity: .7; }
+      #lobby h2 { font-size: 40px; margin: 0 0 10px; }
+      #lobby .how { font-size: 14px; line-height: 1.6; opacity: .9; background: rgba(255,255,255,.08); border-radius: 14px; padding: 10px 12px; }
+      #lobby button { display: block; width: 100%; margin: 10px 0; padding: 14px; font: inherit; font-size: 19px; border: 0; border-radius: 16px; background: #ff9f2e; color: #fff; box-shadow: 0 4px 0 #b4621a; }
+      #lobby button.ghost { background: transparent; box-shadow: none; opacity: .7; font-size: 15px; }
+      #lobby .join { display: flex; gap: 8px; }
+      #lobby .join input { flex: 1; min-width: 0; font: inherit; font-size: 22px; text-align: center; letter-spacing: 6px; text-transform: uppercase; border: 0; border-radius: 16px; padding: 10px; }
+      #lobby .join button { width: auto; margin: 0; padding: 12px 18px; background: #3f7fd0; box-shadow: 0 4px 0 #234f8a; }
+      #lobby .code { font-size: 64px; letter-spacing: 12px; color: #ffd24a; margin: 6px 0; }
+      #lobby .note { min-height: 20px; opacity: .85; }
+      #banner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.75); padding: 8px 14px; border-radius: 12px; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <div id="lobby"></div>
+    <canvas id="c" hidden></canvas>
+    <div id="banner" hidden></div>
+    <script type="module" src="/versus/main.ts"></script>
+  </body>
+</html>
