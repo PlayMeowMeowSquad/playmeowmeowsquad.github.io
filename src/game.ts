@@ -466,7 +466,9 @@ export class Game {
   }
   private lastWave = 1;
   get timeLeft(): number { return Math.max(0, this.stage.duration - this.time); }
-  private get active(): boolean { return this.phase === 'playing' && !this.paused && !this.choice && !this.pickAnim; }
+  /** 대결 모드: 카드를 고르는 동안에도 전투가 멈추지 않는다 */
+  liveChoice = false;
+  private get active(): boolean { return this.phase === 'playing' && !this.paused && (this.liveChoice || (!this.choice && !this.pickAnim)); }
 
   /** 지금 출전 중인 고양이들의 조합 효과 (합류할 때마다 다시 계산) */
   synergies: ActiveSynergy[] = [];

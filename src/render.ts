@@ -605,7 +605,7 @@ function buildFloor(area: Area, h: number, k: number): HTMLCanvasElement {
   return c;
 }
 
-function drawField(ctx: Ctx, area: Area, t: number): void {
+export function drawField(ctx: Ctx, area: Area, t: number): void {
   const tr = ctx.getTransform();
   const k = Math.min(3, Math.max(1, Math.round(Math.hypot(tr.a, tr.b) * 2) / 2));
   const bga = bgArtFor(area);
@@ -1572,7 +1572,7 @@ function drawSquad(ctx: Ctx, game: Game, t: number): void {
 
 // ───────────────────────── 투사체 / 효과 ─────────────────────────
 
-function drawShots(ctx: Ctx, game: Game): void {
+export function drawShots(ctx: Ctx, game: Game): void {
   for (const s of game.shots) {
     if (s.kind === 'lob') {
       // 츄르 폭탄: 바닥 그림자 + 빙글빙글 도는 츄르 스틱
@@ -1940,7 +1940,7 @@ function drawShield(ctx: Ctx, game: Game, t: number): void {
   ctx.restore();
 }
 
-function drawFields(ctx: Ctx, game: Game, t: number): void {
+export function drawFields(ctx: Ctx, game: Game, t: number): void {
   for (const f of game.fields) {
     const a = Math.min(1, f.t * 4, (f.life - f.t) * 2);
     if (f.kind === 'pull') {
@@ -2051,7 +2051,7 @@ function drawFields(ctx: Ctx, game: Game, t: number): void {
 
 const FX_ART: Partial<Record<string, string>> = { boom: 'fx-boom', poof: 'fx-poof', spark: 'fx-spark', feather: 'fx-feather', dirt: 'fx-dirt', coins: 'fx-coins', ring: 'fx-ring', slime: 'fx-slime' };
 
-function drawFx(ctx: Ctx, game: Game): void {
+export function drawFx(ctx: Ctx, game: Game): void {
   for (const f of game.fx) {
     const k = f.t / f.life;
     ctx.save();
@@ -2412,7 +2412,23 @@ function fmtTime(sec: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** 대결 모드(versus.html): 위쪽 띠(시간·스테이지 이름·일시정지·배속)를 그리지 않는다 */
+export const renderOpts: { versus: boolean; flipY: number; mark: ((e: Enemy) => string | null) | null } = { versus: false, flipY: 0, mark: null };
+/** 대결 모드: 고양이 스킬 칩 세로 위치 */
+const chipY0 = () => (renderOpts.versus ? 14 : 130);
+const chipStep = () => (renderOpts.versus ? 50 : 58);
+/** 대결 모드 상대 진영: 바닥·바리케이드만 위아래로 뒤집어 그린다 (적·고양이는 바로 선 채 좌표만 뒤집힘) */
+function flipBg(ctx: Ctx, fn: () => void): void {
+  if (!renderOpts.flipY) { fn(); return; }
+  ctx.save(); ctx.translate(0, renderOpts.flipY); ctx.scale(1, -1); fn(); ctx.restore();
+}
+
 function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void {
+  if (!renderOpts.versus) drawHudTop(ctx, game);
+  drawHudRest(ctx, game, t, pressed);
+}
+
+function drawHudTop(ctx: Ctx, game: Game): void {
   const g = ctx.createLinearGradient(0, 0, 0, 64);
   g.addColorStop(0, 'rgba(30,15,30,0.85)'); g.addColorStop(1, 'rgba(30,15,30,0.4)');
   ctx.fillStyle = g;
@@ -2453,9 +2469,12 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   ctx.fillRect(10, 56, W - 20, 6);
   ctx.fillStyle = '#ffcf5a';
   ctx.fillRect(10, 56, (W - 20) * game.progress, 6);
+}
 
+function drawHudRest(ctx: Ctx, game: Game, t: number, pressed: string | null): void {
   for (const b of HUD_BUTTONS) {
     const r = b.rect;
+    if (renderOpts.versus && (b.id.type === 'pause' || b.id.type === 'speed')) continue;
     ctx.save();
     if (pressed === buttonKey(b.id)) ctx.translate(0, 3);
     if (b.id.type === 'pause') {
@@ -2497,6 +2516,7 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   }
 
   // 레벨 / 경험치
+  if (!renderOpts.versus) {
   roundRect(ctx, 10, 72, 170, 46, 10);
   ctx.fillStyle = 'rgba(140,40,60,0.85)';
   ctx.fill();
@@ -2511,11 +2531,12 @@ function drawHud(ctx: Ctx, game: Game, t: number, pressed: string | null): void 
   ctx.fillRect(62, 102, 110, 8);
   ctx.fillStyle = '#ffd84d';
   ctx.fillRect(62, 102, (110 * game.xp) / game.xpNeed, 8);
+  }
 
   // 왼쪽: 깨어난 고양이 스킬 목록
   const active = game.squad.filter((m) => m.level > 0);
-  active.forEach((m, i) => drawSkillChip(ctx, m, 12, 130 + i * 58, t));
-  const gens = (Object.keys(game.generic) as (keyof typeof game.generic)[]).filter((k) => k !== 'snack' && game.generic[k] > 0);
+  active.forEach((m, i) => drawSkillChip(ctx, m, 12, chipY0() + i * chipStep(), t));
+  const gens = (Object.keys(game.generic) as (keyof typeof game.generic)[]).filter((k) => k !== 'snack' && game.generic[k] > 0 && !renderOpts.versus);
   gens.forEach((k, i) => {
     const y = 130 + (active.length + i) * 58;
     circle(ctx, 36, y + 22, 22, 'rgba(30,15,30,0.7)');
@@ -2774,7 +2795,7 @@ export function chipAt(game: Game, x: number, y: number): number | null {
   const active = game.squad.filter((m) => m.level > 0);
   for (let i = 0; i < active.length; i++) {
     const cx = 12 + 24;
-    const cy = 130 + i * 58 + 22;
+    const cy = chipY0() + i * chipStep() + 22;
     if (Math.hypot(x - cx, y - cy) <= 30) return active[i].slot;
   }
   return null;
@@ -2782,7 +2803,7 @@ export function chipAt(game: Game, x: number, y: number): number | null {
 
 // ───────────────────────── 스킬 선택 / 오버레이 ─────────────────────────
 
-function cardInfo(game: Game, c: Card) {
+export function cardInfo(game: Game, c: Card) {
   if (c.type === 'new') {
     const m = game.squad[c.slot];
     return { title: m.def.name, sub: m.guest && game.tmrCat === m.def.id ? '🎁 내일 또 오면 진짜 식구!' : m.def.skillName, desc: m.weapon.intro, badge: m.guest ? '체험' : 'NEW', color: RARITY_COLOR[m.def.rarity], look: m.def.look as CatLook | null, icon: m.weapon.icon, iconId: `w-${m.def.id}` };
@@ -3008,7 +3029,7 @@ function drawCard(ctx: Ctx, game: Game, c: Card, r: Rect, t: number, _glow: numb
 /** 전투 중 오른쪽: 지금 팀의 조합 (달성한 것은 진하게) */
 function drawSynergyHud(ctx: Ctx, game: Game): void {
   const list = game.synergies.filter((s) => s.count > 0).sort((a, b) => b.tier - a.tier || b.count - a.count).slice(0, 5);
-  let y = 132;
+  let y = renderOpts.versus ? 28 : 132;
   for (const st of list) {
     const need = st.def.tiers.find(([n]) => n > st.count)?.[0] ?? st.def.tiers[st.def.tiers.length - 1][0];
     const on = st.tier >= 0;
@@ -3311,10 +3332,20 @@ export function render(ctx: Ctx, game: Game, t: number, pressed: string | null, 
 }
 
 /** 전투 화면 (바닥·적·고양이·HUD) */
-function drawScene(ctx: Ctx, game: Game, t: number, pressed: string | null): void {
+export function drawScene(ctx: Ctx, game: Game, t: number, pressed: string | null): void {
+  drawWorld(ctx, game, t);
+  drawAim(ctx, game, t);
+  drawWeather(ctx, game, t);
+  drawHud(ctx, game, t, pressed);
+  if (!game.choice && !game.pickAnim) drawSynergyHud(ctx, game);
+  if (game.bossIntro && game.phase === 'playing') drawBossIntro(ctx, game);
+}
+
+/** 바닥·적·고양이·탄·효과 (HUD 없이) */
+export function drawWorld(ctx: Ctx, game: Game, t: number): void {
   ctx.save();
   if (game.shake > 0) ctx.translate((Math.random() - 0.5) * 8 * game.shake * 2, (Math.random() - 0.5) * 8 * game.shake * 2);
-  drawField(ctx, game.stage.area, t);
+  flipBg(ctx, () => drawField(ctx, game.stage.area, t));
   drawDecals(ctx, game.decals);
   drawFields(ctx, game, t);
   drawMines(ctx, game, t);
@@ -3357,6 +3388,8 @@ function drawScene(ctx: Ctx, game: Game, t: number, pressed: string | null): voi
       else { ctx.strokeStyle = ei.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(e.x, e.y + e.def.size * 0.5, e.def.size * 1.5, e.def.size * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); }
       ctx.restore();
     }
+    const mk = renderOpts.mark && !e.dead ? renderOpts.mark(e) : null;
+    if (mk) { ctx.save(); ctx.globalAlpha = 0.7; ellipse(ctx, e.x, e.y + e.def.size * 0.55, e.def.size * 1.25, e.def.size * 0.5, mk); ctx.restore(); }
     if (e.invis && !e.dead) { ctx.save(); ctx.globalAlpha = 0.22; drawEnemy(ctx, e); ctx.restore(); }
     else drawEnemy(ctx, e);
     if (e.dead) continue;
@@ -3376,9 +3409,7 @@ function drawScene(ctx: Ctx, game: Game, t: number, pressed: string | null): voi
       text(ctx, '🍥', e.x, e.y - e.def.size * 2.6, 12, '#fff', 'center', false);
     }
   }
-  drawBarricade(ctx, game, t);
-  drawBase(ctx, game, t);
-  drawShield(ctx, game, t);
+  flipBg(ctx, () => { drawBarricade(ctx, game, t); drawBase(ctx, game, t); drawShield(ctx, game, t); });
   drawSquad(ctx, game, t);
   drawShots(ctx, game);
   drawFx(ctx, game);
@@ -3399,12 +3430,6 @@ function drawScene(ctx: Ctx, game: Game, t: number, pressed: string | null): voi
   }
   ctx.globalAlpha = 1;
   ctx.restore();
-
-  drawAim(ctx, game, t);
-  drawWeather(ctx, game, t);
-  drawHud(ctx, game, t, pressed);
-  if (!game.choice && !game.pickAnim) drawSynergyHud(ctx, game);
-  if (game.bossIntro && game.phase === 'playing') drawBossIntro(ctx, game);
 }
 
 /** 맨 위에 얹는 안내 (튜토리얼·새 기능 힌트) */
