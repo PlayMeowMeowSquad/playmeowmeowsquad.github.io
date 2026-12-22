@@ -27,14 +27,16 @@ function rollRarity(rng: () => number, minSR: boolean): Rarity {
   return 'N';
 }
 
-export function pull(save: SaveData, count: 1 | 10, rng: () => number = Math.random): PullResult[] | null {
+export function pull(save: SaveData, count: 1 | 10, rng: () => number = Math.random, exclude: string[] = []): PullResult[] | null {
   const cost = count === 10 ? PULL10_COST : PULL_COST;
   if (save.tuna < cost) return null;
   save.tuna -= cost;
   const results: PullResult[] = [];
   for (let i = 0; i < count; i++) {
     const rarity = rollRarity(rng, count === 10 && i === 9);
-    const candidates = pool().filter((c) => c.rarity === rarity);
+    const all = pool().filter((c) => c.rarity === rarity);
+    const kept = all.filter((c) => !exclude.includes(c.id));
+    const candidates = kept.length ? kept : all;
     const def = candidates[Math.floor(rng() * candidates.length)];
     const owned = save.cats[def.id];
     if (owned) {
@@ -75,7 +77,8 @@ export function claimStarterBox(save: SaveData): PullResult[] | null {
   if (!starterBoxDue(save)) return null;
   save.starterBox = true;
   save.tuna += PULL10_COST;
-  return pull(save, 10);
+  // '내일 범이(반달)' 약속을 지키려고 선물 상자에서는 약속한 고양이를 빼고 뽑는다
+  return pull(save, 10, Math.random, save.tmrGiftDone ? [] : TMR_GIFT_IDS);
 }
 
 // ───────────── 내일 선물: 첫 판을 끝낸 날 '내일 또 오면 범이가 식구가 돼요'를 약속하고, 다음 날 들어오면 준다 (한 번만) ─────────────
