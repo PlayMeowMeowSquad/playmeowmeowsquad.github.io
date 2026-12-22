@@ -21,6 +21,7 @@ import { powerSave } from './perf';
 import { ch2Cuts, story } from './story';
 import { isKo } from './lang';
 import { store } from './store';
+import { initFullscreen } from './fullscreen';
 import { cg, onPortal } from './portal';
 import { adLeft, adUse, adsGameplay, adsLoading, maybeInterstitial, noteBattleEnd, showRewarded } from './ads';
 import { cloud, cloudEnabled, cloudFlush, cloudInit, cloudPush, track, sendInvite, claimInvites } from './cloud';
@@ -646,6 +647,7 @@ const tickLoad = (): void => {
   if (!loaded) requestAnimationFrame(tickLoad);
 };
 requestAnimationFrame(tickLoad);
+initFullscreen();
 
 let wantLoad = false;
 function enterGame(): void {
