@@ -7,9 +7,9 @@ import { CONFIG } from '../src/data/config';
 import { CATS, CAT_BY_ID, RARITY_COLOR, setHero } from '../src/data/cats';
 import { ENEMIES } from '../src/data/enemies';
 import type { Enemy, Game } from '../src/game';
-import { drawScene, drawWorld, renderOpts, setSpriteScale, prewarmEnemies, chipAt, drawEnemy, cardInfo } from '../src/render';
+import { drawScene, drawWorld, drawShots, drawFx, renderOpts, setSpriteScale, prewarmEnemies, chipAt, drawEnemy, cardInfo } from '../src/render';
 import { HUD_BUTTONS, buttonKey, hit, layoutButtons, type Button } from '../src/ui';
-import { Side, Bot, Mirror, SENDS, VS, ALL_CAT_IDS, BOX_H, setVersusLayout, snapshot, type Ally, type Arrival, type Snap } from './core';
+import { Side, Bot, Mirror, SENDS, VS, ALL_CAT_IDS, BOX_H, setVersusLayout, snapshot, type Ally, type Arrival, type Snap, type Hit } from './core';
 import { joinRoom, makeCode, type Room, type Msg } from './net';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -78,6 +78,9 @@ const CARD_W = 168, CARD_H = 96;
 const CARD_Y = BOX_H - CARD_H - 18;
 const cardRect = (i: number) => ({ x: 9 + i * (CARD_W + 7), y: CARD_Y, w: CARD_W, h: CARD_H });
 
+// 역전 버튼 (내 진영 왼쪽, 응원 버튼과 마주 보게)
+const LAST_STAND = { x: 10, y: 222, w: 104, h: 64 };
+
 // ── 입력 ──
 let pressed: string | null = null;
 let aiming: number | null = null;
@@ -106,6 +109,7 @@ canvas.addEventListener('pointerdown', (e) => {
   // 내 진영 (아래 칸) 좌표로
   const x = p.x, y = p.y - BOX_H;
   if (y < -30) return;
+  if (me.canLastStand() && hit(LAST_STAND, x, y)) { pressed = 'last'; me.lastStand(); return; }
   for (const b of HUD_BUTTONS) {
     if (b.id.type !== 'rally' && b.id.type !== 'bell') continue;
     if (b.id.type === 'bell' && !g.bellReady) continue;
@@ -254,6 +258,22 @@ function drawMid(t: number): void {
 }
 
 /** 내 레벨 · 경험치 (바리케이드 체력 막대 바로 위) */
+function drawLastStand(t: number): void {
+  if (!me || !me.canLastStand()) return;
+  const r = LAST_STAND, k = 1 + 0.06 * Math.sin(t * 8);
+  ctx.save();
+  ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(k, k);
+  ctx.shadowColor = '#ff4a2a'; ctx.shadowBlur = 18;
+  roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 16);
+  const gr = ctx.createLinearGradient(0, -r.h / 2, 0, r.h / 2);
+  gr.addColorStop(0, '#ff9a3a'); gr.addColorStop(1, '#d8261e');
+  ctx.fillStyle = gr; ctx.fill();
+  ctx.shadowBlur = 0; ctx.lineWidth = 3; ctx.strokeStyle = '#fff3c4'; ctx.stroke();
+  ctx.restore();
+  txt('🔥 최후의', r.x + r.w / 2, r.y + 22, 15, '#fff');
+  txt('발악!', r.x + r.w / 2, r.y + 44, 17, '#fff');
+}
+
 function drawMyXp(): void {
   const g = me!.g;
   const y = BOX_H - 50;
@@ -321,11 +341,27 @@ function draw(t: number): void {
   ctx.save();
   ctx.translate(0, BOX_H);
   ctx.beginPath(); ctx.rect(0, 0, W, BOX_H); ctx.clip();
-  renderOpts.mark = (e: Enemy) => ((e as Enemy & { vsFoe?: boolean }).vsFoe ? RED : null);
+  renderOpts.mark = (e: Enemy) => ((e as Enemy & { gold?: boolean }).gold ? '#ffd84d' : (e as Enemy & { vsFoe?: boolean }).vsFoe ? RED : null);
   drawScene(ctx, me.g, t, pressed);
   drawAllies(me.allies, BLUE, false);
   drawMyXp();
+  drawLastStand(t);
   ctx.restore();
+  // 내 고양이 공격이 상대 진영까지 날아가는 모습 (위 칸에 겹쳐 그림)
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, BOX_H); ctx.clip();
+  ctx.translate(0, BOX_H);
+  try { drawShots(ctx, me.g); drawFx(ctx, me.g); } catch (err) { console.error(err); }
+  ctx.restore();
+  // 상대 고양이 공격이 우리 진영까지 오는 모습 (아래 칸에 겹쳐 그림)
+  const og = foeGame();
+  if (og) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, BOX_H, W, BOX_H); ctx.clip();
+    flipGame(og);
+    try { drawShots(ctx, og); drawFx(ctx, og); } catch (err) { console.error(err); } finally { flipGame(og); }
+    ctx.restore();
+  }
   drawMid(t);
   drawCards();
 }
@@ -348,6 +384,16 @@ function frame(now: number): void {
     if (foe) for (const a of out) foe.arrive(a);
     else if (out.length) outBuf.push(...out);
     if (foe) for (const a of foe.out.splice(0)) me.arrive(a);
+    // 상대 진영의 상대 쥐도 내 고양이가 때릴 수 있게 (피해는 상대에게 돌려준다)
+    const og = foeGame();
+    if (og) me.foeRatio = og.hp / Math.max(1, og.maxHp);
+    me.syncGhosts(foeAllies());
+    if (foe) {
+      foe.foeRatio = me.g.hp / Math.max(1, me.g.maxHp);
+      foe.syncGhosts(me.allies);
+      foe.applyHits(me.hits.splice(0));
+      me.applyHits(foe.hits.splice(0));
+    } else if (room && me.hits.length) room.send('hit', me.hits.splice(0));
     if (room && outBuf.length) room.send('mob', outBuf.splice(0));
     if (room && (snT += dt) > 0.1) { snT = 0; room.send('sn', snapshot(me)); }
     if (room && now - lastPeer > 8000) showBanner('친구 연결이 끊긴 것 같아요…');
@@ -422,6 +468,8 @@ function showLobby(head = ''): void {
       🐾 한 화면에 <b>위는 상대 진영, 아래는 우리 진영</b>이에요. 대장 고양이 <b>1마리</b>로 시작해요.<br>
       ⭐ 쥐를 잡을수록 레벨이 올라 <b>카드</b>가 떠요. 전투는 멈추지 않으니 싸우면서 바로 골라요. 새 고양이가 합류하고 스킬이 세져요.<br>
       ⚔️ 양쪽 몬스터가 저절로 진격해 가운데서 맞붙어 <b>서로 밀어붙여요</b>. 🐭 아래 판에서 <b>몬스터 ${SENDS.length}종</b>을 골라 더 보낼 수 있어요(파란 발판). 가운데 선을 넘으면 상대 진영의 적이 돼요. 상대가 보낸 건 빨간 발판이에요.<br>
+      🎯 고양이 공격은 <b>상대 진영 몬스터</b>까지 닿아요. 일찍 잡을수록 라인이 밀려요.<br>
+      🔄 지고 있으면 츄르가 더 빨리 차고, 🌟황금 쥐·🌪돌풍·📣지원군 같은 <b>깜짝 사건</b>이 더 자주 와요. 체력 40% 아래면 한 번 <b>🔥 최후의 발악</b>!<br>
       🔥 3분이 지나면 몬스터가 훨씬 빨리 세져요. <b>상대 바리케이드</b>를 먼저 부수면 승리!
     </div>
     <h3>대장 고양이 고르기 (40마리)</h3>
@@ -508,6 +556,8 @@ function onMsg(m: Msg): void {
     startBattle(String(d.leader ?? 'cheese'));
   } else if (m.ev === 'mob' && me && !over) {
     for (const a of m.data as Arrival[]) me.arrive(a);
+  } else if (m.ev === 'hit' && me && !over) {
+    me.applyHits(m.data as Hit[]);
   } else if (m.ev === 'sn' && mirror) {
     mirror.apply(m.data as Snap);
   }
