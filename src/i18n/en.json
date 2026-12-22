@@ -1817,5 +1817,7 @@
  "내일 또 오면 참치 300 선물!": "Come back tomorrow for 300 tuna!",
  "출석 {0} 받았어요 · 내일은 {1}": "Check-in: got {0} · Tomorrow: {1}",
  "내일 출석 보상: {0}": "Tomorrow's check-in: {0}",
- "오늘 출석 {0} 받았어요 · 내일 또 오면 {1}일째!": "Check-in: got {0} · Come back for day {1}!"
+ "오늘 출석 {0} 받았어요 · 내일 또 오면 {1}일째!": "Check-in: got {0} · Come back for day {1}!",
+ "작게 보기": "Exit full",
+ "크게 보기": "Full screen"
 }
