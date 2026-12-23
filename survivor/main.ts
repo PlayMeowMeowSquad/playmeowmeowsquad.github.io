@@ -37,11 +37,11 @@ const atkMul = (t: number) => 1 + t / 260;
 type Arche = 'proj' | 'orbit' | 'pulse' | 'field' | 'beam' | 'chain' | 'lob' | 'boom' | 'cone' | 'summon' | 'strike';
 const ARCHE: Record<WeaponKind, Arche> = {
   bolt: 'proj', snipe: 'proj', antiair: 'strike', split: 'proj', mark: 'strike', shred: 'strike', bite: 'strike', weaken: 'cone', fortune: 'proj', stack: 'proj', mimic: 'proj', random: 'proj',
-  guard: 'orbit', barrier: 'orbit', roll: 'proj', aura: 'proj', haste: 'orbit',
+  guard: 'orbit', barrier: 'orbit', roll: 'proj', aura: 'proj', haste: 'proj',
   quake: 'pulse', sweep: 'pulse', fear: 'pulse', sleep: 'pulse', heal: 'pulse', wind: 'cone',
   frost: 'field', burn: 'field', mine: 'field', drop: 'lob', pop: 'field',
   beam: 'beam', chain: 'chain',
-  lob: 'lob', slam: 'lob', vortex: 'lob', pounce: 'strike', dash: 'strike',
+  lob: 'lob', slam: 'lob', vortex: 'field', pounce: 'strike', dash: 'strike',
   boomerang: 'boom', spray: 'cone', summon: 'summon',
 };
 /** 진화: 스킬 Lv.8 + 짝 능력을 가지면 다음 보물 상자에서 진화 */
@@ -127,6 +127,15 @@ const ARCHE_DESC: Record<Arche, string> = {
   beam: '한 줄로 광선을 쏜다', chain: '적 사이를 튀는 번개', lob: '멀리 있는 적에게 폭탄을 떨어뜨린다', boom: '갔다가 돌아오는 부메랑',
   cone: '앞으로 부채꼴로 흩뿌린다', summon: '새끼 고양이가 적을 쫓아간다', strike: '가까이 붙어 직접 할퀴고 때린다',
 };
+/** 고양이마다 다른 개성 (분류 설명보다 우선) */
+const KIND_DESC: Partial<Record<WeaponKind, string>> = {
+  vortex: '적을 빨아들인 뒤 펑', roll: '굴러갈수록 커지는 캣휠', wind: '한 줄의 적을 멀리 날려 버린다', pop: '적에게 붙어 연쇄 폭발',
+  haste: '동료의 공격을 재촉한다', heal: '체력을 채우며 털뭉치 퉤', sleep: '화면의 적을 재운다', mimic: '동료 스킬을 따라 쓴다',
+  random: '무엇이 나올지 몰라요', fear: '적을 겁줘 쫓아낸다', mark: '표식을 붙여 모두가 더 아프게', weaken: '적의 공격력을 낮춘다',
+  stack: '쓰러뜨릴수록 강해진다', snipe: '가장 튼튼한 적을 저격 (치명타)', fortune: '금화로 잡으면 코인이 더', shred: '방어를 벗겨 낸다',
+  bite: '덩치 큰 적에게 강하다', antiair: '나는 적에게 3배', slam: '가장 몰린 곳을 쾅', aura: '꿰뚫는 음표 · 모두 공격력 +8%', guard: '받는 피해 감소 · 밀쳐내기',
+};
+const skillDesc = (c: CatDef) => KIND_DESC[c.weapon.kind] ?? ARCHE_DESC[AR(c)];
 /** 스킬 모양 → 이펙트 그림 */
 const FX_IMG: Record<string, string> = {
   paw: 'bigpaw', yarn: 'hairball', scratch: 'claw', wheel: 'wheel', bell: 'bell', groom: 'heal', feather: 'feather', butt: 'crash', claws: 'claw',
@@ -138,13 +147,13 @@ const FX_IMG: Record<string, string> = {
 const fxImg = (c: CatDef) => getWorld(`fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`);
 
 // ── 상태 ──
-interface Mob extends Enemy { burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; dotAcc?: number; final?: boolean; patT?: number; tele?: { a: number; t: number }; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number> }
+interface Mob extends Enemy { burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; dotAcc?: number; final?: boolean; patT?: number; tele?: { a: number; t: number }; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number>; fearT?: number; weakT?: number; markT?: number; shredT?: number; zzz?: boolean; bubT?: number; bubD?: number; bubBy?: Pal }
 interface Hazard { x: number; y: number; r: number; t: number; delay: number; dmg?: number }
 interface EShot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; img: string; size: number; web?: boolean; rot: number }
 interface Lane { x: number; y: number; a: number; w: number; t: number }
-interface Pal { br?: 'a' | 'b'; el?: Elem; evo?: boolean; cat: CatDef; lv: number; cd: number; x: number; y: number; face: number; swing: number; ang: number; kills: number }
-interface Shot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; pierce: number; hit: Set<number>; owner: Pal; r: number; kind: 'shot' | 'boom' | 'kit' | 'shard' | 'pellet'; t: number; ox?: number; oy?: number; split?: boolean; knock: number }
-interface Pool { x: number; y: number; r: number; life: number; tick: number; dmg: number; owner: Pal; slow: number; trap?: boolean; seed: number; max: number }
+interface Pal { br?: 'a' | 'b'; el?: Elem; evo?: boolean; cat: CatDef; lv: number; cd: number; x: number; y: number; face: number; swing: number; ang: number; kills: number; fireN?: number }
+interface Shot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; pierce: number; hit: Set<number>; owner: Pal; r: number; kind: 'shot' | 'boom' | 'kit' | 'shard' | 'pellet' | 'wheel'; t: number; ox?: number; oy?: number; split?: boolean; knock: number }
+interface Pool { x: number; y: number; r: number; life: number; tick: number; dmg: number; owner: Pal; slow: number; trap?: boolean; seed: number; max: number; vortex?: boolean; burst?: number }
 interface Ring { x: number; y: number; r: number; max: number; t: number; color: string; img: HTMLImageElement | null }
 interface Beam { x: number; y: number; a: number; len: number; w: number; t: number; color: string }
 interface Bolt { pts: { x: number; y: number }[]; t: number; color: string }
@@ -215,11 +224,12 @@ const mu = (k: string) => meta.up[k] ?? 0;
 const P = {
   speed: () => S.playerSpeed * (1 + 0.1 * (pas.speed ?? 0) + 0.04 * mu('speed')) * (webT > 0 ? 0.5 : 1) * mod.spd,
   magnet: () => S.pickup * (1 + 0.35 * (pas.magnet ?? 0) + 0.12 * mu('magnet')),
-  dmg: () => 1 + 0.12 * (pas.power ?? 0) + 0.06 * mu('power'),
+  dmg: () => 1 + 0.12 * (pas.power ?? 0) + 0.06 * mu('power') + (teamKind('aura') ? 0.08 : 0),
   cd: () => Math.pow(0.93, pas.haste ?? 0),
   area: () => 1 + 0.12 * (pas.area ?? 0),
   regen: () => 0.6 * (pas.regen ?? 0),
 };
+function teamKind(k: string): boolean { for (const p of team) if (p.cat.weapon.kind === k) return true; return false; }
 const xpNeed = (lv: number) => Math.round(3 + lv * 3.4 + Math.pow(lv, 2.05));
 
 // ── 서바이버 전용 그림 (public/art/world/surv, front-b) ──
@@ -309,6 +319,11 @@ function moveDir(): { x: number; y: number } {
     for (const e of eshots) { const dx = px - e.x, dy = py - e.y, d = Math.hypot(dx, dy) || 1; if (d < 90) { ax += (dx / d) * 4; ay += (dy / d) * 4; } }
     if (!LAZY) for (const h of hazards) { const dx = px - h.x, dy = py - h.y, d = Math.hypot(dx, dy) || 1; if (d < h.r + 30) { ax += (dx / d) * 8; ay += (dy / d) * 8; } }
     if (!LAZY) for (const m of mobs) if (m.tele) { const ca = Math.cos(m.tele.a), sa = Math.sin(m.tele.a), rx = px - m.x, ry = py - m.y, al = rx * ca + ry * sa, pp = -rx * sa + ry * ca; if (al > -20 && al < 560 && Math.abs(pp) < 90) { const sg = pp >= 0 ? 1 : -1; ax += -sa * sg * 12; ay += ca * sg * 12; } }
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of terCell(Math.floor(px / TG) + i, Math.floor(py / TG) + j).boxes) {
+      const qx = Math.max(b.x, Math.min(px, b.x + b.w)), qy = Math.max(b.y, Math.min(py, b.y + b.h)), dx = px - qx, dy = py - qy, d = Math.hypot(dx, dy) || 1;
+      if (d < 60) { ax += (dx / d) * 3; ay += (dy / d) * 3; }
+    }
+    if (!LAZY && terAt(px, py) === 'slow') ay += 2;
     let g: Gem | null = null, gd = 1e9;
     for (const o of gems) { const d = Math.hypot(o.x - px, o.y - py); if (d < gd) { gd = d; g = o; } }
     if (g) { ax += ((g.x - px) / gd) * 1.2; ay += ((g.y - py) / gd) * 1.2; }
@@ -320,6 +335,188 @@ function moveDir(): { x: number; y: number } {
     if (d > 6) { const k = Math.min(1, d / 50) / d; return { x: dx * k, y: dy * k }; }
   }
   return { x: 0, y: 0 };
+}
+
+// ── 지형: 칸마다 정해진 상자·웅덩이·반질 바닥·캣닢 밭·쓰레기 더미 ──
+type TerKind = 'slow' | 'fast' | 'nip' | 'nest';
+interface TBox { x: number; y: number; w: number; h: number }
+interface TPatch { k: TerKind; x: number; y: number; rx: number; ry: number; seed: number }
+const TG = 340;
+const TER: Record<TerKind | 'box', { name: string; icon: string; desc: string }> = {
+  box: { name: '상자', icon: '📦', desc: '적과 적의 총알을 막아요. 돌진하던 보스가 부딪히면 기절!' },
+  slow: { name: '물웅덩이', icon: '💧', desc: '안에서는 모두 느려져요. 적을 끌어들여요' },
+  fast: { name: '반질반질 바닥', icon: '✨', desc: '안에서는 모두 빨라져요. 도망칠 때 딱!' },
+  nip: { name: '캣닢 밭', icon: '🌿', desc: '안에 서 있으면 공격력 +30%, 체력이 차올라요' },
+  nest: { name: '쓰레기 더미', icon: '🗑️', desc: '안에 있는 적은 피해를 덜 받고 빨라져요' },
+};
+/** 방마다 지형 성격: 욕실은 웅덩이, 부엌은 반질 바닥, 정원은 캣닢, 다락방은 상자·쓰레기 */
+const TER_BIAS: Record<string, Partial<Record<TerKind | 'box', number>>> = {
+  living: { nip: 0.02, box: 0.03 }, kitchen: { fast: 0.06 }, bathroom: { slow: 0.08 }, garden: { nip: 0.05, slow: 0.02 }, attic: { box: 0.08, nest: 0.03 },
+};
+const terCache = new Map<number, { boxes: TBox[]; patches: TPatch[] }>();
+let terSeed = 0, terFx = 0;
+const terSeen = new Set<string>();
+function terReset(): void {
+  terCache.clear(); terSeen.clear(); terFx = 0;
+  terSeed = [...stage.id].reduce((a, c) => a + c.charCodeAt(0), 0) * 0.37 + (isDaily() ? new Date().getDate() * 1.9 : 0);
+}
+function terCell(gx: number, gy: number): { boxes: TBox[]; patches: TPatch[] } {
+  const key = gx * 92821 + gy;
+  let c = terCache.get(key); if (c) return c;
+  if (terCache.size > 3000) terCache.clear();
+  c = { boxes: [], patches: [] };
+  terCache.set(key, c);
+  const h = (n: number) => hash(gx * 3.7 + n * 13.1 + terSeed, gy * 5.3 - n * 7.7 + terSeed * 0.5);
+  const cx = gx * TG, cy = gy * TG;
+  if (Math.hypot(cx + TG / 2, cy + TG / 2) < 430) return c; // 시작 자리는 비워 둔다
+  const b = TER_BIAS[stage.id] ?? {};
+  const pBox = 0.19 + (b.box ?? 0), pSlow = 0.08 + (b.slow ?? 0), pFast = 0.05 + (b.fast ?? 0), pNip = 0.045 + (b.nip ?? 0), pNest = 0.025 + Math.min(4, stage.diff) * 0.01 + (b.nest ?? 0);
+  let r = h(1);
+  const M = 62;
+  if (r < pBox) {
+    // 상자 1~3개를 가로나 세로로 붙여 놓는다 → 좁은 길목이 생긴다
+    const n = 1 + Math.floor(h(2) * 3), horiz = h(3) < 0.5;
+    const bw = 56 + h(4) * (n === 3 && horiz ? 14 : 40), bh = 48 + h(5) * (n === 3 && !horiz ? 12 : 30);
+    const tw = horiz ? bw * n : bw, th = horiz ? bh : bh * n;
+    const x = cx + M + h(6) * Math.max(0, TG - 2 * M - tw), y = cy + M + h(7) * Math.max(0, TG - 2 * M - th);
+    for (let i = 0; i < n; i++) c.boxes.push({ x: horiz ? x + i * bw : x, y: horiz ? y : y + i * bh, w: bw - 3, h: bh - 3 });
+    return c;
+  }
+  r -= pBox;
+  const kinds: [TerKind, number][] = [['slow', pSlow], ['fast', pFast], ['nip', pNip], ['nest', pNest]];
+  for (const [k, p] of kinds) {
+    if (r < p) {
+      const rx = 72 + h(8) * 30, ry = 52 + h(9) * 24;
+      c.patches.push({ k, x: cx + 112 + h(10) * (TG - 224), y: cy + 90 + h(11) * (TG - 180), rx, ry, seed: h(12) * 100 });
+      return c;
+    }
+    r -= p;
+  }
+  return c;
+}
+const terOf = (x: number, y: number) => terCell(Math.floor(x / TG), Math.floor(y / TG));
+function terAt(x: number, y: number): TerKind | null {
+  for (const p of terOf(x, y).patches) { const a = (x - p.x) / p.rx, b = (y - p.y) / p.ry; if (a * a + b * b < 1) return p.k; }
+  return null;
+}
+function terBox(x: number, y: number): boolean {
+  for (const b of terOf(x, y).boxes) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return true;
+  return false;
+}
+/** 원(x,y,r)을 상자 밖으로 밀어낸다 */
+function terPush(x: number, y: number, r: number): { x: number; y: number; hit: boolean; nx: number; ny: number } {
+  let hit = false, nx = 0, ny = 0;
+  for (const b of terOf(x, y).boxes) {
+    const qx = Math.max(b.x, Math.min(x, b.x + b.w)), qy = Math.max(b.y, Math.min(y, b.y + b.h));
+    const dx = x - qx, dy = y - qy, d = Math.hypot(dx, dy);
+    if (d >= r) continue;
+    hit = true;
+    if (d > 0.001) { nx = dx / d; ny = dy / d; x = qx + nx * r; y = qy + ny * r; }
+    else {
+      const l = x - b.x, rr = b.x + b.w - x, tp = y - b.y, bt = b.y + b.h - y, mn = Math.min(l, rr, tp, bt);
+      if (mn === l) { nx = -1; ny = 0; x = b.x - r; } else if (mn === rr) { nx = 1; ny = 0; x = b.x + b.w + r; } else if (mn === tp) { nx = 0; ny = -1; y = b.y - r; } else { nx = 0; ny = 1; y = b.y + b.h + r; }
+    }
+  }
+  return { x, y, hit, nx, ny };
+}
+function terSpd(x: number, y: number, mob: boolean): number {
+  const k = terAt(x, y);
+  return k === 'slow' ? (mob ? 0.5 : 0.72) : k === 'fast' ? 1.4 : k === 'nest' && mob ? 1.15 : 1;
+}
+const terDmg = (m: Mob) => (terAt(px, py) === 'nip' ? 1.3 : 1) * (terAt(m.x, m.y) === 'nest' ? 0.65 : 1);
+function terHint(k: TerKind | 'box'): void {
+  if (terSeen.has(k) || banner.t > 0.3) return;
+  terSeen.add(k);
+  banner = { text: `${TER[k].icon} ${TER[k].name}: ${TER[k].desc}`, t: 2.8 };
+}
+function terPlayer(dt: number): void {
+  const r = terPush(px, py, 16); px = r.x; py = r.y;
+  const k = terAt(px, py);
+  if (k) terHint(k);
+  if (!terSeen.has('box')) for (const b of terOf(px, py).boxes) if (Math.hypot(b.x + b.w / 2 - px, b.y + b.h / 2 - py) < 230) { terHint('box'); break; }
+  if (k === 'nip') hp = Math.min(hpMax, hp + 3 * dt);
+  terFx -= dt;
+  if (k && terFx <= 0) {
+    terFx = k === 'fast' ? 0.05 : 0.18;
+    const col = k === 'slow' ? '#7cc4ff' : k === 'fast' ? '#ffffff' : k === 'nip' ? '#8fe36b' : '#b38ad6';
+    sparks.push({ x: px + (Math.random() - 0.5) * 26, y: py + 4, vx: k === 'fast' ? -face * 90 : (Math.random() - 0.5) * 20, vy: k === 'nip' ? -50 : k === 'slow' ? -20 : 0, t: 0, life: 0.5, color: col, size: k === 'fast' ? 3 : 4 });
+  }
+}
+/** 적이 상자에 막히면 모서리를 따라 미끄러지게 */
+function terMobs(dt: number): void {
+  for (const m of mobs) {
+    if (m.dead) continue;
+    const r = terPush(m.x, m.y, Math.min(46, m.def.size * 0.45));
+    if (!r.hit) continue;
+    m.x = r.x; m.y = r.y;
+    if (m.stunT > 0) continue;
+    let tx = -r.ny, ty = r.nx;
+    const dot = (px - m.x) * tx + (py - m.y) * ty;
+    if (dot < 0 || (Math.abs(dot) < 4 && m.uid % 2)) { tx = -tx; ty = -ty; }
+    m.x += tx * 70 * dt; m.y += ty * 70 * dt;
+  }
+}
+function drawPatches(cx: number, cy: number, now: number): void {
+  for (let gx = Math.floor(cx / TG) - 1; gx <= Math.floor((cx + VW) / TG) + 1; gx++) for (let gy = Math.floor(cy / TG) - 1; gy <= Math.floor((cy + VH) / TG) + 1; gy++) {
+    for (const p of terCell(gx, gy).patches) {
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
+      if (p.k === 'slow') {
+        ctx.fillStyle = 'rgba(80,165,235,0.5)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.ellipse(p.x - p.rx * 0.3, p.y - p.ry * 0.35, p.rx * 0.3, p.ry * 0.16, -0.2, 0, Math.PI * 2); ctx.fill();
+        const w = (now * 0.5 + p.seed) % 1;
+        ctx.globalAlpha = 1 - w; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(p.x + p.rx * 0.2, p.y + p.ry * 0.15, p.rx * 0.5 * w, p.ry * 0.5 * w, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (p.k === 'fast') {
+        ctx.fillStyle = 'rgba(205,238,255,0.42)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2.5; ctx.setLineDash([10, 7]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 6;
+        const off = ((now * 90 + p.seed * 7) % 60);
+        for (let i = -4; i <= 4; i++) { const x0 = p.x + i * 60 + off - p.rx; ctx.beginPath(); ctx.moveTo(x0, p.y + p.ry); ctx.lineTo(x0 + p.ry * 1.2, p.y - p.ry); ctx.stroke(); }
+      } else if (p.k === 'nip') {
+        ctx.fillStyle = 'rgba(105,185,75,0.5)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(60,130,45,0.7)'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.clip();
+        for (let i = 0; i < 14; i++) {
+          const a = hash(p.seed + i, i * 3.1) * Math.PI * 2, d = Math.sqrt(hash(i, p.seed)) * 0.85;
+          const lx = p.x + Math.cos(a) * p.rx * d, ly = p.y + Math.sin(a) * p.ry * d, sw = Math.sin(now * 2 + i) * 0.25;
+          ctx.save(); ctx.translate(lx, ly); ctx.rotate(a + sw);
+          ctx.fillStyle = i % 2 ? '#4f9a35' : '#7fcf55'; ctx.beginPath(); ctx.ellipse(0, -7, 4, 9, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.rotate(1.1); ctx.beginPath(); ctx.ellipse(0, -6, 3.5, 7, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      } else {
+        ctx.fillStyle = 'rgba(70,45,75,0.55)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(150,90,170,0.7)'; ctx.lineWidth = 3; ctx.setLineDash([4, 6]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.clip();
+        for (let i = 0; i < 10; i++) {
+          const a = hash(p.seed + i * 2, i) * Math.PI * 2, d = Math.sqrt(hash(i * 5, p.seed)) * 0.8;
+          const lx = p.x + Math.cos(a) * p.rx * d, ly = p.y + Math.sin(a) * p.ry * d;
+          ctx.fillStyle = ['#8a7a6a', '#6b5d72', '#a08560', '#5d6b5a'][i % 4];
+          ctx.beginPath(); ctx.ellipse(lx, ly, 6 + (i % 3) * 3, 4 + (i % 2) * 3, a, 0, Math.PI * 2); ctx.fill();
+        }
+        // 날파리
+        ctx.fillStyle = 'rgba(30,20,30,0.8)';
+        for (let i = 0; i < 3; i++) { const a = now * (2 + i) + p.seed + i * 2; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * p.rx * 0.5, p.y - 10 + Math.sin(a * 1.3) * p.ry * 0.4, 2, 0, Math.PI * 2); ctx.fill(); }
+      }
+      ctx.restore();
+    }
+  }
+}
+function drawBoxes(cx: number, cy: number): void {
+  for (let gx = Math.floor(cx / TG) - 1; gx <= Math.floor((cx + VW) / TG) + 1; gx++) for (let gy = Math.floor(cy / TG) - 1; gy <= Math.floor((cy + VH) / TG) + 1; gy++) {
+    for (const b of terCell(gx, gy).boxes) {
+      const fr = Math.min(14, b.h * 0.25);
+      ctx.fillStyle = 'rgba(40,20,10,0.25)'; ctx.fillRect(b.x + 5, b.y + 8, b.w, b.h);
+      ctx.fillStyle = '#a8733f'; ctx.fillRect(b.x, b.y + b.h - fr, b.w, fr);
+      ctx.fillStyle = '#cf9a5e'; ctx.fillRect(b.x, b.y, b.w, b.h - fr);
+      ctx.fillStyle = 'rgba(245,225,175,0.85)'; ctx.fillRect(b.x + b.w / 2 - 6, b.y, 12, b.h - fr);
+      ctx.strokeStyle = '#94653a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(b.x + 3, b.y + (b.h - fr) / 2); ctx.lineTo(b.x + b.w - 3, b.y + (b.h - fr) / 2); ctx.stroke();
+      ctx.strokeStyle = '#6e4826'; ctx.lineWidth = 2; ctx.strokeRect(b.x, b.y, b.w, b.h);
+    }
+  }
 }
 
 // ── 시작 ──
@@ -335,11 +532,13 @@ function start(id: string, st?: Stage): void {
   nextPath = isEndless() ? 300 : Math.round(stage.len * 0.5);
   dashT = 0; dashCd = 0; ult = 0; combo = 0; comboT = 0; comboBest = 0;
   for (const k of Object.keys(runStat)) delete runStat[k];
-  t = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0;
+  t = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0; terReset(); lastFire = null;
   pas = {};
   hpMax = Math.round((S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp')) * mod.hpMax); hp = hpMax;
   rerolls = 2 + mu('luck'); banishes = 1 + mu('luck'); banMode = false; banned.clear(); revives = mu('revive'); runCoins = 0; chest = null;
   team = [newPal(CAT_BY_ID[id])];
+  // 시험용: ?auto=1&team=a,b,c 로 동료를 미리 데려간다
+  if (AUTO) for (const k of (new URLSearchParams(location.search).get('team') ?? '').split(',')) if (CAT_BY_ID[k] && k !== id) { const np = newPal(CAT_BY_ID[k]); np.lv = 5; team.push(np); }
   mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; gems = []; sparks = []; floats = []; pops = []; shieldT = 0;
   cards = []; pendingLv = 0; spawnAcc = 0; nextRing = S.eventFirst; hazards = []; lanes = []; rushT = 0; lastEvent = ''; eshots = []; webT = 0; shake = 0; nextGold = S.goldEvery; bossIdx = 0; result = null;
   nextGold = S.goldEvery * mod.gold;
@@ -472,7 +671,7 @@ function enemyFire(m: Mob): void {
   }
   const k = RANGED_SHOT[shot];
   const dx = px - m.x, dy = py - m.y, d = Math.hypot(dx, dy) || 1;
-  eshots.push({ x: m.x, y: m.y - m.def.size * 0.5, vx: (dx / d) * k.sp, vy: (dy / d) * k.sp, life: 3, dmg: Math.max(3, m.atk * k.mul * 0.5), img: k.img, size: k.size, web: shot === 'webcat', rot: 0 });
+  eshots.push({ x: m.x, y: m.y - m.def.size * 0.5, vx: (dx / d) * k.sp, vy: (dy / d) * k.sp, life: 3, dmg: Math.max(3, m.atk * k.mul * 0.5) * ((m.weakT ?? 0) > 0 ? 0.7 : 1), img: k.img, size: k.size, web: shot === 'webcat', rot: 0 });
   sound.play('hit');
 }
 
@@ -542,7 +741,8 @@ function applyEl(m: Mob, dmg: number, p: Pal): void {
 }
 function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fromY = py, dot = ''): void {
   if (m.dead) return;
-  const d = dmg * P.dmg() * mod.dmg * (1 - (m.def.armor ?? 0) * 0.5);
+  const d = dmg * P.dmg() * mod.dmg * (1 - ((m.shredT ?? 0) > 0 ? 0 : m.def.armor ?? 0) * 0.5) * terDmg(m) * ((m.markT ?? 0) > 0 ? 1.35 : 1) * (m.zzz && !dot ? 1.5 : 1);
+  if (!dot) m.zzz = false;
   m.hp -= d;
   m.hitFlash = 0.1;
   if (d > 120) { pop('fx-crit', m.x, m.y - m.def.size * 0.5, 56, 0.3, 0.4); if (stopT <= 0 && t - lastStop > 0.4) { stopT = 0.03; lastStop = t; } }
@@ -555,6 +755,8 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
     m.dead = true; m.deathT = 0;
     kills++;
     if (by) by.kills++;
+    if (by?.cat.weapon.kind === 'fortune' && Math.random() < 0.3) { runCoins++; floats.push({ x: m.x, y: m.y - 30, text: '🪙+1', t: 0, color: '#ffd84d', size: 13 }); }
+    if ((m.bubT ?? 0) > 0) { m.bubT = 0; bubblePop(m); }
     ult = Math.min(ULT_NEED, ult + 1);
     combo++; comboT = 2.6; comboBest = Math.max(comboBest, combo);
     if (combo % 50 === 0) comboReward();
@@ -584,6 +786,28 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
     }
   }
 }
+
+/** 맹크스 뽁뽁이: 붙은 적이 쓰러지거나 시간이 지나면 펑 → 주변 뽁뽁이도 연쇄 */
+function bubblePop(m: Mob): void {
+  const by = m.bubBy; if (!by) return;
+  const r = 78;
+  pops.push({ img: fxImg(by.cat), name: '', x: m.x, y: m.y - 16, t: 0, life: 0.35, size: r * 1.7, grow: 0.6 });
+  sound.play('pop');
+  for (const o of inRange(m.x, m.y, r)) if (o !== m) hurtMob(o, m.bubD ?? 10, by, 16, m.x, m.y);
+}
+/** 적이 가장 많이 몰린 곳 */
+function densest(x: number, y: number, range: number): { x: number; y: number } | null {
+  const c = inRange(x, y, range);
+  if (!c.length) return null;
+  let best = c[0], bn = -1;
+  for (let i = 0; i < Math.min(24, c.length); i++) {
+    const m = c[Math.floor(Math.random() * c.length)];
+    let n = 0; for (const o of c) if (Math.abs(o.x - m.x) < 90 && Math.abs(o.y - m.y) < 90) n++;
+    if (n > bn) { bn = n; best = m; }
+  }
+  return { x: best.x, y: best.y };
+}
+let lastFire: Pal | null = null;
 
 // 가까이 붙은 적끼리 밀어내기 (격자 칸으로 빠르게)
 const CELL = 48;
@@ -617,6 +841,10 @@ function updateMobs(dt: number): void {
     if (m.dead) { m.deathT += dt; continue; }
     for (const [k, v] of m.hitCd) { if (v <= dt) m.hitCd.delete(k); else m.hitCd.set(k, v - dt); }
     if (m.frz) m.frz = Math.max(0, m.frz - dt);
+    if (m.weakT) m.weakT = Math.max(0, m.weakT - dt);
+    if (m.markT) m.markT = Math.max(0, m.markT - dt);
+    if (m.shredT) m.shredT = Math.max(0, m.shredT - dt);
+    if (m.bubT) { m.bubT -= dt; if (m.bubT <= 0) { m.bubT = 0; bubblePop(m); if (m.dead) continue; } }
     if (m.burnT || m.psnT) {
       const bt = Math.max(0, (m.burnT ?? 0) - dt), pt = Math.max(0, (m.psnT ?? 0) - dt);
       m.burnT = bt; m.psnT = pt;
@@ -634,7 +862,13 @@ function updateMobs(dt: number): void {
     m.slowT = Math.max(0, m.slowT - dt);
     const slow = m.slowT > 0 ? 1 - m.slowAmt : 1;
     const dx = px - m.x, dy = py - m.y, d = Math.hypot(dx, dy) || 1;
-    const sp = Math.min(150, Math.max(46, m.def.speed * 1.4)) * (1 + Math.min(0.25, t / 2000)) * stSpd() * slow * (m.boss ? 1.25 : 1) * (m.champ ? 0.85 : 1);
+    const sp = Math.min(150, Math.max(46, m.def.speed * 1.4)) * (1 + Math.min(0.25, t / 2000)) * stSpd() * slow * (m.boss ? 1.25 : 1) * (m.champ ? 0.85 : 1) * terSpd(m.x, m.y, true);
+    if ((m.fearT ?? 0) > 0 && !m.boss) {
+      // 라이코이 하악질: 겁먹고 뒤로 도망
+      m.fearT = (m.fearT ?? 0) - dt; m.attacking = false;
+      m.x -= (dx / d) * sp * 0.9 * dt; m.y -= (dy / d) * sp * 0.9 * dt; m.vx = -dx;
+      continue;
+    }
     if ((m.boss || m.champ) && !m.flee && !m.rushv) {
       if (m.tele) {
         m.tele.t -= dt; m.attacking = true;
@@ -654,6 +888,12 @@ function updateMobs(dt: number): void {
     }
     if (m.rushv) {
       m.x += m.rushv.vx * dt; m.y += m.rushv.vy * dt; m.vx = m.rushv.vx;
+      if (terPush(m.x, m.y, Math.min(46, m.def.size * 0.45)).hit) {
+        // 상자에 쾅: 돌진 끝. 보스·정예는 잠깐 기절
+        m.rushv = undefined;
+        if (m.boss || m.champ) { m.stunT = 1.6; m.hitFlash = 0.2; shake = Math.max(shake, 6); sound.play('boom'); floats.push({ x: m.x, y: m.y - m.def.size - 20, text: '💫 기절!', t: 0, color: '#ffd84d', size: 22 }); pop('fx-hit', m.x, m.y - 20, 90, 0.35, 0.4); }
+        continue;
+      }
       m.rushv.life -= dt;
       if (Math.hypot(px - m.x, py - m.y) < m.def.size * 0.8 + 20) { m.touch -= dt; if (m.touch <= 0) { m.touch = 0.5; dmgSrc = 'charge'; hurtPlayer(Math.min(hpMax * 0.22, Math.max(4, m.atk * 0.9))); dmgSrc = 'melee'; } }
       if (m.rushv.life <= 0) { m.rushv = undefined; if (!m.boss && !m.champ && Math.hypot(px - m.x, py - m.y) > Math.hypot(VW, VH) * 0.6) { m.dead = true; m.deathT = 0.45; } }
@@ -685,7 +925,7 @@ function updateMobs(dt: number): void {
       if (m.touch <= 0) {
         m.touch = Math.max(0.6, m.def.atkInterval * 0.7);
         // 보스·정예 한 대는 최대 체력의 18%까지만 (서바이버류 기준: 실수 한 번에 끝나지 않게)
-        hurtPlayer(m.boss || m.champ ? Math.min(hpMax * 0.18, Math.max(3, m.atk * 0.6)) : Math.max(3, m.atk * 0.6));
+        hurtPlayer((m.boss || m.champ ? Math.min(hpMax * 0.18, Math.max(3, m.atk * 0.6)) : Math.max(3, m.atk * 0.6)) * ((m.weakT ?? 0) > 0 ? 0.7 : 1));
       }
     }
   }
@@ -700,6 +940,7 @@ function updateMobs(dt: number): void {
 
 function hurtPlayer(d: number): void {
   if (shieldT > 0 || dashT > 0) return;
+  if (teamKind('guard')) d *= 0.88;
   dmgLog[dmgSrc] = (dmgLog[dmgSrc] ?? 0) + d;
   if (combo >= 20) floats.push({ x: px, y: py - 70, text: `콤보 끊김 (${combo})`, t: 0, color: '#ff8a8a', size: 14 });
   combo = 0;
@@ -731,7 +972,7 @@ const stat = (p: Pal) => {
   const nA = A && ar !== 'pulse' && ar !== 'beam' && ar !== 'chain' && ar !== 'orbit' ? 2 : 0;
   const sy = synAr(ar), sm = sy >= 3 ? 1.3 : sy >= 2 ? 1.15 : 1;
   return {
-    dmg: p.cat.atk * Math.max(0.6, Math.min(3, b.dmg || 1)) * lvM * (1 + 0.6 * e) * (1 - 0.1 * A) * (1 + 0.4 * B) * sm * (mod.solo ? 2.5 : 1),
+    dmg: p.cat.atk * Math.max(0.6, Math.min(3, b.dmg || 1)) * lvM * (p.cat.weapon.kind === 'stack' ? 1 + 0.03 * Math.min(30, Math.floor(p.kills / 8)) : 1) * (1 + 0.6 * e) * (1 - 0.1 * A) * (1 + 0.4 * B) * sm * (mod.solo ? 2.5 : 1),
     every: Math.min(2.2, Math.max(0.4, b.interval || 1)) * 0.86 * Math.pow(0.94, p.lv - 1) * P.cd() * (1 - 0.2 * e) * (ar === 'pulse' && A ? 0.65 : 1) * (sy >= 3 ? 0.9 : 1) * mod.cd,
     n: (b.count ?? 1) + Math.floor(p.lv / 4) + 2 * e + nA,
     area: P.area() * (1 + 0.06 * (p.lv - 1)) * (1 + 0.3 * e) * (1 + 0.4 * B),
@@ -755,6 +996,33 @@ function fire(p: Pal): boolean {
   const kind = p.cat.weapon.kind;
   switch (a) {
     case 'proj': {
+      if (kind === 'mimic' && lastFire && lastFire !== p && team.includes(lastFire)) {
+        // 봄베이: 직전에 공격한 동료의 스킬을 그림자 분신이 따라 쓴다 (위력 75%)
+        const l = lastFire;
+        const shadow: Pal = { ...l, x: p.x, y: p.y, lv: p.lv, br: p.br, evo: p.evo, kills: 0, cat: { ...l.cat, atk: l.cat.atk * 0.75 } };
+        pops.push({ img: fxImg(p.cat), name: '', x: p.x, y: p.y - 24, t: 0, life: 0.4, size: 60, grow: 0.3 });
+        return fire(shadow);
+      }
+      if (kind === 'random') {
+        // 데본: 깜짝 상자! 폭탄·얼음·돌풍·금화 중 하나
+        const k = (['lob', 'frost', 'wind', 'fortune'] as const)[Math.floor(Math.random() * 4)];
+        const box: Pal = { ...p, cat: { ...p.cat, weapon: { ...p.cat.weapon, kind: k } } };
+        const ok = fire(box);
+        if (ok) { p.kills += box.kills; floats.push({ x: p.x, y: p.y - 56, text: k === 'lob' ? '💥' : k === 'frost' ? '❄️' : k === 'wind' ? '💨' : '🪙', t: 0, color: '#fff', size: 20 }); }
+        return ok;
+      }
+      if (kind === 'roll') {
+        // 캣휠: 적이 몰린 줄로 굴린다. 멀리 갈수록 빨라지고 커져서 최대 3배
+        const tg = densest(p.x, p.y, 420);
+        if (!tg) return false;
+        const base = Math.atan2(tg.y - p.y, tg.x - p.x), n = Math.max(1, Math.ceil(s.n / 2));
+        for (let i = 0; i < n; i++) {
+          const ang = base + (i - (n - 1) / 2) * 0.4;
+          shots.push({ x: p.x, y: p.y, vx: Math.cos(ang) * 230, vy: Math.sin(ang) * 230, life: 1.7, dmg: s.dmg * 1.1, pierce: 999, hit: new Set(), owner: p, r: 16 * s.area, ox: 16 * s.area, kind: 'wheel', t: 0, knock: 18 });
+        }
+        sound.play('wheel');
+        return true;
+      }
       const skip = new Set<number>();
       let fired = false;
       for (let i = 0; i < s.n; i++) {
@@ -765,22 +1033,63 @@ function fire(p: Pal): boolean {
         skip.add(tg.uid);
         const ang = Math.atan2(tg.y - p.y, tg.x - p.x);
         const spd = kind === 'snipe' ? 900 : 500;
-        shots.push({ x: p.x, y: p.y - 14, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.1, dmg: s.dmg * (kind === 'snipe' ? 2.4 : 1), pierce: (p.cat.weapon.base.pierce ?? 0) + (p.lv >= 6 ? 1 : 0) + (p.br === 'b' ? 3 : 0), hit: new Set(), owner: p, r: 14 * s.area, kind: 'shot', t: 0, split: kind === 'split', knock: 6 });
+        const crit = (kind === 'snipe' && Math.random() < 0.25) || (kind === 'fortune' && Math.random() < 0.15);
+        shots.push({ x: p.x, y: p.y - 14, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.1, dmg: s.dmg * (kind === 'snipe' ? 2.4 : 1) * (crit ? 2 : 1), pierce: (p.cat.weapon.base.pierce ?? 0) + (p.lv >= 6 ? 1 : 0) + (p.br === 'b' ? 3 : 0) + (kind === 'aura' ? 2 : 0), hit: new Set(), owner: p, r: 14 * s.area, kind: 'shot', t: 0, split: kind === 'split', knock: 6 });
         fired = true;
+      }
+      if (fired && kind === 'haste') {
+        // 싱가푸라: 밥그릇 땡땡! 다른 고양이의 다음 공격이 30% 빨리
+        for (const o of team) if (o !== p && AR(o.cat) !== 'orbit') o.cd -= stat(o).every * 0.3;
+        floats.push({ x: p.x, y: p.y - 50, text: '⏰', t: 0, color: '#ffcf5a', size: 16 });
       }
       return fired;
     }
     case 'orbit': return false; // 계속 돈다 (updatePals)
     case 'pulse': {
+      if (kind === 'heal') {
+        // 삼색이: 그루밍으로 체력 회복 + 털뭉치 퉤
+        const tg = nearest(p.x, p.y, 420);
+        if (!tg && hp >= hpMax) return false;
+        hp = Math.min(hpMax, hp + 3 + p.lv); floats.push({ x: px, y: py - 50, text: `+${3 + p.lv}`, t: 0, color: '#7dff9a', size: 14 });
+        rings.push({ x: px, y: py, r: 0, max: 50, t: 0, color: col, img: fxImg(p.cat) });
+        if (tg) { const ang = Math.atan2(tg.y - p.y, tg.x - p.x); for (let i = 0; i < Math.max(1, Math.ceil(s.n / 2)); i++) shots.push({ x: p.x, y: p.y - 14, vx: Math.cos(ang + i * 0.25) * 460, vy: Math.sin(ang + i * 0.25) * 460, life: 1, dmg: s.dmg * 1.5, pierce: 1, hit: new Set(), owner: { ...p, cat: CAT_BY_ID.abyssinian ?? p.cat }, r: 14 * s.area, kind: 'shot', t: 0, knock: 10 }); }
+        sound.play('heal');
+        return true;
+      }
+      if (kind === 'sleep') {
+        // 셀커크: 음표를 날리다가 세 번째마다 화면 전체 자장가
+        p.fireN = (p.fireN ?? 0) + 1;
+        if (p.fireN % 3) {
+          const tg = nearest(p.x, p.y, 460);
+          if (!tg) { p.fireN--; return false; }
+          const ang = Math.atan2(tg.y - p.y, tg.x - p.x);
+          shots.push({ x: p.x, y: p.y - 14, vx: Math.cos(ang) * 480, vy: Math.sin(ang) * 480, life: 1, dmg: s.dmg * 1.2, pierce: 1, hit: new Set(), owner: { ...p, cat: CAT_BY_ID.persian ?? p.cat }, r: 14 * s.area, kind: 'shot', t: 0, knock: 6 });
+          return true;
+        }
+        let n = 0;
+        const sheep = fxImg(p.cat);
+        for (const m of mobs) if (!m.dead && onScreen(m)) {
+          if (m.boss) { m.slowT = 2; m.slowAmt = 0.5; continue; }
+          m.stunT = Math.max(m.stunT, 2); m.zzz = true;
+          if (n++ < 14) pops.push({ img: sheep, name: '', x: m.x, y: m.y - m.def.size - 20, t: 0, life: 0.7, size: 30, grow: 0.1, rise: -20 });
+        }
+        if (!n) { p.fireN--; return false; }
+        rings.push({ x: px, y: py, r: 0, max: 130, t: 0, color: col, img: sheep });
+        floats.push({ x: px, y: py - 70, text: '💤 양 한 마리, 양 두 마리…', t: 0, color: '#d7c8ff', size: 15 });
+        sound.play('bell');
+        return true;
+      }
       if (!nearest(p.x, p.y, 150 * s.area)) return false;
       const r = 120 * s.area;
       rings.push({ x: p.x, y: p.y, r: 0, max: r, t: 0, color: col, img: fxImg(p.cat) });
       for (const m of inRange(p.x, p.y, r)) {
-        hurtMob(m, s.dmg * 1.1, p, kind === 'wind' ? 60 : 26, p.x, p.y);
-        if (kind === 'sleep' || kind === 'fear' || kind === 'quake') m.stunT = Math.max(m.stunT, 0.8);
+        // 히말라얀 꼬리: 가까울수록 더 아프게
+        const near = kind === 'sweep' ? 1.5 - 0.8 * Math.min(1, Math.hypot(m.x - p.x, m.y - p.y) / r) : 1;
+        hurtMob(m, s.dmg * 1.1 * near, p, kind === 'fear' ? 40 : 26, p.x, p.y);
+        if (kind === 'quake') m.stunT = Math.max(m.stunT, 0.8);
+        if (kind === 'fear' && !m.boss) m.fearT = 1.5;
       }
-      if (kind === 'heal') { hp = Math.min(hpMax, hp + 3 + p.lv); floats.push({ x: px, y: py - 50, text: `+${3 + p.lv}`, t: 0, color: '#7dff9a', size: 14 }); }
-      sound.play(kind === 'heal' ? 'heal' : 'thud');
+      sound.play('thud');
       return true;
     }
     case 'field': {
@@ -793,7 +1102,26 @@ function fire(p: Pal): boolean {
         sound.play('click');
         return true;
       }
-      const tg = kind === 'burn' ? { x: p.x, y: p.y } : nearest(p.x, p.y, 340) ?? { x: p.x, y: p.y };
+      if (kind === 'vortex') {
+        // 반달: 욕조 소용돌이. 적을 한곳으로 빨아들인 뒤 펑!
+        const tg = densest(p.x, p.y, 380);
+        if (!tg) return false;
+        pools.push({ x: tg.x, y: tg.y, r: 92 * s.area, life: 1.7, tick: 0, dmg: s.dmg * 0.3, owner: p, slow: 0.5, seed: Math.random() * 100, max: 1.7, vortex: true, burst: s.dmg * 2.4 });
+        sound.play('splash');
+        return true;
+      }
+      if (kind === 'pop') {
+        // 맹크스: 적에게 뽁뽁이를 붙인다. 쓰러지거나 4초 뒤 펑, 연쇄 폭발
+        const cand = inRange(p.x, p.y, 380).filter((m) => !m.bubT);
+        if (!cand.length) return false;
+        for (let i = 0; i < Math.min(cand.length, s.n + 1); i++) {
+          const m = cand.splice(Math.floor(Math.random() * cand.length), 1)[0];
+          m.bubT = 4; m.bubD = s.dmg * 1.6; m.bubBy = p;
+        }
+        sound.play('pop');
+        return true;
+      }
+      const tg = kind === 'burn' ? { x: p.x, y: p.y } : (kind === 'frost' ? densest(p.x, p.y, 340) : nearest(p.x, p.y, 340)) ?? { x: p.x, y: p.y };
       for (let i = 0; i < Math.max(1, s.n); i++) {
         const jx = i ? (Math.random() - 0.5) * 140 : 0, jy = i ? (Math.random() - 0.5) * 140 : 0;
         pools.push({ x: tg.x + jx, y: tg.y + jy, r: 56 * s.area, life: 3, tick: 0, dmg: s.dmg * 0.45, owner: p, slow: kind === 'frost' ? 0.6 : 0.3, seed: Math.random() * 100, max: 3 });
@@ -838,7 +1166,7 @@ function fire(p: Pal): boolean {
       const cand = inRange(p.x, p.y, 400);
       if (!cand.length) return false;
       for (let i = 0; i < s.n; i++) {
-        const tg = cand[Math.floor(Math.random() * cand.length)];
+        const tg = kind === 'slam' || kind === 'lob' ? densest(p.x, p.y, 400) ?? cand[0] : cand[Math.floor(Math.random() * cand.length)];
         const fall = kind === 'drop' || kind === 'slam';
         const ox = fall ? (Math.random() - 0.5) * 60 : 0, oy = fall ? (Math.random() - 0.5) * 60 : 0;
         drops.push({ x: p.x, y: p.y - 20, x2: tg.x + ox, y2: tg.y + oy, t: -i * 0.12, r: (fall ? 60 : 72) * s.area, dmg: s.dmg * 1.7, owner: p, fall, item: kind === 'drop' ? ['decor-plant', 'decor-tulip', 'fx-bowl'][Math.floor(Math.random() * 3)] : undefined });
@@ -856,6 +1184,26 @@ function fire(p: Pal): boolean {
       return true;
     }
     case 'cone': {
+      if (kind === 'wind') {
+        // 컬: 헤어드라이어 돌풍. 한 줄의 적을 멀리 날려 버린다
+        const tg = nearest(p.x, p.y, 320);
+        if (!tg) return false;
+        const ang = Math.atan2(tg.y - p.y, tg.x - p.x), cx = Math.cos(ang), cy = Math.sin(ang), len = 380 * s.area, w = 56 * s.area;
+        for (const m of mobs) {
+          if (m.dead) continue;
+          const rx = m.x - p.x, ry = m.y - p.y, al = rx * cx + ry * cy;
+          if (al > -10 && al < len && Math.abs(-rx * cy + ry * cx) < w + m.def.size * 0.4) {
+            hurtMob(m, s.dmg * 0.9, p, 0);
+            const push = m.boss ? 20 : 150;
+            m.x += cx * push; m.y += cy * push; if (!m.boss) m.stunT = Math.max(m.stunT, 0.35);
+          }
+        }
+        const gi = getWorld('fx-gust');
+        for (let k = 40; k < len; k += 70) pops.push({ img: gi ?? fxImg(p.cat), name: '', x: p.x + cx * k, y: p.y + cy * k - 10, t: 0, life: 0.25 + k / 1400, size: 56 * s.area, grow: 0.3 });
+        for (let k = 0; k < 10; k++) sparks.push({ x: p.x + cx * k * 30 + (Math.random() - 0.5) * w, y: p.y + cy * k * 30 + (Math.random() - 0.5) * w, vx: cx * 420, vy: cy * 420, t: 0, life: 0.35, color: '#e6f6ff', size: 3 });
+        sound.play('splash');
+        return true;
+      }
       const tg = nearest(p.x, p.y, 260);
       if (!tg) return false;
       const base = Math.atan2(tg.y - p.y, tg.x - p.x);
@@ -900,7 +1248,8 @@ function fire(p: Pal): boolean {
           let d = s.dmg * 1.25;
           if (kind === 'bite') d += Math.min(m.maxHp * 0.04, s.dmg * 3);
           if (kind === 'antiair' && m.def.flying) d *= 3;
-          if (kind === 'shred') d *= (m.def.armor ?? 0) > 0 ? 1.5 : 1;
+          if (kind === 'shred') { d *= (m.def.armor ?? 0) > 0 ? 1.5 : 1; m.shredT = 5; }
+          if (kind === 'mark') m.markT = 6;
           if (melee) { const r = 46 * s.area; for (const o of inRange(m.x, m.y, r)) hurtMob(o, o === m ? d : d * 0.5, p, 14, p.x, p.y); }
           else hurtMob(m, d, p, 14, p.x, p.y);
           // 스킬 그림이 적에게 직접 꽂힌다
@@ -948,7 +1297,7 @@ function updatePals(dt: number): void {
     }
     p.cd -= dt;
     if (p.cd <= 0) {
-      if (fire(p)) { p.cd = s.every; p.swing = 1; }
+      if (fire(p)) { p.cd = s.every; p.swing = 1; if (p.cat.weapon.kind !== 'mimic') lastFire = p; }
       else p.cd = 0.15;
     }
   }
@@ -960,6 +1309,11 @@ function updateShots(dt: number): void {
     if (s.kind === 'boom') {
       // 0.55초 날아간 뒤 주인에게 돌아온다
       if (s.t > 0.55) { const dx = s.owner.x - s.x, dy = s.owner.y - s.y, d = Math.hypot(dx, dy) || 1; s.vx += (dx / d) * 1600 * dt; s.vy += (dy / d) * 1600 * dt; const v = Math.hypot(s.vx, s.vy); if (v > 520) { s.vx *= 520 / v; s.vy *= 520 / v; } if (d < 24) s.life = 0; }
+    } else if (s.kind === 'wheel') {
+      const g = Math.min(3, 1 + s.t * 1.4);
+      s.r = (s.ox ?? 16) * (0.8 + 0.4 * g);
+      const v = Math.hypot(s.vx, s.vy), nv = Math.min(620, v * (1 + dt * 1.1));
+      s.vx *= nv / v; s.vy *= nv / v;
     } else if (s.kind === 'kit') {
       const tg = nearest(s.x, s.y, 600, s.hit);
       if (tg) { const dx = tg.x - s.x, dy = tg.y - s.y, d = Math.hypot(dx, dy) || 1; s.vx += ((dx / d) * 320 - s.vx) * dt * 6; s.vy += ((dy / d) * 320 - s.vy) * dt * 6; }
@@ -970,7 +1324,8 @@ function updateShots(dt: number): void {
       if (s.kind === 'boom' && m.hitCd.has(-s.owner.cat.id.length)) continue;
       if (Math.hypot(m.x - s.x, m.y - s.y) < s.r + m.def.size * 0.7) {
         if (s.kind === 'boom') m.hitCd.set(-s.owner.cat.id.length, 0.35); else s.hit.add(m.uid);
-        hurtMob(m, s.dmg, s.owner, s.knock, s.x - s.vx * 0.05, s.y - s.vy * 0.05);
+        hurtMob(m, s.kind === 'wheel' ? s.dmg * Math.min(3, 1 + s.t * 1.4) : s.dmg, s.owner, s.knock, s.x - s.vx * 0.05, s.y - s.vy * 0.05);
+        if (s.owner.cat.weapon.kind === 'weaken') m.weakT = 4;
         if (s.split) { s.split = false; for (let k = 0; k < 3; k++) { const a = Math.random() * Math.PI * 2; shots.push({ x: s.x, y: s.y, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, life: 0.5, dmg: s.dmg * 0.4, pierce: 0, hit: new Set([m.uid]), owner: s.owner, r: 9, kind: 'shard', t: 0, knock: 4 }); } }
         if (s.kind !== 'boom') { s.pierce--; if (s.pierce < 0) { s.life = 0; break; } }
       }
@@ -979,6 +1334,21 @@ function updateShots(dt: number): void {
   shots = shots.filter((s) => s.life > 0);
   for (const pl of pools) {
     pl.life -= dt; pl.tick -= dt;
+    if (pl.vortex) {
+      for (const m of mobs) {
+        if (m.dead || m.boss) continue;
+        const dx = pl.x - m.x, dy = pl.y - m.y, d = Math.hypot(dx, dy);
+        if (d < pl.r * 1.5 && d > 6) { const k = Math.min(d, 260 * dt); m.x += (dx / d) * k; m.y += (dy / d) * k; }
+      }
+      if (pl.tick <= 0) { pl.tick = 0.3; for (const m of inRange(pl.x, pl.y, pl.r)) hurtMob(m, pl.dmg, pl.owner, 0); }
+      if (pl.life <= 0 && pl.burst) {
+        for (const m of inRange(pl.x, pl.y, pl.r * 1.1)) hurtMob(m, pl.burst, pl.owner, 30, pl.x, pl.y);
+        pops.push({ img: getWorld('fx-splash') ?? fxImg(pl.owner.cat), name: '', x: pl.x, y: pl.y - 10, t: 0, life: 0.45, size: pl.r * 2.2, grow: 0.5 });
+        shake = Math.max(shake, 4); sound.play('boom');
+        pl.burst = 0;
+      }
+      continue;
+    }
     if (pl.trap) {
       const hit = mobs.find((m) => !m.dead && Math.hypot(m.x - pl.x, m.y - pl.y) < 24 + m.def.size * 0.5);
       if (hit) {
@@ -1018,6 +1388,7 @@ function updateShots(dt: number): void {
   shake = Math.max(0, shake - dt * 30);
   for (const e of eshots) {
     e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt; e.rot += dt * 8;
+    if (terBox(e.x, e.y)) { e.life = 0; pop('fx-hit', e.x, e.y, 30, 0.2, 0.3); continue; }
     if (Math.hypot(px - e.x, py - (e.y + 10)) < 14 + e.size * 0.25) {
       e.life = 0;
       if (e.web) { webT = 2.2; banner = { text: '🕸️ 거미줄에 걸렸어요! 잠깐 느려져요', t: 1.4 }; }
@@ -1300,7 +1671,7 @@ function makeCards(): Card[] {
       const c = pool.find((c) => (r -= w(c)) <= 0) ?? pool[0];
       picks.push(c); pool.splice(pool.indexOf(c), 1);
     }
-    for (const c of picks) if (!banned.has(`new:${c.id}`)) opts.push({ kind: 'new', id: c.id, title: c.name, desc: `${c.skillName} · ${ARCHE_DESC[AR(c)]}${synAr(AR(c)) >= 1 ? ` · 🔗 ${SYN_NAME[AR(c)]} 시너지!` : ''}`, tag: 'NEW', color: RARITY_COLOR[c.rarity] });
+    for (const c of picks) if (!banned.has(`new:${c.id}`)) opts.push({ kind: 'new', id: c.id, title: c.name, desc: `${c.skillName} · ${skillDesc(c)}${synAr(AR(c)) >= 1 ? ` · 🔗 ${SYN_NAME[AR(c)]} 시너지!` : ''}`, tag: 'NEW', color: RARITY_COLOR[c.rarity] });
   }
   for (const p of team) if (p.lv < S.maxLv) {
     const nx = p.lv + 1;
@@ -1371,16 +1742,18 @@ function update(dt: number): void {
   t += dt;
   const dir = moveDir();
   moving = !!(dir.x || dir.y);
-  if (moving) { px += dir.x * P.speed() * dt; py += dir.y * P.speed() * dt; walkT += dt; if (Math.abs(dir.x) > 0.1) face = dir.x > 0 ? 1 : -1; }
+  const tsp = terSpd(px, py, false);
+  if (moving) { px += dir.x * P.speed() * tsp * dt; py += dir.y * P.speed() * tsp * dt; walkT += dt; if (Math.abs(dir.x) > 0.1) face = dir.x > 0 ? 1 : -1; }
   team[0].face = face;
   hurtT = Math.max(0, hurtT - dt);
   shieldT = Math.max(0, shieldT - dt);
   dashCd = Math.max(0, dashCd - dt);
   if (dashT > 0) {
     dashT -= dt;
-    px += dashDx * P.speed() * 3.4 * dt; py += dashDy * P.speed() * 3.4 * dt;
+    px += dashDx * P.speed() * 3.4 * tsp * dt; py += dashDy * P.speed() * 3.4 * tsp * dt;
     if (Math.random() < 0.6) sparks.push({ x: px + (Math.random() - 0.5) * 20, y: py - 10, vx: -dashDx * 60, vy: -dashDy * 60, t: 0, life: 0.3, color: '#ffffff', size: 4 });
   }
+  terPlayer(dt);
   comboT -= dt; if (comboT <= 0) combo = 0;
   if (AUTO && ult >= ULT_NEED && mobs.length > 40) doUlt();
   tickRun(dt);
@@ -1388,6 +1761,7 @@ function update(dt: number): void {
   spawner(dt);
   updateMobs(dt);
   separate();
+  terMobs(dt);
   updatePals(dt);
   updateShots(dt);
   updateGems(dt);
@@ -1500,6 +1874,7 @@ function draw(now: number): void {
   ctx.translate(-cx, -cy);
   const pat = floor();
   if (pat) { ctx.fillStyle = pat; ctx.fillRect(cx, cy, VW, VH); }
+  drawPatches(cx, cy, now);
   // 소품 (칸마다 정해진 자리)
   const G = 260;
   for (let gx = Math.floor(cx / G) - 1; gx <= Math.floor((cx + VW) / G) + 1; gx++) for (let gy = Math.floor(cy / G) - 1; gy <= Math.floor((cy + VH) / G) + 1; gy++) {
@@ -1511,10 +1886,22 @@ function draw(now: number): void {
     const img = getWorld(dl[Math.floor(hash(gx + 1, gy + 1) * dl.length)]);
     if (img) { const w = 64, hh = (w * img.naturalHeight) / img.naturalWidth; ctx.globalAlpha = 0.9; ctx.drawImage(img, x - w / 2, y - hh, w, hh); ctx.globalAlpha = 1; }
   }
+  drawBoxes(cx, cy);
   // 장판
   for (const pl of pools) {
     const fi = fxImg(pl.owner.cat);
     const a = Math.min(1, pl.life * 2), born = Math.min(1, (pl.max - pl.life) * 5);
+    if (pl.vortex) {
+      // 소용돌이: 물살이 빙글빙글 감기며 가운데로
+      const R = pl.r * (0.5 + 0.5 * born), rot = now * 7 + pl.seed;
+      ctx.save(); ctx.translate(pl.x, pl.y); ctx.scale(1, 0.62);
+      ctx.globalAlpha = 0.45 * a; ctx.fillStyle = '#3f8fd8'; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.85 * a; ctx.strokeStyle = '#d8f0ff'; ctx.lineWidth = 3;
+      for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let j = 0; j <= 24; j++) { const q = j / 24, aa = rot + k * 2.09 + q * 4.2, rr2 = R * (1 - q * 0.9); const x = Math.cos(aa) * rr2, y = Math.sin(aa) * rr2; if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); }
+      if (fi) { ctx.rotate(rot); ctx.globalAlpha = 0.9 * a; ctx.drawImage(fi, -R * 0.45, -R * 0.45, R * 0.9, R * 0.9); }
+      ctx.restore(); ctx.globalAlpha = 1;
+      continue;
+    }
     if (pl.trap) {
       // 덫: 바닥에 놓인 털뭉치가 살짝 꿈틀
       const sz = 30 * born, wob = Math.sin(now * 6 + pl.seed) * 0.15;
@@ -1643,6 +2030,7 @@ function draw(now: number): void {
   for (const s of shots) {
     const img = s.kind === 'kit' ? getWorld('fx-cub') : fxImg(s.owner.cat);
     const size = s.kind === 'kit' ? 40 : s.kind === 'shard' || s.kind === 'pellet' ? 18 : s.kind === 'boom' ? 34 : 26;
+    if (s.kind === 'wheel') { drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y - s.r * 0.6, s.r * 2.6, s.t * 12 * (s.vx >= 0 ? 1 : -1)); continue; }
     drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y, size * (s.r / 14 > 1 ? Math.min(1.6, s.r / 14) : 1), s.kind === 'boom' ? s.t * 14 : s.kind === 'kit' ? 0 : Math.atan2(s.vy, s.vx) + Math.PI / 2);
   }
   for (const d of drops) {
@@ -1722,6 +2110,16 @@ function drawStatus(m: Mob, now: number): void {
   const icon = (k: string) => { const im = getWorld(k); if (im) ctx.drawImage(im, ix - 7, iy - 7, 14, 14); ix += 15; };
   if ((m.psnT ?? 0) > 0) icon('fx-poison');
   if ((m.slowT > 0 && (m.iceN ?? 0) > 0) || m.frz) icon('fx-splash');
+  const mark = (e: string) => { txt(e, ix, iy, 13, '#fff'); ix += 15; };
+  if (m.zzz && m.stunT > 0) mark('💤');
+  if ((m.markT ?? 0) > 0) mark('🐾');
+  if ((m.weakT ?? 0) > 0) mark('⬇️');
+  if ((m.shredT ?? 0) > 0) mark('💅');
+  if ((m.fearT ?? 0) > 0) mark('💦');
+  if ((m.bubT ?? 0) > 0 && m.bubBy) {
+    const im = fxImg(m.bubBy.cat), w = s * 1.5 * (1 + 0.06 * Math.sin(now * 8 + m.uid));
+    if (im) { ctx.globalAlpha = 0.6; ctx.drawImage(im, m.x - w / 2, m.y - s * 0.6 - w / 2, w, w); ctx.globalAlpha = 1; }
+  }
 }
 function drawFx(img: HTMLImageElement | null, icon: string, color: string, x: number, y: number, size: number, rot: number): void {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
@@ -2163,14 +2561,27 @@ function catsHtml(): string {
   <div class="cgrid">${CATS.map((k) => { const o = owned(k.id); return `<button class="cc${k.id === leader ? ' lead' : ''}${o ? '' : ' locked'}" data-cat="${k.id}" style="--r:${RARITY_COLOR[k.rarity]}"><img src="${faceSrc(k.id)}"><i>${k.rarity}</i><span>${k.name}</span>${o ? '' : `<em>🔒 ${CAT_COST[k.rarity]}</em>`}</button>`; }).join('')}</div>`;
 }
 let catView = '';
+const SURV_INTRO: Record<string, string> = {
+  godeungeo: '스크래처 방패가 내 주위를 돌며 적을 밀쳐낸다. 함께 있으면 받는 피해 12% 감소.',
+  samsaek: '그루밍으로 틈틈이 체력을 채우고, 털뭉치를 퉤 뱉어 공격한다.',
+  scottish: '식빵 자세에서 엉덩방아 쿵! 주변 적들을 기절시킨다.',
+  ragdoll: '폭신한 쿠션이 내 주위를 돌며 적을 때리고, 부딪힐 때마다 체력을 조금 채운다.',
+  lykoi: '보름달 하악질! 주변 적들이 겁먹고 1.5초간 뒤로 도망친다.',
+  britgold: '내 발밑에 뜨끈한 전기장판을 깐다. 위를 지나가는 적은 계속 데어요.',
+  himalayan: '풍성한 꼬리로 주변을 휩쓴다. 가까운 적일수록 더 아프게.',
+  selkirk: '틈틈이 음표를 날리다가, 세 번째마다 양 세기 자장가로 화면의 적을 2초 재운다. 자는 적을 처음 때리면 피해 +50%.',
+  persian: '음표를 날려 적을 꿰뚫는다. 함께 있으면 모든 고양이 공격력 +8%.',
+  singapura: '사료알을 던지고, 밥그릇을 두드려 다른 고양이의 다음 공격을 30% 앞당긴다.',
+  lioncut: '갈기를 휘둘러 공격한다. 적을 쓰러뜨릴수록 갈기가 자라 공격력이 오른다. (최대 +90%)',
+};
 function catDetail(id: string): string {
   catView = id;
   const c = CAT_BY_ID[id], ar = AR(c), o = owned(id), cost = CAT_COST[c.rarity];
   return `<img class="full" src="${A(`front/${c.id}.webp`)}">
   <div class="info">
     <div class="nm"><i style="background:${RARITY_COLOR[c.rarity]}">${c.rarity}</i><b>${c.name}</b><small>${c.breed ?? ''}</small></div>
-    <div class="sk">${c.weapon.icon} <b>${c.skillName}</b> · ${ARCHE_DESC[ar]}</div>
-    <p>${c.weapon.intro}</p>
+    <div class="sk">${c.weapon.icon} <b>${c.skillName}</b> · ${skillDesc(c)}</div>
+    <p>${SURV_INTRO[c.id] ?? c.weapon.intro}</p>
     <div class="tree"><span>🌳 Lv.3</span> 🅰️ ${BR[ar].a[0]} / 🅱️ ${BR[ar].b[0]}<br><span>🌳 Lv.5</span> 🔥 ☠️ ❄️ ⚡ 속성<br><span>✨ Lv.8</span> ${EVO[ar].name} 진화 (${PASSIVES[EVO[ar].pas].name})</div>
     ${id === leader ? '<button class="act done" disabled>⭐ 지금 대장</button>' : o ? '<button class="act" data-act="lead">대장으로 정하기</button>' : `<button class="act buy${meta.coins < cost ? ' poor' : ''}" data-act="buy">🔓 ${cost} 코인으로 해금</button>`}
   </div>`;
@@ -2228,7 +2639,7 @@ function dailyHtml(): string {
   return `<div class="ptitle">📅 오늘의 도전 <small>매일 자정에 바뀌어요</small></div>
   <div class="dly">
     <div class="drule"><small>오늘의 규칙</small><b>${di.rule.name}</b><span>${di.rule.desc}</span></div>
-    <div class="dcard"><img class="dc" src="${A(`front/${c.id}.webp`)}"><div><small>오늘의 대장 ${owned(c.id) ? '' : '· 오늘만 빌려 써요!'}</small><b>${c.name} <i style="background:${RARITY_COLOR[c.rarity]}">${c.rarity}</i></b><span>${c.weapon.icon} ${c.skillName} · ${ARCHE_DESC[AR(c)]}</span></div></div>
+    <div class="dcard"><img class="dc" src="${A(`front/${c.id}.webp`)}"><div><small>오늘의 대장 ${owned(c.id) ? '' : '· 오늘만 빌려 써요!'}</small><b>${c.name} <i style="background:${RARITY_COLOR[c.rarity]}">${c.rarity}</i></b><span>${c.weapon.icon} ${c.skillName} · ${skillDesc(c)}</span></div></div>
     <div class="dcard"><img class="dr" src="${A(`bg/${di.room.bg}.jpg`)}"><div><small>장소</small><b>${di.room.name}</b><span>5분 버틴 뒤 ${ENEMIES[di.room.boss].name} 쓰러뜨리기 · 어려움급</span></div></div>
     <div class="dscore"><div><small>오늘 내 최고 점수</small><b>${dd ? dd.best.toLocaleString() : '-'}</b></div><div><small>점수 계산</small><span>쥐 1마리 1점 · 1초 2점<br>성공하면 +500점</span></div></div>
     <p class="hint">${dd ? `오늘 ${dd.n}번 도전했어요. 기록을 깨 봐요!` : '🎁 오늘 처음 도전하면 코인 +100'}</p>
@@ -2256,6 +2667,7 @@ const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀�
   🌶️ <b>속성 아이템</b>: 20초 동안 모든 공격에 속성!<br>
   🔗 <b>시너지</b>: 같은 스킬 종류 2~3마리, 같은 속성 2마리면 추가 효과<br>
   ❗ <b>빨간 줄·원</b>: 보스·정예가 곧 돌진하거나 내리찍어요! 대시로 피해요<br>
+  🧱 <b>지형</b>: 📦상자는 적을 막고, 💧웅덩이는 느려지고, ✨반질 바닥은 빨라져요. 🌿캣닢 밭은 고양이 편, 🗑️쓰레기 더미는 적 편! 돌진하는 보스를 상자에 부딪히게 해 봐요<br>
   🎯 <b>돌발 미션</b>: 성공하면 보물 상자 · 판 중간 🛤️ 갈림길에서 길을 골라요<br>
   📅 <b>오늘의 도전</b>: 매일 바뀌는 규칙·고양이로 최고 점수에 도전<br>
   👑 <b>방의 주인</b>: 시간을 버티면 등장, 쓰러뜨리면 탈환. ⭐ 별 3개 · 어려움 난이도에 도전!
