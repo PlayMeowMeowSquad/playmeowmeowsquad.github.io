@@ -7,7 +7,17 @@
     <meta name="theme-color" content="#2b1d2e" />
     <link rel="icon" href="favicon.png" />
     <title>냥냥 서바이버 (시제품)</title>
-    <script>window.__ko = true;</script>
+    <script>
+      // 언어: 주소 ?lang= → 직접 고른 언어 → 브라우저 언어 (한국어가 아니면 영어). 본 게임과 같은 규칙
+      (function () {
+        var l = null;
+        try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('catwar.lang'); } catch (e) {}
+        if (l !== 'ko' && l !== 'en') l = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
+        window.__ko = l === 'ko';
+        document.documentElement.lang = l;
+        if (l !== 'ko') document.title = 'Meow Meow Survivors';
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
@@ -123,6 +133,7 @@
       .home2 .money { display: flex; align-items: center; gap: 4px; background: rgba(20,10,28,.6); border: 2px solid rgba(255,210,120,.55); border-radius: 30px; padding: 3px 14px 3px 3px; }
       .home2 .money img { width: 32px; height: 32px; }
       .home2 .money b { font-weight: normal; font-size: 19px; color: #ffd24a; min-width: 36px; text-align: right; }
+      .home2 .ico.lang { font-size: 14px; font-weight: bold; }
       .home2 .ico { width: 42px; height: 42px; flex: none; border-radius: 50%; border: 2px solid rgba(255,210,120,.55); background: rgba(20,10,28,.6); font-size: 19px; color: #fff; }
       .home2 .pg { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 0 12px 12px; position: relative; }
       .home2 .pg-home { display: flex; flex-direction: column; align-items: center; overflow: hidden; padding-bottom: 6px; }
@@ -270,6 +281,7 @@
     <canvas id="game" hidden></canvas>
     <div id="lobby" hidden></div>
     <div id="load">고양이들이 출동 준비 중…</div>
+    <script>if (!window.__ko) document.getElementById('load').textContent = 'The cats are getting ready…';</script>
     <script type="module" src="/survivor/main.ts"></script>
   </body>
 </html>

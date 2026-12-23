@@ -38,6 +38,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     // fileURLToPath: Windows에서 URL.pathname("/C:/...")을 그대로 쓰면 사전을 못 읽어 영어 번역이 통째로 빠진다
     i18nPlugin(fileURLToPath(new URL('./src/i18n/en.json', import.meta.url))),
+    // 서바이버는 사전을 따로 둔다 (본 게임 사전 정리 도구와 섞이지 않게)
+    i18nPlugin(fileURLToPath(new URL('./survivor/en.json', import.meta.url)), /\/survivor\/.*\.ts$/),
     adsensePlugin(mode === 'crazygames'),
   ],
   // 대결 시제품 페이지는 자체 사이트 빌드에만 (CrazyGames 빌드에는 넣지 않는다)
