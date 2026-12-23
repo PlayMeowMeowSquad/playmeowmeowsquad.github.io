@@ -34,14 +34,14 @@ const hpMul = (t: number) => 1 + t / 190 + Math.pow(t / 360, 2);
 const atkMul = (t: number) => 1 + t / 260;
 
 // ── 스킬 갈래: 본 게임 스킬 38종을 서바이버식 10갈래로 ──
-type Arche = 'proj' | 'orbit' | 'pulse' | 'field' | 'beam' | 'chain' | 'lob' | 'boom' | 'cone' | 'summon';
+type Arche = 'proj' | 'orbit' | 'pulse' | 'field' | 'beam' | 'chain' | 'lob' | 'boom' | 'cone' | 'summon' | 'strike';
 const ARCHE: Record<WeaponKind, Arche> = {
-  bolt: 'proj', snipe: 'proj', antiair: 'proj', split: 'proj', mark: 'proj', shred: 'proj', bite: 'proj', weaken: 'proj', fortune: 'proj', stack: 'proj', mimic: 'proj', random: 'proj',
-  guard: 'orbit', barrier: 'orbit', roll: 'orbit', aura: 'orbit', haste: 'orbit',
-  quake: 'pulse', sweep: 'pulse', fear: 'pulse', sleep: 'pulse', heal: 'pulse', wind: 'pulse',
+  bolt: 'proj', snipe: 'proj', antiair: 'strike', split: 'proj', mark: 'strike', shred: 'strike', bite: 'strike', weaken: 'cone', fortune: 'proj', stack: 'proj', mimic: 'proj', random: 'proj',
+  guard: 'orbit', barrier: 'orbit', roll: 'proj', aura: 'proj', haste: 'orbit',
+  quake: 'pulse', sweep: 'pulse', fear: 'pulse', sleep: 'pulse', heal: 'pulse', wind: 'cone',
   frost: 'field', burn: 'field', mine: 'field', drop: 'lob', pop: 'field',
   beam: 'beam', chain: 'chain',
-  lob: 'lob', slam: 'lob', vortex: 'lob', pounce: 'lob', dash: 'lob',
+  lob: 'lob', slam: 'lob', vortex: 'lob', pounce: 'strike', dash: 'strike',
   boomerang: 'boom', spray: 'cone', summon: 'summon',
 };
 /** 진화: 스킬 Lv.8 + 짝 능력을 가지면 다음 보물 상자에서 진화 */
@@ -56,9 +56,11 @@ const EVO: Record<Arche, { pas: string; name: string; desc: string }> = {
   boom: { pas: 'speed', name: '쌍', desc: '부메랑 2개 더, 피해 ×1.6' },
   cone: { pas: 'haste', name: '폭포', desc: '부채꼴이 넓고 촘촘하게' },
   summon: { pas: 'hp', name: '대가족', desc: '새끼 고양이 2마리 더, 피해 ×1.6' },
+  strike: { pas: 'power', name: '맹공', desc: '한 번에 2마리 더, 피해 ×1.6' },
 };
-const evoReady = (p: Pal) => !p.evo && p.lv >= S.maxLv && (pas[EVO[ARCHE[p.cat.weapon.kind]].pas] ?? 0) > 0;
-const skillName = (p: Pal) => (p.evo ? `${EVO[ARCHE[p.cat.weapon.kind]].name} ` : '') + p.cat.skillName;
+const AR = (c: CatDef): Arche => (c.weapon.fx === 'claws' ? 'strike' : ARCHE[c.weapon.kind]);
+const evoReady = (p: Pal) => !p.evo && p.lv >= S.maxLv && (pas[EVO[AR(p.cat)].pas] ?? 0) > 0;
+const skillName = (p: Pal) => (p.evo ? `${EVO[AR(p.cat)].name} ` : '') + p.cat.skillName;
 /** 속성: 스킬 트리(Lv.5)나 속성 아이템으로 붙는다 */
 type Elem = 'fire' | 'poison' | 'ice' | 'zap';
 const ELS: Elem[] = ['fire', 'poison', 'ice', 'zap'];
@@ -80,6 +82,7 @@ const BR: Record<Arche, { a: [string, string]; b: [string, string] }> = {
   boom: { a: ['여러 개', '부메랑 +2'], b: ['큰 부메랑', '크기·피해 +40%'] },
   cone: { a: ['넓게', '탄 +2, 더 넓게'], b: ['멀리', '사거리·피해 +40%'] },
   summon: { a: ['대가족', '새끼 고양이 +2'], b: ['든든한 새끼', '새끼 피해 +40%'] },
+  strike: { a: ['연속 공격', '한 번에 2마리 더 (피해 -10%)'], b: ['급소 노리기', '피해·범위 +40%'] },
 };
 const needTree = (p: Pal) => (p.lv >= 3 && !p.br) || (p.lv >= 5 && !p.el);
 
@@ -119,7 +122,7 @@ const goalKills = (st: Stage) => Math.round(st.len * 2);
 const ARCHE_DESC: Record<Arche, string> = {
   proj: '가까운 적에게 날린다', orbit: '내 주위를 빙글빙글 돈다', pulse: '주위로 충격파를 퍼뜨린다', field: '바닥에 장판을 깐다',
   beam: '한 줄로 광선을 쏜다', chain: '적 사이를 튀는 번개', lob: '멀리 있는 적에게 폭탄을 떨어뜨린다', boom: '갔다가 돌아오는 부메랑',
-  cone: '앞으로 부채꼴로 흩뿌린다', summon: '새끼 고양이가 적을 쫓아간다',
+  cone: '앞으로 부채꼴로 흩뿌린다', summon: '새끼 고양이가 적을 쫓아간다', strike: '가까이 붙어 직접 할퀴고 때린다',
 };
 /** 스킬 모양 → 이펙트 그림 */
 const FX_IMG: Record<string, string> = {
@@ -132,7 +135,7 @@ const FX_IMG: Record<string, string> = {
 const fxImg = (c: CatDef) => getWorld(`fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`);
 
 // ── 상태 ──
-interface Mob extends Enemy { burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; dotAcc?: number; final?: boolean; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number> }
+interface Mob extends Enemy { burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; dotAcc?: number; final?: boolean; patT?: number; tele?: { a: number; t: number }; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number> }
 interface Hazard { x: number; y: number; r: number; t: number; delay: number; dmg?: number }
 interface EShot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; img: string; size: number; web?: boolean; rot: number }
 interface Lane { x: number; y: number; a: number; w: number; t: number }
@@ -147,7 +150,7 @@ interface Gem { x: number; y: number; v: number; pull: boolean; kind: 'xp' | 'he
 interface Pop { img?: HTMLImageElement | null; name: string; x: number; y: number; t: number; life: number; size: number; grow: number; follow?: boolean; rise?: number }
 interface Spark { x: number; y: number; vx: number; vy: number; t: number; life: number; color: string; size: number }
 interface Float { x: number; y: number; text: string; t: number; color: string; size: number }
-interface Card { kind: 'new' | 'up' | 'passive' | 'heal' | 'tree'; id: string; title: string; desc: string; tag: string; color: string }
+interface Card { kind: 'new' | 'up' | 'passive' | 'heal' | 'tree' | 'path'; id: string; title: string; desc: string; tag: string; color: string }
 
 const PASSIVES: Record<string, { name: string; desc: string; icon: string; max: number }> = {
   speed: { name: '날렵한 발', desc: '이동 속도 +10%', icon: '👟', max: 5 },
@@ -163,6 +166,12 @@ let leader = 'cheese';
 let dashT = 0, dashCd = 0, dashDx = 1, dashDy = 0, ult = 0, combo = 0, comboT = 0, comboBest = 0;
 const ULT_NEED = 90, DASH_CD = 2.2;
 const runStat: Record<string, number> = {};
+/** 판 규칙 배율 (오늘의 도전·갈림길) */
+const MOD0 = { hp: 1, spawn: 1, dmg: 1, xp: 1, gold: 1, hpMax: 1, solo: false, spd: 1, cd: 1, coin: 1 };
+const mod = { ...MOD0 };
+let stopT = 0, lastStop = 0, flashT = 0, nextQuest = 55, nextPath = Infinity, pathMode = false, synKeys = '';
+let quest: { kind: 'kill' | 'nohit' | 'combo'; goal: number; base: number; life: number; max: number } | null = null;
+const isDaily = () => stage.id === 'daily';
 let state: 'lobby' | 'play' | 'pick' | 'pause' | 'over' | 'chest' = 'lobby';
 let t = 0, kills = 0, level = 1, xp = 0, uid = 1;
 let px = 0, py = 0, hp = 100, hpMax = 100, face = 1, hurtT = 0, walkT = 0, moving = false;
@@ -194,14 +203,14 @@ const META_UP: Record<string, { name: string; icon: string; desc: string; max: n
   revive: { name: '아홉 목숨', icon: '💖', desc: '쓰러지면 한 번 다시 일어나요', max: 1, cost: 250 },
 };
 type Prog = { key: string; s: Record<string, number>; got: string[] };
-type Meta = { coins: number; up: Record<string, number>; st: Record<string, number>; seen?: boolean; cats?: string[]; dex?: Record<string, number>; dexTotal?: number; day?: Prog; week?: Prog; lead?: string; diff?: number; runs?: number };
+type Meta = { coins: number; up: Record<string, number>; st: Record<string, number>; seen?: boolean; cats?: string[]; dex?: Record<string, number>; dexTotal?: number; day?: Prog; week?: Prog; daily?: { key: string; best: number; n: number }; lead?: string; diff?: number; runs?: number };
 function loadMeta(): Meta { try { const m = JSON.parse(localStorage.getItem('nyang-surv-meta') ?? '') as Meta; if (m && typeof m.coins === 'number') return { ...m, up: m.up ?? {}, st: m.st ?? {} }; } catch { /* 처음 */ } return { coins: 0, up: {}, st: {} }; }
 const meta = loadMeta();
 const saveMeta = () => { try { localStorage.setItem('nyang-surv-meta', JSON.stringify(meta)); } catch { /* 저장 불가 */ } };
 const mu = (k: string) => meta.up[k] ?? 0;
 
 const P = {
-  speed: () => S.playerSpeed * (1 + 0.1 * (pas.speed ?? 0) + 0.04 * mu('speed')) * (webT > 0 ? 0.5 : 1),
+  speed: () => S.playerSpeed * (1 + 0.1 * (pas.speed ?? 0) + 0.04 * mu('speed')) * (webT > 0 ? 0.5 : 1) * mod.spd,
   magnet: () => S.pickup * (1 + 0.35 * (pas.magnet ?? 0) + 0.12 * mu('magnet')),
   dmg: () => 1 + 0.12 * (pas.power ?? 0) + 0.06 * mu('power'),
   cd: () => Math.pow(0.93, pas.haste ?? 0),
@@ -293,6 +302,7 @@ function moveDir(): { x: number; y: number } {
     for (const m of mobs) { if (m.dead || m.flee) continue; const dx = px - m.x, dy = py - m.y, d2 = dx * dx + dy * dy; if (d2 < 220 * 220) { ax += (dx / d2) * 900 * (m.boss ? 4 : 1); ay += (dy / d2) * 900 * (m.boss ? 4 : 1); } }
     for (const e of eshots) { const dx = px - e.x, dy = py - e.y, d = Math.hypot(dx, dy) || 1; if (d < 90) { ax += (dx / d) * 4; ay += (dy / d) * 4; } }
     for (const h of hazards) { const dx = px - h.x, dy = py - h.y, d = Math.hypot(dx, dy) || 1; if (d < h.r + 30) { ax += (dx / d) * 8; ay += (dy / d) * 8; } }
+    for (const m of mobs) if (m.tele) { const ca = Math.cos(m.tele.a), sa = Math.sin(m.tele.a), rx = px - m.x, ry = py - m.y, al = rx * ca + ry * sa, pp = -rx * sa + ry * ca; if (al > -20 && al < 560 && Math.abs(pp) < 90) { const sg = pp >= 0 ? 1 : -1; ax += -sa * sg * 12; ay += ca * sg * 12; } }
     let g: Gem | null = null, gd = 1e9;
     for (const o of gems) { const d = Math.hypot(o.x - px, o.y - py); if (d < gd) { gd = d; g = o; } }
     if (g) { ax += ((g.x - px) / gd) * 1.2; ay += ((g.y - py) / gd) * 1.2; }
@@ -308,22 +318,27 @@ function moveDir(): { x: number; y: number } {
 
 // ── 시작 ──
 function newPal(c: CatDef): Pal { sImg(`front-b/${c.id}`); return { cat: c, lv: 1, cd: 0.5 + Math.random() * 0.5, x: px, y: py + 30, face: 1, swing: 0, ang: Math.random() * 6, kills: 0 }; }
-function start(id: string): void {
-  leader = id;
-  stage = allStages()[stageSel] ?? STAGES[0];
+function start(id: string, st?: Stage): void {
+  if (!st) leader = id;
+  stage = st ?? allStages()[stageSel] ?? STAGES[0];
   bossAt = isEndless() ? S.bossAt : S.bossAt.filter((b) => b < stage.len - 40);
   buffEl = null; buffT = 0; clearT = 0; finalOut = false; treeMode = false;
-  runDiff = diffOpen(stage, diffSel) ? diffSel : 1;
+  runDiff = st ? 1 : diffOpen(stage, diffSel) ? diffSel : 1;
+  Object.assign(mod, MOD0); if (st) Object.assign(mod, dailyInfo().rule.m);
+  stopT = 0; flashT = 0; quest = null; nextQuest = 55; pathMode = false; synKeys = '';
+  nextPath = isEndless() ? 300 : Math.round(stage.len * 0.5);
   dashT = 0; dashCd = 0; ult = 0; combo = 0; comboT = 0; comboBest = 0;
   for (const k of Object.keys(runStat)) delete runStat[k];
   t = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0;
   pas = {};
-  hpMax = S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp'); hp = hpMax;
+  hpMax = Math.round((S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp')) * mod.hpMax); hp = hpMax;
   rerolls = 2 + mu('luck'); banishes = 1 + mu('luck'); banMode = false; banned.clear(); revives = mu('revive'); runCoins = 0; chest = null;
   team = [newPal(CAT_BY_ID[id])];
   mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; gems = []; sparks = []; floats = []; pops = []; shieldT = 0;
   cards = []; pendingLv = 0; spawnAcc = 0; nextRing = S.eventFirst; hazards = []; lanes = []; rushT = 0; lastEvent = ''; eshots = []; webT = 0; shake = 0; nextGold = S.goldEvery; bossIdx = 0; result = null;
+  nextGold = S.goldEvery * mod.gold;
   banner = { text: isEndless() ? `🐾 ${CAT_BY_ID[id].name} 출동! 15분을 버텨요` : `🐾 ${stage.name} 탈환 작전! ${stage.len / 60}분 버티면 방의 주인이 나와요`, t: 3.2 };
+  if (st) banner = { text: `📅 오늘의 도전 · ${dailyInfo().rule.name}`, t: 3.2 };
   const dbg = new URLSearchParams(location.search).get('t');
   if (dbg) t = +dbg;
   lobby.hidden = true; canvas.hidden = false;
@@ -357,7 +372,7 @@ const BOSSES: EnemyKind[] = (Object.values(ENEMIES) as EnemyDef[]).filter((d) =>
 
 function spawnMob(kind: EnemyKind, x: number, y: number, mul = 1): Mob {
   const def = ENEMIES[kind];
-  const h = def.hp * hpMul(tE()) * sk() * mul;
+  const h = def.hp * hpMul(tE()) * sk() * mul * mod.hp;
   const m: Mob = {
     uid: uid++, def, x, y, baseX: x, hp: h, maxHp: h, atk: def.atk * atkMul(tE()) * DIFF[runDiff].atk, atkTimer: 0, attacking: false,
     slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0, animT: Math.random() * 10, dead: false, deathT: 0,
@@ -375,7 +390,7 @@ function edgePoint(extra = 40): { x: number; y: number } {
 function spawner(dt: number): void {
   const alive = mobs.length;
   rushT = Math.max(0, rushT - dt);
-  spawnAcc += Math.min(S.spawnMax, S.spawnBase + tE() * S.spawnGrow) * sk() * (rushT > 0 ? 2.6 : 1) * dt;
+  spawnAcc += Math.min(S.spawnMax, S.spawnBase + tE() * S.spawnGrow) * sk() * mod.spawn * (rushT > 0 ? 2.6 : 1) * dt;
   const kinds = pool();
   while (spawnAcc >= 1) {
     spawnAcc -= 1;
@@ -396,7 +411,7 @@ function spawner(dt: number): void {
   }
   // 황금 쥐: 도망 다니는 보물
   if (t >= nextGold) {
-    nextGold += S.goldEvery;
+    nextGold += S.goldEvery * mod.gold;
     const p = edgePoint(-60);
     const g = spawnMob('goldmouse', p.x, p.y, 1.2);
     g.flee = true;
@@ -495,13 +510,13 @@ function crisis(ev: string, kinds: EnemyKind[]): void {
 function elsOf(p: Pal): Elem[] { const a: Elem[] = []; if (p.el) a.push(p.el); if (buffT > 0 && buffEl && buffEl !== p.el) a.push(buffEl); return a; }
 function applyEl(m: Mob, dmg: number, p: Pal): void {
   for (const e of elsOf(p)) {
-    if (e === 'fire') { m.burnT = 3; m.burnD = Math.max(m.burnD ?? 0, dmg * 0.4); }
-    else if (e === 'poison') { m.psnT = 5; m.psnD = Math.min(dmg * 1.5, (m.psnD ?? 0) + dmg * 0.18); m.slowT = Math.max(m.slowT, 1); m.slowAmt = Math.max(m.slowAmt, 0.2); }
+    if (e === 'fire') { m.burnT = 3; m.burnD = Math.max(m.burnD ?? 0, dmg * (synEl('fire') ? 0.65 : 0.4)); }
+    else if (e === 'poison') { m.psnT = 5; m.psnD = Math.min(dmg * 1.5, (m.psnD ?? 0) + dmg * (synEl('poison') ? 0.27 : 0.18)); m.slowT = Math.max(m.slowT, 1); m.slowAmt = Math.max(m.slowAmt, synEl('poison') ? 0.35 : 0.2); }
     else if (e === 'ice') {
       m.slowT = Math.max(m.slowT, 2); m.slowAmt = Math.max(m.slowAmt, 0.45);
       m.iceN = (m.iceN ?? 0) + 1;
-      if (m.iceN >= 6) { m.iceN = 0; if (!m.boss) { m.stunT = Math.max(m.stunT, 1.3); m.frz = 1.3; } }
-    } else if (e === 'zap' && Math.random() < 0.3) {
+      if (m.iceN >= (synEl('ice') ? 4 : 6)) { m.iceN = 0; if (!m.boss) { m.stunT = Math.max(m.stunT, 1.3); m.frz = 1.3; } }
+    } else if (e === 'zap' && Math.random() < (synEl('zap') ? 0.55 : 0.3)) {
       const o = nearest(m.x, m.y, 170, new Set([m.uid]));
       if (o) { bolts.push({ pts: [{ x: m.x, y: m.y - 10 }, { x: o.x, y: o.y - 10 }], t: 0, color: '#9fe8ff' }); hurtMob(o, dmg * 0.6, p, 0, m.x, m.y, '#bff2ff'); }
     }
@@ -509,13 +524,13 @@ function applyEl(m: Mob, dmg: number, p: Pal): void {
 }
 function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fromY = py, dot = ''): void {
   if (m.dead) return;
-  const d = dmg * P.dmg() * (1 - (m.def.armor ?? 0) * 0.5);
+  const d = dmg * P.dmg() * mod.dmg * (1 - (m.def.armor ?? 0) * 0.5);
   m.hp -= d;
   m.hitFlash = 0.1;
-  if (d > 120) pop('fx-crit', m.x, m.y - m.def.size * 0.5, 46, 0.3, 0.4);
+  if (d > 120) { pop('fx-crit', m.x, m.y - m.def.size * 0.5, 56, 0.3, 0.4); if (stopT <= 0 && t - lastStop > 0.4) { stopT = 0.03; lastStop = t; } }
   else if (Math.random() < 0.12) pop('fx-hit', m.x, m.y - m.def.size * 0.5, 26, 0.22, 0.3);
   if (knock && !m.boss) { const a = Math.atan2(m.y - fromY, m.x - fromX); m.x += Math.cos(a) * knock; m.y += Math.sin(a) * knock; }
-  if (floats.length < 50 && (d > 40 || Math.random() < 0.35)) floats.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y - m.def.size, text: `${Math.round(d)}`, t: 0, color: dot || (d > 120 ? '#ffd84d' : '#fff'), size: d > 120 ? 16 : 12 });
+  if (floats.length < 50 && (d > 40 || Math.random() < 0.35)) floats.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y - m.def.size, text: `${Math.round(d)}`, t: 0, color: dot || (d > 120 ? '#ffd84d' : '#fff'), size: d > 120 ? 20 : 12 });
   if (!dot) sound.play('hit');
   if (!dot && by) applyEl(m, dmg, by);
   if (m.hp <= 0) {
@@ -529,13 +544,14 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
     if (!dex[m.def.id] && !m.def.boss) { floats.push({ x: m.x, y: m.y - 40, text: `📖 새 몬스터! ${m.def.name}`, t: 0, color: '#9fe8ff', size: 15 }); }
     dex[m.def.id] = (dex[m.def.id] ?? 0) + 1;
     meta.dexTotal = (meta.dexTotal ?? 0) + 1;
-    if (m.boss) runStat.bosses = (runStat.bosses ?? 0) + 1;
+    if (m.boss) { runStat.bosses = (runStat.bosses ?? 0) + 1; stopT = m.final ? 0.3 : 0.18; flashT = 0.25; shake = Math.max(shake, 12); }
+    else if (m.champ) { stopT = 0.09; shake = Math.max(shake, 6); sound.play('boom'); }
     sound.play('kill');
     if (m.boss) { pop('fx-reward', m.x, m.y, 220, 1, 0.5); pop('fx-shock', m.x, m.y, 260, 0.6, 0.8); }
     if (m.final) { clearT = 1.8; banner = { text: `🏆 ${stage.name}을(를) 되찾았어요!`, t: 3 }; sound.play('win'); }
     if ((m.boss && !m.final) || m.champ) gems.push({ x: m.x - 20, y: m.y, v: 0, pull: false, kind: ELS[Math.floor(Math.random() * 4)] });
-    else if (Math.random() < 0.35) pop('fx-poof', m.x, m.y - m.def.size * 0.4, Math.max(30, m.def.size * 1.6), 0.4, 0.4, false, 30);
-    for (let i = 0; i < 5; i++) sparks.push({ x: m.x, y: m.y, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, t: 0, life: 0.4, color: m.def.color, size: 3 + Math.random() * 3 });
+    else if (Math.random() < 0.6) pop('fx-poof', m.x, m.y - m.def.size * 0.4, Math.max(30, m.def.size * 1.6), 0.4, 0.4, false, 30);
+    for (let i = 0; i < 8; i++) sparks.push({ x: m.x, y: m.y, vx: (Math.random() - 0.5) * 300, vy: (Math.random() - 0.5) * 300, t: 0, life: 0.5, color: m.def.color, size: 3 + Math.random() * 3 });
     if (m.boss || m.flee || m.champ) gems.push({ x: m.x, y: m.y, v: 0, pull: false, kind: 'chest' });
     if (m.champ) for (let i = 0; i < 6; i++) gems.push({ x: m.x + (Math.random() - 0.5) * 60, y: m.y + (Math.random() - 0.5) * 60, v: 6, pull: false, kind: 'xp' });
     if (m.boss) for (let i = 0; i < 14; i++) gems.push({ x: m.x + (Math.random() - 0.5) * 80, y: m.y + (Math.random() - 0.5) * 80, v: 6, pull: false, kind: 'xp' });
@@ -601,11 +617,28 @@ function updateMobs(dt: number): void {
     const slow = m.slowT > 0 ? 1 - m.slowAmt : 1;
     const dx = px - m.x, dy = py - m.y, d = Math.hypot(dx, dy) || 1;
     const sp = Math.min(135, Math.max(42, m.def.speed * 1.3)) * (1 + Math.min(0.25, t / 2000)) * slow * (m.boss ? 1.25 : 1) * (m.champ ? 0.85 : 1);
+    if ((m.boss || m.champ) && !m.flee && !m.rushv) {
+      if (m.tele) {
+        m.tele.t -= dt; m.attacking = true;
+        if (m.tele.t <= 0) { const v = m.boss ? 600 : 480; m.rushv = { vx: Math.cos(m.tele.a) * v, vy: Math.sin(m.tele.a) * v, life: 0.85 }; m.tele = undefined; sound.play('boom'); shake = Math.max(shake, 5); }
+        continue;
+      }
+      m.patT = (m.patT ?? (m.boss ? 3 : 5)) - dt;
+      if (m.patT <= 0 && d < 620) {
+        m.patT = (m.boss ? 4.2 : 7) + Math.random() * 2;
+        if (m.boss && Math.random() < 0.45) {
+          // 내리찍기: 내 발밑과 주변에 빨간 원 → 잠시 뒤 쾅
+          const n = m.final ? 5 : 3;
+          for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, rd = i === 0 ? 0 : 70 + Math.random() * 90; hazards.push({ x: px + Math.cos(a) * rd, y: py + Math.sin(a) * rd, r: 62, t: 0, delay: 1.05 + i * 0.12, dmg: Math.max(8, m.atk * 0.9) }); }
+          banner = { text: `⚠️ ${m.def.name}의 내리찍기! 빨간 원을 피해요`, t: 1.2 };
+        } else m.tele = { a: Math.atan2(dy, dx), t: 0.9 };
+      }
+    }
     if (m.rushv) {
       m.x += m.rushv.vx * dt; m.y += m.rushv.vy * dt; m.vx = m.rushv.vx;
       m.rushv.life -= dt;
       if (Math.hypot(px - m.x, py - m.y) < m.def.size * 0.8 + 20) { m.touch -= dt; if (m.touch <= 0) { m.touch = 0.5; dmgSrc = 'charge'; hurtPlayer(Math.max(4, m.atk * 0.9)); dmgSrc = 'melee'; } }
-      if (m.rushv.life <= 0) { m.rushv = undefined; if (Math.hypot(px - m.x, py - m.y) > Math.hypot(VW, VH) * 0.6) { m.dead = true; m.deathT = 0.45; } }
+      if (m.rushv.life <= 0) { m.rushv = undefined; if (!m.boss && !m.champ && Math.hypot(px - m.x, py - m.y) > Math.hypot(VW, VH) * 0.6) { m.dead = true; m.deathT = 0.45; } }
       continue;
     }
     if (m.flee) {
@@ -651,6 +684,8 @@ function hurtPlayer(d: number): void {
   dmgLog[dmgSrc] = (dmgLog[dmgSrc] ?? 0) + d;
   if (combo >= 20) floats.push({ x: px, y: py - 70, text: `콤보 끊김 (${combo})`, t: 0, color: '#ff8a8a', size: 14 });
   combo = 0;
+  if (quest && quest.kind === 'nohit') questEnd(false);
+  if (d >= 15) stopT = Math.max(stopT, 0.05);
   hp -= d;
   shake = Math.max(shake, Math.min(7, 2 + d / 6));
   hurtT = 0.25;
@@ -672,12 +707,13 @@ const orbitN = (p: Pal) => 2 + Math.floor(p.lv / 3) + (p.evo ? 2 : 0) + (p.br ==
 const stat = (p: Pal) => {
   const b = p.cat.weapon.base;
   const lvM = 1 + 0.38 * (p.lv - 1);
-  const e = p.evo ? 1 : 0, ar = ARCHE[p.cat.weapon.kind];
+  const e = p.evo ? 1 : 0, ar = AR(p.cat);
   const A = p.br === 'a' ? 1 : 0, B = p.br === 'b' ? 1 : 0;
   const nA = A && ar !== 'pulse' && ar !== 'beam' && ar !== 'chain' && ar !== 'orbit' ? 2 : 0;
+  const sy = synAr(ar), sm = sy >= 3 ? 1.3 : sy >= 2 ? 1.15 : 1;
   return {
-    dmg: p.cat.atk * Math.max(0.6, Math.min(3, b.dmg || 1)) * lvM * (1 + 0.6 * e) * (1 - 0.1 * A) * (1 + 0.4 * B),
-    every: Math.min(2.2, Math.max(0.4, b.interval || 1)) * 0.86 * Math.pow(0.94, p.lv - 1) * P.cd() * (1 - 0.2 * e) * (ar === 'pulse' && A ? 0.65 : 1),
+    dmg: p.cat.atk * Math.max(0.6, Math.min(3, b.dmg || 1)) * lvM * (1 + 0.6 * e) * (1 - 0.1 * A) * (1 + 0.4 * B) * sm * (mod.solo ? 2.5 : 1),
+    every: Math.min(2.2, Math.max(0.4, b.interval || 1)) * 0.86 * Math.pow(0.94, p.lv - 1) * P.cd() * (1 - 0.2 * e) * (ar === 'pulse' && A ? 0.65 : 1) * (sy >= 3 ? 0.9 : 1) * mod.cd,
     n: (b.count ?? 1) + Math.floor(p.lv / 4) + 2 * e + nA,
     area: P.area() * (1 + 0.06 * (p.lv - 1)) * (1 + 0.3 * e) * (1 + 0.4 * B),
   };
@@ -695,7 +731,7 @@ function inRange(x: number, y: number, r: number): Mob[] { return mobs.filter((m
 
 function fire(p: Pal): boolean {
   const s = stat(p);
-  const a = ARCHE[p.cat.weapon.kind];
+  const a = AR(p.cat);
   const col = p.cat.weapon.color;
   const kind = p.cat.weapon.kind;
   switch (a) {
@@ -784,9 +820,9 @@ function fire(p: Pal): boolean {
       if (!cand.length) return false;
       for (let i = 0; i < s.n; i++) {
         const tg = cand[Math.floor(Math.random() * cand.length)];
-        const fall = kind === 'drop';
+        const fall = kind === 'drop' || kind === 'slam';
         const ox = fall ? (Math.random() - 0.5) * 60 : 0, oy = fall ? (Math.random() - 0.5) * 60 : 0;
-        drops.push({ x: p.x, y: p.y - 20, x2: tg.x + ox, y2: tg.y + oy, t: -i * 0.12, r: (fall ? 60 : 72) * s.area, dmg: s.dmg * 1.7, owner: p, fall, item: fall ? ['decor-plant', 'decor-tulip', 'fx-bowl'][Math.floor(Math.random() * 3)] : undefined });
+        drops.push({ x: p.x, y: p.y - 20, x2: tg.x + ox, y2: tg.y + oy, t: -i * 0.12, r: (fall ? 60 : 72) * s.area, dmg: s.dmg * 1.7, owner: p, fall, item: kind === 'drop' ? ['decor-plant', 'decor-tulip', 'fx-bowl'][Math.floor(Math.random() * 3)] : undefined });
       }
       return true;
     }
@@ -811,6 +847,51 @@ function fire(p: Pal): boolean {
       sound.play('splash');
       return true;
     }
+    case 'strike': {
+      const fi = fxImg(p.cat), claw = getWorld('fx-claw');
+      const melee = kind === 'shred' || p.cat.weapon.fx === 'claws';
+      const range = melee ? 150 : kind === 'dash' ? 340 : kind === 'pounce' ? 300 : 320;
+      const cand = inRange(p.x, p.y, range);
+      if (!cand.length) return false;
+      const dist = (m: Mob) => Math.hypot(m.x - p.x, m.y - p.y);
+      if (kind === 'bite' || kind === 'mark') cand.sort((a, b) => b.hp - a.hp);
+      else if (kind === 'antiair') cand.sort((a, b) => (b.def.flying ? 1 : 0) - (a.def.flying ? 1 : 0) || dist(a) - dist(b));
+      else cand.sort((a, b) => dist(a) - dist(b));
+      const n = Math.min(cand.length, kind === 'dash' ? Math.max(1, Math.ceil(s.n / 2)) : s.n);
+      for (let i = 0; i < n; i++) {
+        const m = cand[i];
+        if (kind === 'dash') {
+          // 우다다: 적까지 달려가며 지나간 줄을 할퀸다
+          const ang = Math.atan2(m.y - p.y, m.x - p.x), len = dist(m) + 70, w = 40 * s.area, cx = Math.cos(ang), cy = Math.sin(ang);
+          for (const o of mobs) {
+            if (o.dead) continue;
+            const rx = o.x - p.x, ry = o.y - p.y, al = rx * cx + ry * cy;
+            if (al > -10 && al < len && Math.abs(-rx * cy + ry * cx) < w + o.def.size * 0.4) hurtMob(o, s.dmg * 1.1, p, 22, p.x, p.y);
+          }
+          for (let k = 40; k < len; k += 46) pops.push({ img: claw ?? fi, name: '', x: p.x + cx * k, y: p.y + cy * k - 10, t: 0, life: 0.22 + k / 1600, size: 40 * s.area, grow: 0.2 });
+          for (let k = 0; k < 6; k++) sparks.push({ x: p.x + cx * k * 30, y: p.y + cy * k * 30, vx: cx * 160, vy: cy * 160, t: 0, life: 0.3, color: '#ffffff', size: 3 });
+          pops.push({ img: getWorld('fx-pounce'), name: '', x: m.x, y: m.y - 20, t: 0, life: 0.35, size: 64, grow: 0.15 });
+        } else if (kind === 'pounce') {
+          // 사냥 본능: 덮쳐서 주변을 할퀸다, 약한 적은 바로 처치
+          const r = 70 * s.area;
+          for (const o of inRange(m.x, m.y, r)) hurtMob(o, o.hp < o.maxHp * 0.15 && !o.boss ? o.hp / Math.max(0.01, P.dmg() * mod.dmg) + 1 : s.dmg * 1.4, p, 18, m.x, m.y);
+          pops.push({ img: fi, name: '', x: m.x, y: m.y - 24, t: 0, life: 0.4, size: 72 * s.area, grow: 0.1 });
+          if (claw) { pops.push({ img: claw, name: '', x: m.x - 16, y: m.y - 8, t: 0, life: 0.3, size: 52 * s.area, grow: 0.25 }, { img: claw, name: '', x: m.x + 16, y: m.y - 4, t: 0, life: 0.34, size: 52 * s.area, grow: 0.25 }); }
+        } else {
+          let d = s.dmg * 1.25;
+          if (kind === 'bite') d += Math.min(m.maxHp * 0.04, s.dmg * 3);
+          if (kind === 'antiair' && m.def.flying) d *= 3;
+          if (kind === 'shred') d *= (m.def.armor ?? 0) > 0 ? 1.5 : 1;
+          if (melee) { const r = 46 * s.area; for (const o of inRange(m.x, m.y, r)) hurtMob(o, o === m ? d : d * 0.5, p, 14, p.x, p.y); }
+          else hurtMob(m, d, p, 14, p.x, p.y);
+          // 스킬 그림이 적에게 직접 꽂힌다
+          pops.push({ img: fi, name: '', x: m.x, y: m.y - m.def.size * 0.5, t: 0, life: 0.3, size: (melee ? 46 : 58) * s.area, grow: 0.3 });
+          if (melee && claw && fi !== claw) pops.push({ img: claw, name: '', x: m.x + 6, y: m.y - m.def.size * 0.5, t: 0, life: 0.26, size: 44 * s.area, grow: 0.3 });
+        }
+      }
+      sound.play(kind === 'bite' ? 'thud' : 'hit');
+      return true;
+    }
     case 'summon': {
       if (!nearest(p.x, p.y, 500)) return false;
       for (let i = 0; i < s.n; i++) shots.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 5, dmg: s.dmg * 0.9, pierce: 3 + Math.floor(p.lv / 3), hit: new Set(), owner: p, r: 16, kind: 'kit', t: 0, knock: 8 });
@@ -832,7 +913,7 @@ function updatePals(dt: number): void {
   for (const p of team) {
     p.swing = Math.max(0, p.swing - dt * 3);
     const s = stat(p);
-    if (ARCHE[p.cat.weapon.kind] === 'orbit') {
+    if (AR(p.cat) === 'orbit') {
       p.ang += dt * 3.2;
       const n = orbitN(p), r = 66 * s.area;
       for (let i = 0; i < n; i++) {
@@ -1023,7 +1104,7 @@ function doDash(): void {
 }
 function doUlt(): void {
   if (state !== 'play' || ult < ULT_NEED) return;
-  ult = 0;
+  ult = 0; stopT = 0.12; flashT = 0.3;
   const paw = getWorld('fx-bigpaw');
   for (let i = 0; i < 7; i++) pops.push({ img: paw, name: '', x: px + (Math.random() - 0.5) * VW * 0.8, y: py + (Math.random() - 0.5) * VH * 0.7, t: 0, life: 0.45 + i * 0.07, size: 150, grow: 0.3 });
   const pw = (220 + tE() * 2.4) * (1 + level * 0.03);
@@ -1034,6 +1115,91 @@ function doUlt(): void {
   pop('fx-shock', px, py, Math.max(VW, VH) * 1.2, 0.6, 0.3);
   banner = { text: '🐾 냥냥 대폭발!', t: 1.6 };
   sound.play('boom');
+}
+// ── 시너지 ──
+const SYN_NAME: Record<Arche, string> = { proj: '연사', orbit: '빙글', pulse: '충격파', field: '장판', beam: '광선', chain: '번개 사슬', lob: '폭격', boom: '부메랑', cone: '부채꼴', summon: '새끼냥', strike: '근접' };
+const EL_SYN: Record<Elem, string> = { fire: '🔥 불바다: 화상 +60%', poison: '☠️ 맹독: 독 +50% · 더 느리게', ice: '❄️ 얼음왕국: 4번이면 꽁꽁', zap: '⚡ 번개폭풍: 튈 확률 55%' };
+function synAr(ar: Arche): number { let n = 0; for (const p of team) if (AR(p.cat) === ar) n++; return n; }
+function synEl(e: Elem): boolean { let n = 0; for (const p of team) if (p.el === e) n++; return n >= 2; }
+function synList(): { key: string; text: string; color: string }[] {
+  const out: { key: string; text: string; color: string }[] = [];
+  for (const ar of new Set(team.map((p) => AR(p.cat)))) {
+    const n = synAr(ar);
+    if (n >= 2) out.push({ key: `${ar}${n >= 3 ? 3 : 2}`, text: `🔗 ${SYN_NAME[ar]} ×${n}: 피해 +${n >= 3 ? 30 : 15}%${n >= 3 ? ' · 간격 -10%' : ''}`, color: '#9dff8a' });
+  }
+  for (const e of ELS) if (synEl(e)) out.push({ key: e, text: EL_SYN[e], color: EL[e].color });
+  return out;
+}
+// ── 돌발 미션 ──
+const questVal = () => (!quest ? 0 : quest.kind === 'kill' ? kills - quest.base : quest.kind === 'combo' ? combo : quest.max - quest.life);
+const questText = () => (!quest ? '' : quest.kind === 'kill' ? `${quest.max}초 안에 쥐 ${quest.goal}마리!` : quest.kind === 'combo' ? `${quest.max}초 안에 콤보 ${quest.goal}!` : `${quest.max}초 동안 한 대도 안 맞기!`);
+function questEnd(ok: boolean): void {
+  if (!quest) return;
+  if (ok) {
+    gems.push({ x: px + 50, y: py - 10, v: 0, pull: false, kind: 'chest' });
+    runCoins += 10; runStat.quests = (runStat.quests ?? 0) + 1;
+    banner = { text: '🎯 돌발 미션 성공! 보물 상자 등장', t: 2 }; sound.play('gacha');
+  } else { banner = { text: '😿 돌발 미션 실패…', t: 1.4 }; sound.play('click'); }
+  quest = null; nextQuest = t + 60 + Math.random() * 25;
+}
+// ── 갈림길 ──
+const PATHS: Record<string, { title: string; desc: string; color: string }> = {
+  greed: { title: '💰 욕심쟁이 길', desc: '쥐가 40% 더 몰려와요. 대신 경험치 +50%, 코인 +50%', color: '#ffb800' },
+  rest: { title: '🍥 고양이 쉼터', desc: '체력을 전부 회복하고 최대 체력 +30', color: '#ff8ab4' },
+  forge: { title: '⚒️ 발톱 대장간', desc: '모든 고양이 스킬 레벨 +1', color: '#7dd36b' },
+  treasure: { title: '🎁 보물 창고', desc: '보물 상자 2개를 바로 받아요', color: '#b06bff' },
+  rush: { title: '⚡ 질주의 길', desc: '이번 판 이동 속도 +15%, 공격 간격 -10%', color: '#4fa3ff' },
+};
+function openPath(): void {
+  const ids = Object.keys(PATHS).sort(() => Math.random() - 0.5).slice(0, 2);
+  cards = ids.map((id) => ({ kind: 'path', id, title: PATHS[id].title, desc: PATHS[id].desc, tag: '갈림길', color: PATHS[id].color }));
+  treeMode = true; pathMode = true; banMode = false;
+  cardsAt = performance.now(); state = 'pick'; stick = null;
+  sound.play('discover');
+}
+function applyPath(id: string): void {
+  pathMode = false;
+  if (id === 'greed') { mod.spawn *= 1.4; mod.xp *= 1.5; mod.coin *= 1.5; }
+  else if (id === 'rest') { hpMax += 30; hp = hpMax; pop('fx-heal', 0, -30, 140, 1, 0.3, true); }
+  else if (id === 'forge') { for (const p of team) if (p.lv < S.maxLv) p.lv++; }
+  else if (id === 'treasure') { gems.push({ x: px + 50, y: py, v: 0, pull: false, kind: 'chest' }, { x: px - 50, y: py, v: 0, pull: false, kind: 'chest' }); }
+  else if (id === 'rush') { mod.spd *= 1.15; mod.cd *= 0.9; }
+  banner = { text: `🛤️ ${PATHS[id].title}`, t: 2 };
+}
+function tickRun(dt: number): void {
+  if (quest) {
+    quest.life -= dt;
+    if (quest.kind !== 'nohit' && questVal() >= quest.goal) questEnd(true);
+    else if (quest.life <= 0) questEnd(quest.kind === 'nohit');
+  } else if (t >= nextQuest && !finalOut && !mobs.some((m) => m.boss && !m.dead)) {
+    const k = (['kill', 'nohit', 'combo'] as const)[Math.floor(Math.random() * 3)];
+    const life = k === 'nohit' ? 15 : 25;
+    quest = { kind: k, goal: k === 'kill' ? Math.round(30 + tE() / 6) : k === 'combo' ? Math.round(40 + tE() / 8) : 0, base: kills, life, max: life };
+    banner = { text: `🎯 돌발 미션! ${questText()}`, t: 2.2 };
+    sound.play('discover');
+  }
+  if (t >= nextPath && !finalOut && state === 'play') { nextPath = isEndless() ? t + 300 : Infinity; openPath(); }
+  const list = synList(), keys = list.map((x) => x.key).join(',');
+  if (keys !== synKeys) {
+    const old = synKeys.split(','), added = list.filter((x) => !old.includes(x.key));
+    synKeys = keys;
+    if (added.length && t > 1) { banner = { text: `시너지 발동! ${added[0].text}`, t: 2.2 }; sound.play('discover'); }
+  }
+}
+// ── 오늘의 도전 ──
+const DAILY_RULES: { name: string; desc: string; m: Partial<typeof MOD0> }[] = [
+  { name: '🐭 쥐 떼의 날', desc: '쥐가 1.8배 많이 몰려와요! 대신 약해요', m: { spawn: 1.8, hp: 0.6 } },
+  { name: '🐘 거대 쥐의 날', desc: '쥐는 적지만 체력 1.8배, 경험치 1.6배', m: { spawn: 0.6, hp: 1.8, xp: 1.6 } },
+  { name: '💥 유리 대포의 날', desc: '최대 체력이 절반! 대신 모든 피해 1.6배', m: { hpMax: 0.5, dmg: 1.6 } },
+  { name: '🌟 황금의 날', desc: '황금 쥐가 3배 자주 나와요. 상자 잔치!', m: { gold: 1 / 3 } },
+  { name: '🐱 외톨이의 날', desc: '친구 합류 불가! 대신 대장 스킬 피해 2.5배', m: { solo: true } },
+];
+function dailyInfo(): { rule: (typeof DAILY_RULES)[number]; cat: CatDef; room: Stage; stage: Stage } {
+  let h = 7;
+  for (const ch of dayKey()) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0;
+  const rule = DAILY_RULES[h % DAILY_RULES.length], cat = CATS[(h >>> 4) % CATS.length], room = STAGES[(h >>> 12) % STAGES.length];
+  return { rule, cat, room, stage: { ...room, id: 'daily', name: '오늘의 도전', len: 300, diff: 2, intro: rule.desc } };
 }
 function fishBomb(): void {
   // 생선뼈 폭탄: 화면 안 쥐 모두 큰 피해 (보스는 15%)
@@ -1046,7 +1212,7 @@ function fishBomb(): void {
   banner = { text: '💣 생선뼈 폭탄! 펑!', t: 1.6 };
 }
 function gainXp(v: number): void {
-  xp += v * (1 + 0.08 * mu('xp'));
+  xp += v * (1 + 0.08 * mu('xp')) * mod.xp;
   sound.play('pop');
   while (xp >= xpNeed(level)) { xp -= xpNeed(level); level++; pendingLv++; }
   if (pendingLv > 0 && state === 'play') openCards();
@@ -1088,13 +1254,13 @@ function closeChest(): void {
   if (pendingLv > 0 || team.some(needTree)) openCards();
 }
 function treeCards(p: Pal): Card[] {
-  const ar = ARCHE[p.cat.weapon.kind];
+  const ar = AR(p.cat);
   if (!p.br) return (['a', 'b'] as const).map((k) => ({ kind: 'tree', id: `${p.cat.id}|${k}`, title: `${k === 'a' ? '🅰️' : '🅱️'} ${BR[ar][k][0]}`, desc: `${p.cat.skillName}: ${BR[ar][k][1]}`, tag: '갈래', color: k === 'a' ? '#5aa9ff' : '#ff6a8a' }));
-  return [...ELS].sort(() => Math.random() - 0.5).slice(0, 3).map((k) => ({ kind: 'tree', id: `${p.cat.id}|${k}`, title: `${EL[k].icon} ${EL[k].name} ${p.cat.skillName}`, desc: EL[k].desc, tag: '속성', color: EL[k].color }));
+  return [...ELS].sort(() => Math.random() - 0.5).slice(0, 3).map((k) => ({ kind: 'tree', id: `${p.cat.id}|${k}`, title: `${EL[k].icon} ${EL[k].name} ${p.cat.skillName}`, desc: EL[k].desc + (team.some((q) => q !== p && q.el === k) ? ' · 🔗 시너지 발동!' : ''), tag: '속성', color: EL[k].color }));
 }
 function openCards(): void {
   const tp = team.find(needTree);
-  treeMode = !!tp; banMode = false;
+  treeMode = !!tp; banMode = false; pathMode = false;
   if (tp) cards = treeCards(tp);
   else { cards = makeCards(); pendingLv--; }
   cardsAt = performance.now();
@@ -1106,7 +1272,7 @@ function openCards(): void {
 function makeCards(): Card[] {
   const opts: Card[] = [];
   const have = new Set(team.map((p) => p.cat.id));
-  if (team.length < S.maxTeam) {
+  if (team.length < S.maxTeam && !mod.solo) {
     const pool = CATS.filter((c) => !have.has(c.id) && !banned.has(`new:${c.id}`) && owned(c.id));
     const w = (c: CatDef) => ({ N: 6, R: 4, SR: 2.5, SSR: 1.2 }[c.rarity]);
     const picks: CatDef[] = [];
@@ -1115,16 +1281,16 @@ function makeCards(): Card[] {
       const c = pool.find((c) => (r -= w(c)) <= 0) ?? pool[0];
       picks.push(c); pool.splice(pool.indexOf(c), 1);
     }
-    for (const c of picks) if (!banned.has(`new:${c.id}`)) opts.push({ kind: 'new', id: c.id, title: c.name, desc: `${c.skillName} · ${ARCHE_DESC[ARCHE[c.weapon.kind]]}`, tag: 'NEW', color: RARITY_COLOR[c.rarity] });
+    for (const c of picks) if (!banned.has(`new:${c.id}`)) opts.push({ kind: 'new', id: c.id, title: c.name, desc: `${c.skillName} · ${ARCHE_DESC[AR(c)]}${synAr(AR(c)) >= 1 ? ` · 🔗 ${SYN_NAME[AR(c)]} 시너지!` : ''}`, tag: 'NEW', color: RARITY_COLOR[c.rarity] });
   }
   for (const p of team) if (p.lv < S.maxLv) {
     const nx = p.lv + 1;
-    const ev = EVO[ARCHE[p.cat.weapon.kind]];
-    const extra = nx === 3 ? ' · 🌳 갈래 선택' : nx === 5 ? ' · 🌳 속성 선택' : nx === S.maxLv ? ` · ✨${PASSIVES[ev.pas].name}이 있으면 상자에서 진화` : nx % 4 === 0 ? ' · 개수 +1' : nx === 6 && ARCHE[p.cat.weapon.kind] === 'proj' ? ' · 관통 +1' : '';
+    const ev = EVO[AR(p.cat)];
+    const extra = nx === 3 ? ' · 🌳 갈래 선택' : nx === 5 ? ' · 🌳 속성 선택' : nx === S.maxLv ? ` · ✨${PASSIVES[ev.pas].name}이 있으면 상자에서 진화` : nx % 4 === 0 ? ' · 개수 +1' : nx === 6 && AR(p.cat) === 'proj' ? ' · 관통 +1' : '';
     if (banned.has(`up:${p.cat.id}`)) continue;
     opts.push({ kind: 'up', id: p.cat.id, title: p.cat.skillName, desc: `${p.cat.name} 스킬 피해 +38% · 간격 -6%${extra}`, tag: `Lv.${p.lv}→${nx}`, color: '#7dd36b' });
   }
-  for (const [id, d] of Object.entries(PASSIVES)) if ((pas[id] ?? 0) < d.max && !banned.has(`passive:${id}`)) opts.push({ kind: 'passive', id, title: `${d.icon} ${d.name}`, desc: d.desc + (team.some((p) => !p.evo && EVO[ARCHE[p.cat.weapon.kind]].pas === id) ? ` · ✨진화 재료` : ''), tag: `${pas[id] ?? 0}/${d.max}`, color: '#ffb84a' });
+  for (const [id, d] of Object.entries(PASSIVES)) if ((pas[id] ?? 0) < d.max && !banned.has(`passive:${id}`)) opts.push({ kind: 'passive', id, title: `${d.icon} ${d.name}`, desc: d.desc + (team.some((p) => !p.evo && EVO[AR(p.cat)].pas === id) ? ` · ✨진화 재료` : ''), tag: `${pas[id] ?? 0}/${d.max}`, color: '#ffb84a' });
   // 고양이가 적을 땐 새 고양이 카드를 꼭 하나 넣는다
   const out: Card[] = [];
   const news = opts.filter((o) => o.kind === 'new');
@@ -1157,7 +1323,7 @@ function pickCard(i: number): void {
   if (c.kind === 'tree') {
     const [cid, k] = c.id.split('|'); const p = team.find((q) => q.cat.id === cid);
     if (p) { if (k === 'a' || k === 'b') p.br = k; else p.el = k as Elem; banner = { text: `🌳 ${p.cat.name}: ${c.title}`, t: 2 }; }
-  } else if (c.kind === 'new') { team.push(newPal(CAT_BY_ID[c.id])); banner = { text: `🐱 ${c.title} 합류!`, t: 1.8 }; sound.play('meow'); }
+  } else if (c.kind === 'path') { applyPath(c.id); } else if (c.kind === 'new') { team.push(newPal(CAT_BY_ID[c.id])); banner = { text: `🐱 ${c.title} 합류!`, t: 1.8 }; sound.play('meow'); }
   else if (c.kind === 'up') { const p = team.find((p) => p.cat.id === c.id); if (p) { p.lv++; if (evoReady(p)) banner = { text: `✨ ${p.cat.name} 진화 준비! 보물 상자를 열어요`, t: 2.4 }; } }
   else if (c.kind === 'passive') { pas[c.id] = (pas[c.id] ?? 0) + 1; if (c.id === 'hp') { hpMax += 25; hp = Math.min(hpMax, hp + 25); } const r = team.find(evoReady); if (r) banner = { text: `✨ ${r.cat.name} 진화 준비! 보물 상자를 열어요`, t: 2.4 }; }
   else hp = Math.min(hpMax, hp + 50);
@@ -1198,6 +1364,7 @@ function update(dt: number): void {
   }
   comboT -= dt; if (comboT <= 0) combo = 0;
   if (AUTO && ult >= ULT_NEED && mobs.length > 40) doUlt();
+  tickRun(dt);
   hp = Math.min(hpMax, hp + P.regen() * dt);
   spawner(dt);
   updateMobs(dt);
@@ -1221,7 +1388,7 @@ function finish(r: 'win' | 'lose'): void {
   const nb = t > best.t;
   let stars = 0, first = false, bonus = 0, gift = '';
   const crit = [r === 'win', hp / hpMax >= 0.5, kills >= goalKills(stage)];
-  if (r === 'win' && !isEndless()) {
+  if (r === 'win' && !isEndless() && !isDaily()) {
     stars = crit.filter(Boolean).length;
     const key = stKey(stage.id, runDiff), prev = meta.st[key] ?? 0;
     first = !anyClear(stage.id);
@@ -1229,12 +1396,19 @@ function finish(r: 'win' | 'lose'): void {
     meta.st[key] = Math.max(prev, stars);
     if (first) gift = giftCat();
   }
+  let dscore = 0, dbest = 0, dnew = false, dbonus = 0;
+  if (isDaily()) {
+    dscore = kills + Math.floor(t) * 2 + (r === 'win' ? 500 : 0);
+    const dk = dayKey(), dd = meta.daily && meta.daily.key === dk ? meta.daily : { key: dk, best: 0, n: 0 };
+    if (dd.n === 0) dbonus = 100;
+    dnew = dscore > dd.best; dd.best = Math.max(dd.best, dscore); dd.n++; meta.daily = dd; dbest = dd.best;
+  }
   meta.runs = (meta.runs ?? 0) + 1;
   addStats({ runs: 1, kills, chests: runStat.chests ?? 0, items: runStat.items ?? 0, bosses: runStat.bosses ?? 0, clears: r === 'win' && !isEndless() ? 1 : 0, combo: comboBest });
-  const earned = Math.round((kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 : 0)) * DIFF[runDiff].coin);
+  const earned = Math.round((kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 : 0)) * DIFF[runDiff].coin * mod.coin + dbonus);
   meta.coins += earned; saveMeta();
   if (isEndless() && nb) localStorage.setItem('nyang-surv-best', JSON.stringify({ t: Math.round(t), k: kills }));
-  lastRes = { r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level, gift, combo: comboBest, diff: runDiff };
+  lastRes = { r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level, gift, combo: comboBest, diff: runDiff, dscore, dbest, dnew };
   const ending = r === 'win' && first && stage.id === 'attic';
   if (r === 'win' && !isEndless()) { const i = allStages().indexOf(stage); if (i >= 0 && i + 1 < allStages().length) stageSel = i + 1; }
   page = 'home';
@@ -1374,6 +1548,17 @@ function draw(now: number): void {
     const im = getWorld('fx-warn');
     if (im && Math.floor(h.t * 6) % 2 === 0) ctx.drawImage(im, h.x - 16, h.y - 16, 32, 32);
   }
+  for (const m of mobs) if (m.tele && !m.dead) {
+    const len = 520, w = m.def.size * 1.3 + 24, k = 1 - m.tele.t / 0.9;
+    ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.tele.a);
+    ctx.globalAlpha = 0.16 + 0.18 * k; ctx.fillStyle = '#ff3b2f'; ctx.fillRect(0, -w / 2, len, w);
+    ctx.globalAlpha = 0.5; ctx.fillRect(0, -w / 2, len * k, w);
+    ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ff3b2f'; ctx.lineWidth = 3; ctx.strokeRect(0, -w / 2, len, w);
+    ctx.globalAlpha = 0.8; ctx.fillStyle = '#fff';
+    for (let i = 1; i <= 4; i++) { const x = (len / 5) * i; ctx.beginPath(); ctx.moveTo(x + 18, 0); ctx.lineTo(x - 8, -14); ctx.lineTo(x - 8, 14); ctx.closePath(); ctx.fill(); }
+    ctx.restore(); ctx.globalAlpha = 1;
+    if (Math.floor(m.tele.t * 8) % 2 === 0) txt('❗', m.x, m.y - m.def.size - 34, 32, '#ff3b2f');
+  }
   for (const l of lanes) {
     ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.a);
     ctx.globalAlpha = 0.32 * (1 - l.t / 1.6) * (0.7 + 0.3 * Math.sin(l.t * 20));
@@ -1428,7 +1613,7 @@ function draw(now: number): void {
   for (const a of actors) a.f();
   // 도는 무기
   for (const p of team) {
-    if (ARCHE[p.cat.weapon.kind] !== 'orbit') continue;
+    if (AR(p.cat) !== 'orbit') continue;
     const s = stat(p), n = orbitN(p), r = 66 * s.area, img = fxImg(p.cat);
     for (let i = 0; i < n; i++) {
       const a = p.ang + (i / n) * Math.PI * 2, ox = px + Math.cos(a) * r, oy = py + Math.sin(a) * r;
@@ -1447,7 +1632,7 @@ function draw(now: number): void {
     if (d.fall) {
       // 선반에서 떨어지는 물건: 위에서 똑바로 떨어진다
       ctx.globalAlpha = 0.25 + k * 0.35; ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.ellipse(d.x2, d.y2, 14 + k * 12, 6 + k * 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-      drawFx((d.item && getWorld(d.item)) || fxImg(d.owner.cat), d.owner.cat.weapon.icon, d.owner.cat.weapon.color, d.x2, d.y2 - 300 * (1 - k * k), 44, Math.sin(k * 6) * 0.4);
+      drawFx((d.item && getWorld(d.item)) || fxImg(d.owner.cat), d.owner.cat.weapon.icon, d.owner.cat.weapon.color, d.x2, d.y2 - 300 * (1 - k * k), d.item ? 44 : 30 + d.r * 0.9, d.item ? Math.sin(k * 6) * 0.4 : 0);
       continue;
     }
     const x = d.x + (d.x2 - d.x) * k, y = d.y + (d.y2 - d.y) * k - Math.sin(k * Math.PI) * 120;
@@ -1549,6 +1734,7 @@ function drawActBtns(now: number): void {
   txt(ready ? '필살기!' : `${Math.floor(uk * 100)}%`, b.ult.x, b.ult.y + b.ult.r + 10, 12, ready ? '#ffd84d' : '#fff');
 }
 function drawHud(now: number): void {
+  if (flashT > 0) { ctx.globalAlpha = Math.min(0.55, flashT * 2.2); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; }
   // 경험치 막대
   ctx.fillStyle = 'rgba(20,10,30,0.7)'; ctx.fillRect(0, 0, VW, 14);
   ctx.fillStyle = '#6fd2ff'; ctx.fillRect(0, 0, VW * Math.min(1, xp / xpNeed(level)), 14);
@@ -1564,6 +1750,17 @@ function drawHud(now: number): void {
     if (im) ctx.drawImage(im, 12, 89, 24, 24);
     txt(`${e.name} ${Math.ceil(buffT)}초`, 42, 100, 14, '#fff', undefined, 'left');
   }
+  let sy = buffT > 0 && buffEl ? 122 : 86;
+  for (const x of synList()) { rr(8, sy, 196, 20, 8); ctx.fillStyle = 'rgba(20,10,30,0.62)'; ctx.fill(); txt(x.text, 14, sy + 10, 11, x.color, undefined, 'left'); sy += 23; }
+  if (quest) {
+    const w = Math.min(280, VW - 150), x = VW / 2 - w / 2, y = mobs.some((m) => m.boss && !m.dead) ? 112 : 80;
+    rr(x, y, w, 40, 12); ctx.fillStyle = 'rgba(60,20,70,0.85)'; ctx.fill(); ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 2; ctx.stroke();
+    txt(`🎯 ${questText()}`, VW / 2, y + 13, 13, '#fff');
+    const k = quest.kind === 'nohit' ? 1 - quest.life / quest.max : Math.min(1, questVal() / Math.max(1, quest.goal));
+    rr(x + 10, y + 26, w - 20, 8, 4); ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
+    if (k > 0.01) { rr(x + 10, y + 26, (w - 20) * k, 8, 4); ctx.fillStyle = '#ffd84d'; ctx.fill(); }
+    txt(`${Math.ceil(quest.life)}초`, x + w - 8, y + 13, 11, '#ffb0b0', undefined, 'right');
+  }
   if (runCoins) txt(`🪙 ${runCoins}`, 8, 74, 13, '#ffd84d', undefined, 'left');
   // 고양이 줄
   team.forEach((p, i) => {
@@ -1574,7 +1771,7 @@ function drawHud(now: number): void {
     if (p.evo) { ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.stroke(); }
     else if (evoReady(p) && Math.floor(now * 3) % 2) txt('✨', x - 14, y - 15, 13, '#fff');
     const s = stat(p);
-    if (ARCHE[p.cat.weapon.kind] !== 'orbit') { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, p.cd / s.every))); ctx.fill(); }
+    if (AR(p.cat) !== 'orbit') { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, p.cd / s.every))); ctx.fill(); }
     txt(`${p.lv}`, x + 13, y + 14, 12, '#fff');
     if (p.el) txt(EL[p.el].icon, x - 13, y + 14, 11, '#fff');
   });
@@ -1615,7 +1812,7 @@ function drawCards(_now: number): void {
   ctx.fillStyle = 'rgba(15,8,25,0.6)'; ctx.fillRect(0, 0, VW, VH);
   const rs = cardRects();
   if (!rs.length) return;
-  txt(treeMode ? `🌳 ${CAT_BY_ID[cards[0].id.split('|')[0]].name} 스킬 트리! 하나를 골라요` : `⭐ 레벨 ${level}! 하나를 골라요`, VW / 2, rs[0].y - 26, 22, '#ffd84d');
+  txt(pathMode ? '🛤️ 갈림길! 어느 길로 갈까요?' : treeMode ? `🌳 ${CAT_BY_ID[cards[0].id.split('|')[0]].name} 스킬 트리! 하나를 골라요` : `⭐ 레벨 ${level}! 하나를 골라요`, VW / 2, rs[0].y - 26, 22, '#ffd84d');
   const pop = Math.max(0, Math.min(1, (performance.now() - cardsAt) / 200));
   const bt = cardButtons();
   if (!treeMode) {
@@ -1637,7 +1834,7 @@ function drawCards(_now: number): void {
     } else txt(c.title.split(' ')[0], ix, iy, 40, '#000', 'rgba(0,0,0,0)');
     rr(wide ? r.x + r.w / 2 - 40 : r.x + r.w - 92, wide ? r.y + 108 : r.y + 10, 80, 22, 11); ctx.fillStyle = c.color; ctx.fill();
     txt(c.tag, wide ? r.x + r.w / 2 : r.x + r.w - 52, wide ? r.y + 119 : r.y + 21, 13, '#fff', 'rgba(0,0,0,0.3)');
-    const title = c.kind === 'passive' || c.kind === 'tree' ? c.title.split(' ').slice(1).join(' ') : c.title;
+    const title = c.kind === 'passive' || c.kind === 'tree' || c.kind === 'path' ? c.title.split(' ').slice(1).join(' ') : c.title;
     const tx = wide ? r.x + r.w / 2 : r.x + 104;
     const al: CanvasTextAlign = wide ? 'center' : 'left';
     txt(title, tx, wide ? r.y + 150 : r.y + 40, 20, '#3a2230', 'rgba(0,0,0,0)', al);
@@ -1710,14 +1907,15 @@ function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000 || 0);
   last = now;
   if (state === 'lobby') return;
-  if (state === 'play') for (let i = 0; i < speedMul; i++) { if (state === 'play') update(dt); }
+  flashT = Math.max(0, flashT - dt);
+  if (state === 'play') { if (stopT > 0) stopT -= dt; else for (let i = 0; i < speedMul; i++) { if (state === 'play') update(dt); } }
   if (AUTO && state === 'pick' && performance.now() - cardsAt > 300) pickCard(Math.floor(Math.random() * cards.length));
   if (state === 'chest' && chest) { chest.t += dt; if (AUTO && chest.t > 2) closeChest(); }
   try { draw(now / 1000); } catch (err) { console.error(err); }
 }
 requestAnimationFrame(frame);
 /** 시험용: 콘솔에서 지금 상태 보기 */
-(window as unknown as { __sv: () => unknown }).__sv = () => ({ t: Math.round(t), hp: Math.round(hp), hpMax, level, kills, mobs: mobs.length, team: team.map((p) => `${p.evo ? '*' : ''}${p.cat.id}${p.lv}`).join(','), coins: meta.coins, run: runCoins, pas, state, dmg: dmgLog });
+(window as unknown as { __sv: () => unknown }).__sv = () => ({ t: Math.round(t), hp: Math.round(hp), hpMax, level, kills, mobs: mobs.length, team: team.map((p) => `${p.evo ? '*' : ''}${p.cat.id}${p.lv}`).join(','), coins: meta.coins, run: runCoins, pas, state, dmg: dmgLog, q: quest?.kind ?? '', syn: synKeys, path: pathMode, tele: mobs.filter((m) => m.tele).length, mod: { ...mod } });
 
 // ── 홈 화면 ──
 const faceSrc = (id: string) => `art/cats/${id}-face.jpg?v=${ART_V}`;
@@ -1742,7 +1940,7 @@ const ENDING = [
 const BOSS_ART: Record<string, string> = { roachgen: 'roachgen', ratking: 'ratking', spiderqueen: 'spiderqueen', toadking: 'toadking', crowboss: 'crowboss', ratemperor: 'ratemperor' };
 let stageSel = 0;
 let page = 'home';
-let lastRes: null | { r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number; gift: string; combo: number; diff: number } = null;
+let lastRes: null | { r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number; gift: string; combo: number; diff: number; dscore: number; dbest: number; dnew: boolean } = null;
 const anyClear = (id: string) => [0, 1, 2].some((d) => (meta.st[stKey(id, d)] ?? 0) > 0);
 const unlocked = (i: number) => i === 0 || anyClear(STAGES[i - 1].id);
 const allStages = () => (anyClear('attic') ? [...STAGES, ENDLESS] : STAGES);
@@ -1845,6 +2043,26 @@ function buildShell(): void {
   <div id="h-over"></div>`;
   shell = lobby as HTMLDivElement;
   lobby.addEventListener('click', onClick);
+  lobby.addEventListener('load', (e) => { const im = e.target as HTMLElement; if (im instanceof HTMLImageElement && im.matches('img.cat, img.full, img.dc')) centerArt(im); }, true);
+}
+const artOff = new Map<string, number>();
+/** 그림마다 여백이 달라 보이는 중심이 치우친다: 불투명한 부분의 무게중심을 가운데로 */
+function centerArt(im: HTMLImageElement): void {
+  let k = artOff.get(im.src);
+  if (k === undefined) {
+    k = 0;
+    try {
+      const w = 64, h = Math.max(1, Math.round((64 * im.naturalHeight) / im.naturalWidth));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d')!; g.drawImage(im, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h).data;
+      let sx = 0, n = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = d[(y * w + x) * 4 + 3]; if (a > 40) { sx += x * a; n += a; } }
+      if (n) k = (w / 2 - sx / n) / w;
+    } catch { /* 그림을 못 읽으면 그대로 */ }
+    artOff.set(im.src, k);
+  }
+  im.style.translate = `${(k * im.clientWidth).toFixed(1)}px 0`;
 }
 function updateTop(): void {
   const c = CAT_BY_ID[leader];
@@ -1875,7 +2093,7 @@ function setPage(p: string): void {
   page = p;
   const el = $('#h-page');
   el.className = `pg pg-${p}`;
-  el.innerHTML = p === 'home' ? homeHtml() : p === 'cats' ? catsHtml() : p === 'shop' ? shopHtml() : p === 'map' ? mapHtml() : p === 'missions' ? missionsHtml() : p === 'dex' ? dexHtml() : '';
+  el.innerHTML = p === 'home' ? homeHtml() : p === 'cats' ? catsHtml() : p === 'shop' ? shopHtml() : p === 'map' ? mapHtml() : p === 'missions' ? missionsHtml() : p === 'dex' ? dexHtml() : p === 'daily' ? dailyHtml() : '';
   el.scrollTop = 0;
   updateTop();
 }
@@ -1894,6 +2112,7 @@ function homeHtml(): string {
   <div class="side l">
     <button data-page="missions"><img src="${A('icons/ui-daily.webp')}"><span>미션</span>${claimable() ? `<i class="dot">${claimable()}</i>` : ''}</button>
     <button data-page="dex"><img src="${A('icons/ui-intel.webp')}"><span>도감</span></button>
+    <button data-page="daily"><img src="${A('icons/ui-challenge.webp')}"><span>오늘의 도전</span>${meta.daily?.key === dayKey() ? '' : '<i class="dot">!</i>'}</button>
   </div>
   <div class="side r">
     <button data-act="story"><img src="${A('icons/ui-invite.webp')}"><span>이야기</span></button>
@@ -1926,7 +2145,7 @@ function catsHtml(): string {
 let catView = '';
 function catDetail(id: string): string {
   catView = id;
-  const c = CAT_BY_ID[id], ar = ARCHE[c.weapon.kind], o = owned(id), cost = CAT_COST[c.rarity];
+  const c = CAT_BY_ID[id], ar = AR(c), o = owned(id), cost = CAT_COST[c.rarity];
   return `<img class="full" src="${A(`front/${c.id}.webp`)}">
   <div class="info">
     <div class="nm"><i style="background:${RARITY_COLOR[c.rarity]}">${c.rarity}</i><b>${c.name}</b><small>${c.breed ?? ''}</small></div>
@@ -1965,6 +2184,7 @@ function dexHtml(): string {
 }
 function resultHtml(): string {
   const r = lastRes!;
+  if (r.st.id === 'daily') return dailyResultHtml(r);
   const win = r.r === 'win', endless = r.st.id === 'endless';
   const title = win ? (endless ? '🏆 15분 생존 성공!' : `🏆 ${r.st.name} 탈환!`) : '😿 쓰러졌어요…';
   const labels = ['방의 주인 물리치기', '체력 절반 이상 남기기', `쥐 ${goalKills(r.st)}마리 잡기`];
@@ -1983,6 +2203,29 @@ function resultHtml(): string {
     <div class="row">${next ? `<button class="big" data-act="next">다음 방으로 ▶</button>` : `<button class="big" data-act="again">🔁 다시 도전</button>`}<button class="sub" data-act="ok">홈으로</button></div>
   </div></div>`;
 }
+function dailyHtml(): string {
+  const di = dailyInfo(), c = di.cat, dd = meta.daily?.key === dayKey() ? meta.daily : null;
+  return `<div class="ptitle">📅 오늘의 도전 <small>매일 자정에 바뀌어요</small></div>
+  <div class="dly">
+    <div class="drule"><small>오늘의 규칙</small><b>${di.rule.name}</b><span>${di.rule.desc}</span></div>
+    <div class="dcard"><img class="dc" src="${A(`front/${c.id}.webp`)}"><div><small>오늘의 대장 ${owned(c.id) ? '' : '· 오늘만 빌려 써요!'}</small><b>${c.name} <i style="background:${RARITY_COLOR[c.rarity]}">${c.rarity}</i></b><span>${c.weapon.icon} ${c.skillName} · ${ARCHE_DESC[AR(c)]}</span></div></div>
+    <div class="dcard"><img class="dr" src="${A(`bg/${di.room.bg}.jpg`)}"><div><small>장소</small><b>${di.room.name}</b><span>5분 버틴 뒤 ${ENEMIES[di.room.boss].name} 쓰러뜨리기 · 어려움급</span></div></div>
+    <div class="dscore"><div><small>오늘 내 최고 점수</small><b>${dd ? dd.best.toLocaleString() : '-'}</b></div><div><small>점수 계산</small><span>쥐 1마리 1점 · 1초 2점<br>성공하면 +500점</span></div></div>
+    <p class="hint">${dd ? `오늘 ${dd.n}번 도전했어요. 기록을 깨 봐요!` : '🎁 오늘 처음 도전하면 코인 +100'}</p>
+    <button class="start" data-act="daily"><span>도전!</span><small>${di.rule.name}</small></button>
+  </div>`;
+}
+function dailyResultHtml(r: NonNullable<typeof lastRes>): string {
+  const win = r.r === 'win';
+  return `<div class="modal"><div class="card">
+    <h2>${win ? '🏆 오늘의 도전 성공!' : '📅 오늘의 도전 끝!'}</h2>
+    <div class="dsc"><small>점수</small><b>${r.dscore.toLocaleString()}</b>${r.dnew ? '<em>🎉 오늘 최고 기록!</em>' : `<em>오늘 최고 ${r.dbest.toLocaleString()}</em>`}</div>
+    <p>${clock(r.time)} · 잡은 쥐 ${r.kills} · 레벨 ${r.level} · 최고 콤보 ${r.combo}</p>
+    <p class="earn">🪙 생선 코인 +${r.earned}</p>
+    <p class="team">${r.team}</p>
+    <div class="row"><button class="big" data-act="daily">🔁 다시 도전</button><button class="sub" data-act="ok">홈으로</button></div>
+  </div></div>`;
+}
 const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀아요</h2><div class="how">
   🕹️ <b>이동</b>: WASD·방향키, 휴대폰은 화면을 끌기. 공격은 저절로!<br>
   ⚡ <b>대시</b>: Space·Shift 또는 오른쪽 아래 버튼. 잠깐 무적으로 휙!<br>
@@ -1991,6 +2234,10 @@ const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀�
   💎 <b>보석</b>으로 레벨업 → <b>카드</b>: 새 고양이 · 스킬 강화 · 능력 (🔄새로 뽑기 · 🚫빼기)<br>
   🌳 스킬 <b>Lv.3</b> 갈래, <b>Lv.5</b> 속성(🔥☠️❄️⚡), <b>Lv.8</b> + 짝 능력이면 상자에서 <b>✨진화</b><br>
   🌶️ <b>속성 아이템</b>: 20초 동안 모든 공격에 속성!<br>
+  🔗 <b>시너지</b>: 같은 스킬 종류 2~3마리, 같은 속성 2마리면 추가 효과<br>
+  ❗ 보스·정예가 <b>빨간 줄·원</b>을 보이면 곧 돌진·내리찍기! 대시로 피해요<br>
+  🎯 <b>돌발 미션</b>을 성공하면 보물 상자, 판 중간 <b>🛤️ 갈림길</b>에서 길을 골라요<br>
+  📅 <b>오늘의 도전</b>: 매일 바뀌는 규칙·고양이로 최고 점수에 도전<br>
   👑 시간을 버티면 <b>방의 주인</b> 등장 → 쓰러뜨리면 탈환. ⭐ 별 3개 · 어려움 난이도에 도전!
 </div><div class="row"><button class="big" data-act="ok">알겠어요!</button></div></div></div>`;
 
@@ -2059,6 +2306,7 @@ function onClick(e: MouseEvent): void {
     shell!.querySelectorAll<HTMLElement>('.cgrid .cc').forEach((x) => x.classList.toggle('lead', x.dataset.cat === leader));
     updateTop(); return;
   }
+  if (act === 'daily') { lastRes = null; renderOver(); sound.play('click'); const di = dailyInfo(); start(di.cat.id, di.stage); return; }
   if (act === 'story') { playStory(anyClear('attic') ? [...PROLOGUE_FULL, ...ENDING] : PROLOGUE_FULL, () => {}); return; }
   if (act === 'help') { $('#h-over').innerHTML = HELP; return; }
   if (act === 'ok') { lastRes = null; renderOver(); setPage(page); return; }
@@ -2080,7 +2328,7 @@ void (async () => {
 /** 시험용: 콘솔에서 상자 열기·진화 준비 */
 (window as unknown as { __dbg: unknown }).__dbg = {
   chest: () => openChest(),
-  evoPrep: () => { team[0].lv = S.maxLv; pas[EVO[ARCHE[team[0].cat.weapon.kind]].pas] = 1; },
+  evoPrep: () => { team[0].lv = S.maxLv; pas[EVO[AR(team[0].cat)].pas] = 1; },
   coins: (n: number) => { meta.coins += n; saveMeta(); },
   lv: (n: number) => { team[0].lv = n; openCards(); },
   item: (k: Elem) => elemItem(k),
