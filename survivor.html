@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#2b1d2e" />
+    <link rel="icon" href="favicon.png" />
+    <title>냥냥 서바이버 (시제품)</title>
+    <script>window.__ko = true;</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #2b1d2e; color: #fff; font-family: Jua, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+      [hidden] { display: none !important; }
+      button { font-family: inherit; }
+      #game { position: fixed; left: 0; top: 0; display: block; }
+      #lobby { position: fixed; inset: 0; overflow-y: auto; touch-action: pan-y; background: linear-gradient(#3a2440, #2b1d2e 40%); }
+      #lobby .in { width: min(94vw, 560px); margin: 0 auto; padding: 14px 0 24px; text-align: center; }
+      #lobby h1 { font-size: 38px; margin: 6px 0 2px; color: #ffd24a; text-shadow: 0 3px 0 #5c2818; font-weight: normal; }
+      #lobby h1 small { font-size: 14px; color: #fff; opacity: .7; }
+      #lobby h2 { font-size: 30px; margin: 4px 0; font-weight: normal; }
+      #lobby .how { font-size: 14px; line-height: 1.6; background: rgba(255,255,255,.08); border-radius: 14px; padding: 10px 12px; text-align: left; }
+      #lobby .how b { color: #ffd24a; font-weight: normal; }
+      #lobby h3 { margin: 14px 0 6px; font-size: 18px; font-weight: normal; }
+      #lobby .lead { display: flex; align-items: center; gap: 12px; background: rgba(255,159,46,.18); border: 2px solid #ff9f2e; border-radius: 16px; padding: 8px 12px; text-align: left; }
+      #lobby .lead img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex: none; }
+      #lobby .lead b { font-size: 20px; font-weight: normal; }
+      #lobby .lead p { margin: 2px 0 0; font-size: 12px; opacity: .85; line-height: 1.35; }
+      #lobby .cats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+      #lobby .cat { position: relative; padding: 4px 2px 3px; border: 2px solid transparent; border-radius: 12px; background: rgba(255,255,255,.07); color: #fff; font-size: 11px; }
+      #lobby .cat.on { border-color: #ff9f2e; background: rgba(255,159,46,.25); }
+      #lobby .cat img { width: 100%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; display: block; }
+      #lobby .cat i { position: absolute; top: 2px; left: 3px; font-style: normal; font-size: 9px; padding: 0 4px; border-radius: 6px; color: #fff; }
+      #lobby .big { display: block; width: 100%; margin: 10px 0; padding: 14px; font-size: 22px; border: 0; border-radius: 16px; background: #ff9f2e; color: #fff; box-shadow: 0 4px 0 #b4621a; }
+      #lobby .best { font-size: 14px; opacity: .8; }
+      #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #2b1d2e; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" hidden></canvas>
+    <div id="lobby" hidden></div>
+    <div id="load">고양이들이 출동 준비 중…</div>
+    <script type="module" src="/survivor/main.ts"></script>
+  </body>
+</html>
