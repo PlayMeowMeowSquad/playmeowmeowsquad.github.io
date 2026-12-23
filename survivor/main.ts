@@ -20,17 +20,17 @@ const S = {
   pickup: 110,          // 생선 줍는 거리
   maxTeam: 6,          // 고양이 최대 수 (대장 포함)
   maxLv: 8,            // 스킬 최대 레벨
-  spawnBase: 1.2,      // 초당 등장 수 (처음)
-  spawnGrow: 1 / 55,   // 1초마다 늘어나는 등장 수
-  spawnMax: 10,
-  maxMobs: 190,
+  spawnBase: 1.5,      // 초당 등장 수 (처음)
+  spawnGrow: 1 / 30,   // 1초마다 늘어나는 등장 수
+  spawnMax: 16,
+  maxMobs: 230,
   bossAt: [180, 360, 540, 720],
   eventFirst: 35,      // 첫 위기 이벤트
   eventGap: [28, 40] as [number, number], // 위기 이벤트 간격 (초)
   goldEvery: 70,       // 황금 쥐
 };
 /** 시간이 갈수록 적 체력이 오른다 */
-const hpMul = (t: number) => 1 + t / 190 + Math.pow(t / 360, 2);
+const hpMul = (t: number) => 1 + t / 110 + Math.pow(t / 200, 2);
 const atkMul = (t: number) => 1 + t / 260;
 
 // ── 스킬 갈래: 본 게임 스킬 38종을 서바이버식 10갈래로 ──
@@ -115,9 +115,12 @@ const stKey = (id: string, d: number) => (d === 1 ? id : `${id}@${d}`);
 let stage: Stage = STAGES[0];
 const isEndless = () => stage.id === 'endless';
 /** 스테이지가 뒤로 갈수록 적이 미리 강해진 상태로 시작 */
-const tE = () => t + stage.diff * 30;
+const tE = () => t + stage.diff * 25;
 /** 스테이지 난이도 배율: 첫 방은 쉽게, 뒤로 갈수록 세게 */
-const sk = () => (isEndless() ? 1 : 0.8 + stage.diff * 0.09) * DIFF[runDiff].k;
+const sk = () => (isEndless() ? 1 : 1 + stage.diff * 0.11) * DIFF[runDiff].k;
+/** 뒤 방일수록 적이 더 아프고 빠르다 */
+const stAtk = () => (isEndless() ? 1 : 1 + stage.diff * 0.08);
+const stSpd = () => (isEndless() ? 1 : 1 + stage.diff * 0.05);
 const goalKills = (st: Stage) => Math.round(st.len * 2);
 const ARCHE_DESC: Record<Arche, string> = {
   proj: '가까운 적에게 날린다', orbit: '내 주위를 빙글빙글 돈다', pulse: '주위로 충격파를 퍼뜨린다', field: '바닥에 장판을 깐다',
@@ -169,7 +172,7 @@ const runStat: Record<string, number> = {};
 /** 판 규칙 배율 (오늘의 도전·갈림길) */
 const MOD0 = { hp: 1, spawn: 1, dmg: 1, xp: 1, gold: 1, hpMax: 1, solo: false, spd: 1, cd: 1, coin: 1 };
 const mod = { ...MOD0 };
-let stopT = 0, lastStop = 0, flashT = 0, nextQuest = 55, nextPath = Infinity, pathMode = false, synKeys = '';
+let nextChamp = 50, stopT = 0, lastStop = 0, flashT = 0, nextQuest = 55, nextPath = Infinity, pathMode = false, synKeys = '';
 let quest: { kind: 'kill' | 'nohit' | 'combo'; goal: number; base: number; life: number; max: number } | null = null;
 const isDaily = () => stage.id === 'daily';
 let state: 'lobby' | 'play' | 'pick' | 'pause' | 'over' | 'chest' = 'lobby';
@@ -217,7 +220,7 @@ const P = {
   area: () => 1 + 0.12 * (pas.area ?? 0),
   regen: () => 0.6 * (pas.regen ?? 0),
 };
-const xpNeed = (lv: number) => Math.round(2 + lv * 2.4 + Math.pow(lv, 1.8));
+const xpNeed = (lv: number) => Math.round(3 + lv * 3.4 + Math.pow(lv, 2.05));
 
 // ── 서바이버 전용 그림 (public/art/world/surv, front-b) ──
 const SIMG = new Map<string, HTMLImageElement>();
@@ -251,6 +254,8 @@ window.addEventListener('resize', resize);
 // ── 입력: 키보드 + 아무 데나 끌어서 움직이는 조이스틱 ──
 const keys = new Set<string>();
 const AUTO = new URLSearchParams(location.search).has('auto');
+/** 시험용 서툰 자동 조종: 빨간 원·돌진 줄을 피하지 않는다 (사람 난이도 가늠용) */
+const LAZY = new URLSearchParams(location.search).get('auto') === '2';
 window.addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase());
   if (state === 'pick' && ['1', '2', '3'].includes(e.key)) pickCard(+e.key - 1);
@@ -301,8 +306,8 @@ function moveDir(): { x: number; y: number } {
     let ax = 0, ay = 0;
     for (const m of mobs) { if (m.dead || m.flee) continue; const dx = px - m.x, dy = py - m.y, d2 = dx * dx + dy * dy; if (d2 < 220 * 220) { ax += (dx / d2) * 900 * (m.boss ? 4 : 1); ay += (dy / d2) * 900 * (m.boss ? 4 : 1); } }
     for (const e of eshots) { const dx = px - e.x, dy = py - e.y, d = Math.hypot(dx, dy) || 1; if (d < 90) { ax += (dx / d) * 4; ay += (dy / d) * 4; } }
-    for (const h of hazards) { const dx = px - h.x, dy = py - h.y, d = Math.hypot(dx, dy) || 1; if (d < h.r + 30) { ax += (dx / d) * 8; ay += (dy / d) * 8; } }
-    for (const m of mobs) if (m.tele) { const ca = Math.cos(m.tele.a), sa = Math.sin(m.tele.a), rx = px - m.x, ry = py - m.y, al = rx * ca + ry * sa, pp = -rx * sa + ry * ca; if (al > -20 && al < 560 && Math.abs(pp) < 90) { const sg = pp >= 0 ? 1 : -1; ax += -sa * sg * 12; ay += ca * sg * 12; } }
+    if (!LAZY) for (const h of hazards) { const dx = px - h.x, dy = py - h.y, d = Math.hypot(dx, dy) || 1; if (d < h.r + 30) { ax += (dx / d) * 8; ay += (dy / d) * 8; } }
+    if (!LAZY) for (const m of mobs) if (m.tele) { const ca = Math.cos(m.tele.a), sa = Math.sin(m.tele.a), rx = px - m.x, ry = py - m.y, al = rx * ca + ry * sa, pp = -rx * sa + ry * ca; if (al > -20 && al < 560 && Math.abs(pp) < 90) { const sg = pp >= 0 ? 1 : -1; ax += -sa * sg * 12; ay += ca * sg * 12; } }
     let g: Gem | null = null, gd = 1e9;
     for (const o of gems) { const d = Math.hypot(o.x - px, o.y - py); if (d < gd) { gd = d; g = o; } }
     if (g) { ax += ((g.x - px) / gd) * 1.2; ay += ((g.y - py) / gd) * 1.2; }
@@ -325,7 +330,7 @@ function start(id: string, st?: Stage): void {
   buffEl = null; buffT = 0; clearT = 0; finalOut = false; treeMode = false;
   runDiff = st ? 1 : diffOpen(stage, diffSel) ? diffSel : 1;
   Object.assign(mod, MOD0); if (st) Object.assign(mod, dailyInfo().rule.m);
-  stopT = 0; flashT = 0; quest = null; nextQuest = 55; pathMode = false; synKeys = '';
+  nextChamp = 50; stopT = 0; flashT = 0; quest = null; nextQuest = 55; pathMode = false; synKeys = '';
   nextPath = isEndless() ? 300 : Math.round(stage.len * 0.5);
   dashT = 0; dashCd = 0; ult = 0; combo = 0; comboT = 0; comboBest = 0;
   for (const k of Object.keys(runStat)) delete runStat[k];
@@ -374,7 +379,7 @@ function spawnMob(kind: EnemyKind, x: number, y: number, mul = 1): Mob {
   const def = ENEMIES[kind];
   const h = def.hp * hpMul(tE()) * sk() * mul * mod.hp;
   const m: Mob = {
-    uid: uid++, def, x, y, baseX: x, hp: h, maxHp: h, atk: def.atk * atkMul(tE()) * DIFF[runDiff].atk, atkTimer: 0, attacking: false,
+    uid: uid++, def, x, y, baseX: x, hp: h, maxHp: h, atk: def.atk * atkMul(tE()) * DIFF[runDiff].atk * stAtk(), atkTimer: 0, attacking: false,
     slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0, animT: Math.random() * 10, dead: false, deathT: 0,
     vx: 0, vy: 0, touch: 0, hitCd: new Map(),
   };
@@ -398,16 +403,26 @@ function spawner(dt: number): void {
     const p = edgePoint();
     let kk = kinds[Math.floor(Math.random() * kinds.length)];
     // 원거리 적은 한 번에 너무 많지 않게
-    if (isRanged(ENEMIES[kk]) && mobs.filter((m) => !m.dead && isRanged(m.def)).length >= 3 + Math.floor(t / 200)) kk = kinds.find((x) => !isRanged(ENEMIES[x])) ?? kk;
+    if (isRanged(ENEMIES[kk]) && mobs.filter((m) => !m.dead && isRanged(m.def)).length >= 3 + stage.diff + Math.floor(t / 150)) kk = kinds.find((x) => !isRanged(ENEMIES[x])) ?? kk;
     spawnMob(kk, p.x, p.y);
   }
   // 위기 이벤트: 30~40초마다 하나씩 (같은 게 연달아 나오지 않게)
   if (t >= nextRing && !mobs.some((m) => m.boss && !m.dead && t - bossAt[bossIdx - 1] < 8)) {
-    nextRing = t + S.eventGap[0] + Math.random() * (S.eventGap[1] - S.eventGap[0]);
+    nextRing = t + (S.eventGap[0] + Math.random() * (S.eventGap[1] - S.eventGap[0])) * (isEndless() ? 1 : 1 - Math.min(0.35, stage.diff * 0.08));
     const list = ['ring', 'hazard', 'charge', 'elite', 'rush'].filter((e) => e !== lastEvent && !(e === 'elite' && t < 60));
     const ev = new URLSearchParams(location.search).get('ev') ?? list[Math.floor(Math.random() * list.length)];
     lastEvent = ev;
     crisis(ev, kinds);
+  }
+  // 정예: 50초쯤부터 주기적으로 (뒤 방일수록 자주)
+  if (t >= nextChamp && !finalOut) {
+    nextChamp = t + Math.max(28, 55 - stage.diff * 6) + Math.random() * 10;
+    const melee = kinds.filter((x) => !isRanged(ENEMIES[x]));
+    const k = melee[Math.floor(Math.random() * melee.length)] ?? kinds[0];
+    const p = edgePoint();
+    const m = spawnMob(k, p.x, p.y, 10 + t / 45);
+    m.champ = true; m.atk *= 1.6;
+    floats.push({ x: px, y: py - 90, text: `💀 정예 ${m.def.name}!`, t: 0, color: '#ff8a8a', size: 16 });
   }
   // 황금 쥐: 도망 다니는 보물
   if (t >= nextGold) {
@@ -616,7 +631,7 @@ function updateMobs(dt: number): void {
     m.slowT = Math.max(0, m.slowT - dt);
     const slow = m.slowT > 0 ? 1 - m.slowAmt : 1;
     const dx = px - m.x, dy = py - m.y, d = Math.hypot(dx, dy) || 1;
-    const sp = Math.min(135, Math.max(42, m.def.speed * 1.3)) * (1 + Math.min(0.25, t / 2000)) * slow * (m.boss ? 1.25 : 1) * (m.champ ? 0.85 : 1);
+    const sp = Math.min(150, Math.max(46, m.def.speed * 1.4)) * (1 + Math.min(0.25, t / 2000)) * stSpd() * slow * (m.boss ? 1.25 : 1) * (m.champ ? 0.85 : 1);
     if ((m.boss || m.champ) && !m.flee && !m.rushv) {
       if (m.tele) {
         m.tele.t -= dt; m.attacking = true;
@@ -625,7 +640,7 @@ function updateMobs(dt: number): void {
       }
       m.patT = (m.patT ?? (m.boss ? 3 : 5)) - dt;
       if (m.patT <= 0 && d < 620) {
-        m.patT = (m.boss ? 4.2 : 7) + Math.random() * 2;
+        m.patT = (m.boss ? 3.4 : 6) + Math.random() * 1.6;
         if (m.boss && Math.random() < 0.45) {
           // 내리찍기: 내 발밑과 주변에 빨간 원 → 잠시 뒤 쾅
           const n = m.final ? 5 : 3;
@@ -666,7 +681,7 @@ function updateMobs(dt: number): void {
       m.touch -= dt;
       if (m.touch <= 0) {
         m.touch = Math.max(0.6, m.def.atkInterval * 0.7);
-        hurtPlayer(Math.max(2, m.atk * 0.5));
+        hurtPlayer(Math.max(3, m.atk * 0.6));
       }
     }
   }
@@ -1212,7 +1227,7 @@ function fishBomb(): void {
   banner = { text: '💣 생선뼈 폭탄! 펑!', t: 1.6 };
 }
 function gainXp(v: number): void {
-  xp += v * (1 + 0.08 * mu('xp')) * mod.xp;
+  xp += v * (level < 6 ? 0.8 : 0.55) * (1 + 0.08 * mu('xp')) * mod.xp;
   sound.play('pop');
   while (xp >= xpNeed(level)) { xp -= xpNeed(level); level++; pendingLv++; }
   if (pendingLv > 0 && state === 'play') openCards();
@@ -2112,7 +2127,7 @@ function homeHtml(): string {
   <div class="side l">
     <button data-page="missions"><img src="${A('icons/ui-daily.webp')}"><span>미션</span>${claimable() ? `<i class="dot">${claimable()}</i>` : ''}</button>
     <button data-page="dex"><img src="${A('icons/ui-intel.webp')}"><span>도감</span></button>
-    <button data-page="daily"><img src="${A('icons/ui-challenge.webp')}"><span>오늘의 도전</span>${meta.daily?.key === dayKey() ? '' : '<i class="dot">!</i>'}</button>
+    <button data-page="daily"><img src="${A('icons/ui-challenge.webp')}"><span>도전</span>${meta.daily?.key === dayKey() ? '' : '<i class="dot">!</i>'}</button>
   </div>
   <div class="side r">
     <button data-act="story"><img src="${A('icons/ui-invite.webp')}"><span>이야기</span></button>
