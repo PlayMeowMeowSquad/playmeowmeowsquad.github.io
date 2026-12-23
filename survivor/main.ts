@@ -38,7 +38,7 @@ const ARCHE: Record<WeaponKind, Arche> = {
   bolt: 'proj', snipe: 'proj', antiair: 'proj', split: 'proj', mark: 'proj', shred: 'proj', bite: 'proj', weaken: 'proj', fortune: 'proj', stack: 'proj', mimic: 'proj', random: 'proj',
   guard: 'orbit', barrier: 'orbit', roll: 'orbit', aura: 'orbit', haste: 'orbit',
   quake: 'pulse', sweep: 'pulse', fear: 'pulse', sleep: 'pulse', heal: 'pulse', wind: 'pulse',
-  frost: 'field', burn: 'field', mine: 'field', drop: 'field', pop: 'field',
+  frost: 'field', burn: 'field', mine: 'field', drop: 'lob', pop: 'field',
   beam: 'beam', chain: 'chain',
   lob: 'lob', slam: 'lob', vortex: 'lob', pounce: 'lob', dash: 'lob',
   boomerang: 'boom', spray: 'cone', summon: 'summon',
@@ -66,7 +66,7 @@ interface Pool { x: number; y: number; r: number; life: number; tick: number; dm
 interface Ring { x: number; y: number; r: number; max: number; t: number; color: string; img: HTMLImageElement | null }
 interface Beam { x: number; y: number; a: number; len: number; w: number; t: number; color: string }
 interface Bolt { pts: { x: number; y: number }[]; t: number; color: string }
-interface Drop { x: number; y: number; t: number; x2: number; y2: number; r: number; dmg: number; owner: Pal }
+interface Drop { x: number; y: number; t: number; x2: number; y2: number; r: number; dmg: number; owner: Pal; fall?: boolean; item?: string }
 interface Gem { x: number; y: number; v: number; pull: boolean; kind: 'xp' | 'heal' | 'magnet' | 'chest' | 'bomb' | 'bell' }
 interface Pop { name: string; x: number; y: number; t: number; life: number; size: number; grow: number; follow?: boolean; rise?: number }
 interface Spark { x: number; y: number; vx: number; vy: number; t: number; life: number; color: string; size: number }
@@ -487,7 +487,9 @@ function fire(p: Pal): boolean {
       if (!cand.length) return false;
       for (let i = 0; i < s.n; i++) {
         const tg = cand[Math.floor(Math.random() * cand.length)];
-        drops.push({ x: p.x, y: p.y - 20, x2: tg.x, y2: tg.y, t: 0, r: 72 * s.area, dmg: s.dmg * 1.7, owner: p });
+        const fall = kind === 'drop';
+        const ox = fall ? (Math.random() - 0.5) * 60 : 0, oy = fall ? (Math.random() - 0.5) * 60 : 0;
+        drops.push({ x: p.x, y: p.y - 20, x2: tg.x + ox, y2: tg.y + oy, t: -i * 0.12, r: (fall ? 60 : 72) * s.area, dmg: s.dmg * 1.7, owner: p, fall, item: fall ? ['decor-plant', 'decor-tulip', 'fx-bowl'][Math.floor(Math.random() * 3)] : undefined });
       }
       return true;
     }
@@ -587,7 +589,8 @@ function updateShots(dt: number): void {
     d.t += dt;
     if (d.t >= 0.55 && d.t - dt < 0.55) {
       for (const m of inRange(d.x2, d.y2, d.r)) hurtMob(m, d.dmg, d.owner, 30, d.x2, d.y2);
-      rings.push({ x: d.x2, y: d.y2, r: 0, max: d.r, t: 0, color: d.owner.cat.weapon.color, img: getWorld('fx-boom') });
+      rings.push({ x: d.x2, y: d.y2, r: 0, max: d.r, t: 0, color: d.owner.cat.weapon.color, img: d.fall ? fxImg(d.owner.cat) : getWorld('fx-boom') });
+      if (d.fall) pop('fx-hit', d.x2, d.y2 - 10, 70, 0.3, 0.4);
       sound.play('boom');
     }
   }
@@ -833,10 +836,12 @@ function draw(now: number): void {
     ctx.globalAlpha = 0.35 * a; ctx.fillStyle = pl.owner.cat.weapon.color;
     ctx.beginPath(); ctx.arc(pl.x, pl.y, pl.r, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 0.8 * a; ctx.strokeStyle = pl.owner.cat.weapon.color; ctx.lineWidth = 3; ctx.stroke();
+    const fi = fxImg(pl.owner.cat);
+    if (fi) { ctx.globalAlpha = 0.85 * a; const sz = pl.r * 1.1; ctx.save(); ctx.translate(pl.x, pl.y); ctx.rotate(Math.sin(now * 2 + pl.x) * 0.25); ctx.drawImage(fi, -sz / 2, -sz / 2, sz, (sz * fi.naturalHeight) / fi.naturalWidth); ctx.restore(); }
     ctx.globalAlpha = 1;
   }
   // 떨어질 자리 표시
-  for (const d of drops) { ctx.strokeStyle = 'rgba(255,60,40,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(d.x2, d.y2, d.r * (0.6 + d.t * 0.7), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+  for (const d of drops) { if (d.t < 0) continue; ctx.strokeStyle = 'rgba(255,60,40,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(d.x2, d.y2, d.r * (0.6 + Math.max(0, d.t) * 0.7), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
   // 생선 (경험치)
   const fish = getWorld('decor-fish'), chest = getWorld('chest'), tuna = getWorld('tuna');
   for (const g of gems) {
@@ -889,7 +894,15 @@ function draw(now: number): void {
     drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y, size * (s.r / 14 > 1 ? Math.min(1.6, s.r / 14) : 1), s.kind === 'boom' ? s.t * 14 : s.kind === 'kit' ? 0 : Math.atan2(s.vy, s.vx) + Math.PI / 2);
   }
   for (const d of drops) {
-    const k = d.t / 0.55, x = d.x + (d.x2 - d.x) * k, y = d.y + (d.y2 - d.y) * k - Math.sin(k * Math.PI) * 120;
+    if (d.t < 0) continue;
+    const k = d.t / 0.55;
+    if (d.fall) {
+      // 선반에서 떨어지는 물건: 위에서 똑바로 떨어진다
+      ctx.globalAlpha = 0.25 + k * 0.35; ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.ellipse(d.x2, d.y2, 14 + k * 12, 6 + k * 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      drawFx((d.item && getWorld(d.item)) || fxImg(d.owner.cat), d.owner.cat.weapon.icon, d.owner.cat.weapon.color, d.x2, d.y2 - 300 * (1 - k * k), 44, Math.sin(k * 6) * 0.4);
+      continue;
+    }
+    const x = d.x + (d.x2 - d.x) * k, y = d.y + (d.y2 - d.y) * k - Math.sin(k * Math.PI) * 120;
     drawFx(fxImg(d.owner.cat), d.owner.cat.weapon.icon, d.owner.cat.weapon.color, x, y, 30, k * 8);
   }
   for (const b of beams) {
