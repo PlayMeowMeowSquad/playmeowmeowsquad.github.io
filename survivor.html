@@ -150,9 +150,9 @@
       .home2 .boss b { font-weight: normal; font-size: 15px; margin: 0 6px 0 3px; }
       .home2 .boss em { font-style: normal; font-size: 11px; opacity: .8; }
       .home2 .hero { position: relative; width: min(62vw, 270px); height: min(62vw, 270px); max-height: 100%; display: flex; align-items: flex-end; justify-content: center; }
-      .home2 .hero .plat { position: absolute; bottom: 2%; width: 86%; height: 18%; border-radius: 50%; background: radial-gradient(ellipse, rgba(255,214,120,.7), rgba(255,160,60,.25) 55%, transparent 72%); }
-      .home2 .hero .aura { position: absolute; width: 100%; top: 0; opacity: .55; animation: spin 14s linear infinite; }
-      .home2 .hero .cat { position: relative; height: 86%; max-width: 100%; object-fit: contain; animation: bob 2.2s ease-in-out infinite; filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)); }
+      .home2 .hero .plat { position: absolute; bottom: 2%; left: 7%; width: 86%; height: 18%; border-radius: 50%; background: radial-gradient(ellipse, rgba(255,214,120,.7), rgba(255,160,60,.25) 55%, transparent 72%); }
+      .home2 .hero .aura { position: absolute; width: 100%; left: 0; top: 0; opacity: .55; animation: spin 14s linear infinite; }
+      .home2 .hero .cat { position: absolute; left: 0; right: 0; bottom: 5%; margin: 0 auto; height: 86%; max-width: 100%; object-fit: contain; animation: bob 2.2s ease-in-out infinite; filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)); }
       .home2 .ctag { margin-top: 2px; background: rgba(20,10,28,.7); border-radius: 20px; padding: 3px 12px; font-size: 14px; color: #fff; }
       .home2 .ctag i, .home2 .cdetail .nm i { font-style: normal; font-size: 11px; color: #fff; border-radius: 6px; padding: 1px 5px; margin-right: 4px; vertical-align: 2px; }
       .home2 .ctag b { font-weight: normal; color: #ffd24a; }
@@ -247,6 +247,21 @@
       .modal .help .how { text-align: left; font-size: 14px; line-height: 1.7; }
       .modal .help .how b { color: #c0541a; font-weight: normal; }
       @media (max-height: 640px) { .home2 .hero { width: 200px; height: 200px; } .home2 .side img { width: 42px; height: 42px; } .home2 .logo { font-size: 28px; } }
+      .home2 .dly { display: flex; flex-direction: column; gap: 9px; }
+      .home2 .drule { background: linear-gradient(135deg, #ff9f2e, #ff5a6a); color: #fff; border-radius: 16px; padding: 10px 14px; box-shadow: 0 4px 0 #a8342a; }
+      .home2 .drule small, .home2 .dcard small, .home2 .dscore small { display: block; font-size: 11px; opacity: .75; }
+      .home2 .drule b { display: block; font-weight: normal; font-size: 24px; } .home2 .drule span { font-size: 14px; }
+      .home2 .dcard { display: flex; align-items: center; gap: 10px; background: rgba(255,246,234,.96); color: #3a2230; border-radius: 16px; padding: 8px 10px; border: 2px solid #ffb84a; }
+      .home2 .dcard .dc { width: 74px; height: 74px; object-fit: contain; animation: bob 2.2s ease-in-out infinite; }
+      .home2 .dcard .dr { width: 74px; height: 56px; object-fit: cover; border-radius: 10px; }
+      .home2 .dcard b { display: block; font-weight: normal; font-size: 19px; } .home2 .dcard span { font-size: 12px; opacity: .8; }
+      .home2 .dcard b i { font-style: normal; font-size: 10px; color: #fff; border-radius: 5px; padding: 1px 4px; vertical-align: 3px; }
+      .home2 .dscore { display: flex; gap: 8px; } .home2 .dscore > div { flex: 1; background: rgba(20,10,28,.7); border: 2px solid rgba(255,210,120,.5); border-radius: 14px; padding: 7px 10px; }
+      .home2 .dscore b { font-weight: normal; font-size: 26px; color: #ffd24a; } .home2 .dscore span { font-size: 12px; line-height: 1.4; }
+      .home2 .pg-daily .start { width: 100%; }
+      .modal .dsc { background: #fff0c8; border-radius: 14px; padding: 6px; margin: 6px 0; }
+      .modal .dsc small { display: block; font-size: 12px; opacity: .6; } .modal .dsc b { display: block; font-weight: normal; font-size: 40px; color: #c0541a; line-height: 1.1; }
+      .modal .dsc em { font-style: normal; font-size: 14px; color: #c07a00; }
       #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #2b1d2e; }
     </style>
   </head>
