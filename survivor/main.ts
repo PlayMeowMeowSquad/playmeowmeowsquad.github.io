@@ -59,6 +59,55 @@ const EVO: Record<Arche, { pas: string; name: string; desc: string }> = {
 };
 const evoReady = (p: Pal) => !p.evo && p.lv >= S.maxLv && (pas[EVO[ARCHE[p.cat.weapon.kind]].pas] ?? 0) > 0;
 const skillName = (p: Pal) => (p.evo ? `${EVO[ARCHE[p.cat.weapon.kind]].name} ` : '') + p.cat.skillName;
+/** 속성: 스킬 트리(Lv.5)나 속성 아이템으로 붙는다 */
+type Elem = 'fire' | 'poison' | 'ice' | 'zap';
+const ELS: Elem[] = ['fire', 'poison', 'ice', 'zap'];
+const EL: Record<Elem, { name: string; icon: string; img: string; color: string; item: string; desc: string }> = {
+  fire: { name: '불꽃', icon: '🔥', img: 'fx-heat', color: '#ff7a2e', item: '불꽃 고추', desc: '맞은 적이 3초 동안 활활 타요' },
+  poison: { name: '독', icon: '☠️', img: 'fx-poison', color: '#7ad04a', item: '독버섯', desc: '독이 쌓여 계속 아프고 느려져요' },
+  ice: { name: '얼음', icon: '❄️', img: 'fx-splash', color: '#7fd0ff', item: '얼음 생선', desc: '느려지고, 여러 번 맞으면 꽁꽁 얼어요' },
+  zap: { name: '번개', icon: '⚡', img: 'fx-zap', color: '#ffe14a', item: '번개 방울', desc: '맞을 때 옆 적에게 번개가 튀어요' },
+};
+/** 스킬 트리: Lv.3에서 갈래 A/B, Lv.5에서 속성 */
+const BR: Record<Arche, { a: [string, string]; b: [string, string] }> = {
+  proj: { a: ['다발 사격', '한 번에 2발 더 (피해 -10%)'], b: ['관통탄', '적 3마리를 더 뚫고, 피해 +40%'] },
+  orbit: { a: ['더 많이', '도는 개수 +2'], b: ['큼직하게', '크기·범위·피해 +40%'] },
+  pulse: { a: ['연속 충격', '간격 -35%'], b: ['대폭발', '범위·피해 +40%'] },
+  field: { a: ['여기저기', '장판·덫 +2개'], b: ['진하게', '크기·피해 +40%'] },
+  beam: { a: ['쌍광선', '광선이 1줄 더'], b: ['굵은 광선', '굵기·피해 +40%'] },
+  chain: { a: ['연쇄 번개', '튀는 횟수 +3'], b: ['벼락', '피해 +40%, 맞으면 잠깐 기절'] },
+  lob: { a: ['융단 폭격', '던지는 개수 +2'], b: ['큰 폭발', '범위·피해 +40%'] },
+  boom: { a: ['여러 개', '부메랑 +2'], b: ['큰 부메랑', '크기·피해 +40%'] },
+  cone: { a: ['넓게', '탄 +2, 더 넓게'], b: ['멀리', '사거리·피해 +40%'] },
+  summon: { a: ['대가족', '새끼 고양이 +2'], b: ['든든한 새끼', '새끼 피해 +40%'] },
+};
+const needTree = (p: Pal) => (p.lv >= 3 && !p.br) || (p.lv >= 5 && !p.el);
+
+/** 스테이지: 방을 하나씩 되찾는다 */
+interface Stage { id: string; name: string; bg: string; floor: string; img: string; len: number; diff: number; boss: EnemyKind; intro: string; decor: string[] }
+const STAGES: Stage[] = [
+  { id: 'entrance', name: '현관', bg: 'entrance', floor: 'entrance', img: 'story/2', len: 300, diff: 0, boss: 'roachgen', decor: ['decor-plant', 'decor-yarnball', 'decor-catbed'],
+    intro: '벽 구멍마다 반짝이는 눈… 쥐 대왕 군단이 현관으로 쳐들어왔어요! 신발장부터 되찾아요.' },
+  { id: 'living', name: '거실', bg: 'living', floor: 'wood', img: 'story/4', len: 360, diff: 1, boss: 'ratking', decor: ['decor-catbed', 'decor-teddy', 'decor-yarnball', 'decor-lamp'],
+    intro: '거실 소파 밑에 대왕쥐가 진을 쳤어요. 집사가 무서워서 울고 있어요…' },
+  { id: 'kitchen', name: '부엌', bg: 'kitchen', floor: 'kitchen', img: 'story/3', len: 420, diff: 2, boss: 'spiderqueen', decor: ['decor-fish', 'decor-cake', 'decor-plant'],
+    intro: '부엌 구석 거미줄 사이로 거미 여왕이 나타났어요! 츄르 창고를 지켜요.' },
+  { id: 'bathroom', name: '욕실', bg: 'bathroom', floor: 'bathroom', img: 'story/c2-1', len: 480, diff: 3, boss: 'toadking', decor: ['decor-plant', 'decor-ribbon', 'decor-balloon'],
+    intro: '배수구에서 대왕 두꺼비와 벌레 군단이 쏟아져 나와요!' },
+  { id: 'garden', name: '정원', bg: 'garden', floor: 'garden', img: 'story/7', len: 540, diff: 4, boss: 'crowboss', decor: ['decor-sunflower', 'decor-tulip', 'decor-plant'],
+    intro: '정원까지 밀려난 쥐 군단! 하늘에서는 까마귀 선장이 도우러 날아왔어요.' },
+  { id: 'attic', name: '다락방', bg: 'attic', floor: 'attic', img: 'story/title-ch2', len: 600, diff: 5, boss: 'ratemperor', decor: ['decor-teddy', 'decor-lamp', 'decor-castle', 'decor-crown'],
+    intro: '마지막 방, 다락방! 모든 걸 꾸민 쥐 황제가 기다리고 있어요. 최종 결전!' },
+];
+const ENDLESS: Stage = { id: 'endless', name: '무한 모드', bg: 'lobby', floor: 'wood', img: 'story/key-v', len: 900, diff: 0, boss: 'ratemperor', decor: ['decor-catbed', 'decor-plant', 'decor-yarnball', 'decor-teddy', 'decor-fish', 'decor-tulip'],
+  intro: '집을 되찾았지만 쥐들은 끝없이 몰려와요. 15분을 버텨 봐요!' };
+let stage: Stage = STAGES[0];
+const isEndless = () => stage.id === 'endless';
+/** 스테이지가 뒤로 갈수록 적이 미리 강해진 상태로 시작 */
+const tE = () => t + stage.diff * 30;
+/** 스테이지 난이도 배율: 첫 방은 쉽게, 뒤로 갈수록 세게 */
+const sk = () => (isEndless() ? 1 : 0.8 + stage.diff * 0.09);
+const goalKills = (st: Stage) => Math.round(st.len * 2);
 const ARCHE_DESC: Record<Arche, string> = {
   proj: '가까운 적에게 날린다', orbit: '내 주위를 빙글빙글 돈다', pulse: '주위로 충격파를 퍼뜨린다', field: '바닥에 장판을 깐다',
   beam: '한 줄로 광선을 쏜다', chain: '적 사이를 튀는 번개', lob: '멀리 있는 적에게 폭탄을 떨어뜨린다', boom: '갔다가 돌아오는 부메랑',
@@ -75,22 +124,22 @@ const FX_IMG: Record<string, string> = {
 const fxImg = (c: CatDef) => getWorld(`fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`);
 
 // ── 상태 ──
-interface Mob extends Enemy { vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number> }
+interface Mob extends Enemy { burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; dotAcc?: number; final?: boolean; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number> }
 interface Hazard { x: number; y: number; r: number; t: number; delay: number; dmg?: number }
 interface EShot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; img: string; size: number; web?: boolean; rot: number }
 interface Lane { x: number; y: number; a: number; w: number; t: number }
-interface Pal { evo?: boolean; cat: CatDef; lv: number; cd: number; x: number; y: number; face: number; swing: number; ang: number; kills: number }
+interface Pal { br?: 'a' | 'b'; el?: Elem; evo?: boolean; cat: CatDef; lv: number; cd: number; x: number; y: number; face: number; swing: number; ang: number; kills: number }
 interface Shot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; pierce: number; hit: Set<number>; owner: Pal; r: number; kind: 'shot' | 'boom' | 'kit' | 'shard' | 'pellet'; t: number; ox?: number; oy?: number; split?: boolean; knock: number }
 interface Pool { x: number; y: number; r: number; life: number; tick: number; dmg: number; owner: Pal; slow: number; trap?: boolean; seed: number; max: number }
 interface Ring { x: number; y: number; r: number; max: number; t: number; color: string; img: HTMLImageElement | null }
 interface Beam { x: number; y: number; a: number; len: number; w: number; t: number; color: string }
 interface Bolt { pts: { x: number; y: number }[]; t: number; color: string }
 interface Drop { x: number; y: number; t: number; x2: number; y2: number; r: number; dmg: number; owner: Pal; fall?: boolean; item?: string }
-interface Gem { x: number; y: number; v: number; pull: boolean; kind: 'xp' | 'heal' | 'magnet' | 'chest' | 'bomb' | 'bell' }
+interface Gem { x: number; y: number; v: number; pull: boolean; kind: 'xp' | 'heal' | 'magnet' | 'chest' | 'bomb' | 'bell' | Elem }
 interface Pop { img?: HTMLImageElement | null; name: string; x: number; y: number; t: number; life: number; size: number; grow: number; follow?: boolean; rise?: number }
 interface Spark { x: number; y: number; vx: number; vy: number; t: number; life: number; color: string; size: number }
 interface Float { x: number; y: number; text: string; t: number; color: string; size: number }
-interface Card { kind: 'new' | 'up' | 'passive' | 'heal'; id: string; title: string; desc: string; tag: string; color: string }
+interface Card { kind: 'new' | 'up' | 'passive' | 'heal' | 'tree'; id: string; title: string; desc: string; tag: string; color: string }
 
 const PASSIVES: Record<string, { name: string; desc: string; icon: string; max: number }> = {
   speed: { name: '날렵한 발', desc: '이동 속도 +10%', icon: '👟', max: 5 },
@@ -109,7 +158,8 @@ let px = 0, py = 0, hp = 100, hpMax = 100, face = 1, hurtT = 0, walkT = 0, movin
 let team: Pal[] = [];
 let mobs: Mob[] = [], shots: Shot[] = [], pools: Pool[] = [], rings: Ring[] = [], beams: Beam[] = [], bolts: Bolt[] = [], drops: Drop[] = [];
 let gems: Gem[] = [], sparks: Spark[] = [], floats: Float[] = [], pops: Pop[] = [];
-let shieldT = 0;
+let shieldT = 0, buffEl: Elem | null = null, buffT = 0, clearT = 0, finalOut = false, treeMode = false;
+let bossAt: number[] = [];
 let pas: Record<string, number> = {};
 let cards: Card[] = [], pendingLv = 0, cardsAt = 0;
 let rerolls = 0, banishes = 0, banMode = false, revives = 0, runCoins = 0;
@@ -132,8 +182,8 @@ const META_UP: Record<string, { name: string; icon: string; desc: string; max: n
   luck: { name: '행운의 방울', icon: '🔄', desc: '새로 뽑기 +1 · 빼기 +1', max: 3, cost: 70 },
   revive: { name: '아홉 목숨', icon: '💖', desc: '쓰러지면 한 번 다시 일어나요', max: 1, cost: 250 },
 };
-type Meta = { coins: number; up: Record<string, number> };
-function loadMeta(): Meta { try { const m = JSON.parse(localStorage.getItem('nyang-surv-meta') ?? '') as Meta; if (m && typeof m.coins === 'number') return { coins: m.coins, up: m.up ?? {} }; } catch { /* 처음 */ } return { coins: 0, up: {} }; }
+type Meta = { coins: number; up: Record<string, number>; st: Record<string, number>; seen?: boolean };
+function loadMeta(): Meta { try { const m = JSON.parse(localStorage.getItem('nyang-surv-meta') ?? '') as Meta; if (m && typeof m.coins === 'number') return { coins: m.coins, up: m.up ?? {}, st: m.st ?? {}, seen: m.seen }; } catch { /* 처음 */ } return { coins: 0, up: {}, st: {} }; }
 const meta = loadMeta();
 const saveMeta = () => { try { localStorage.setItem('nyang-surv-meta', JSON.stringify(meta)); } catch { /* 저장 불가 */ } };
 const mu = (k: string) => meta.up[k] ?? 0;
@@ -155,7 +205,7 @@ function sImg(path: string): HTMLImageElement | null {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = `art/world/${path}.webp?v=${ART_V}`; SIMG.set(path, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
-const SURV = ['gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest-open', 'bomb', 'bell', 'crown', 'floor-wood',
+const SURV = ['gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest-open', 'bomb', 'bell', 'crown', 'floor-wood', 'floor-entrance', 'floor-kitchen', 'floor-bathroom', 'floor-garden', 'floor-attic',
   'fx-levelup', 'fx-heal', 'fx-hit', 'fx-crit', 'fx-magnet', 'fx-shock', 'fx-poof', 'fx-reward'];
 for (const n of SURV) sImg(`surv/${n}`);
 const surv = (n: string) => sImg(`surv/${n}`);
@@ -197,8 +247,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = toView(e);
   if (state === 'pick') {
     const b = cardButtons();
-    if (inRect(b.reroll, p.x, p.y)) { reroll(); return; }
-    if (inRect(b.ban, p.x, p.y)) { if (banishes > 0) { banMode = !banMode; sound.play('click'); } return; }
+    if (!treeMode && inRect(b.reroll, p.x, p.y)) { reroll(); return; }
+    if (!treeMode && inRect(b.ban, p.x, p.y)) { if (banishes > 0) { banMode = !banMode; sound.play('click'); } return; }
     const i = cardAt(p.x, p.y); if (i >= 0) pickCard(i); return;
   }
   if (state === 'chest') { closeChest(); return; }
@@ -243,6 +293,9 @@ function moveDir(): { x: number; y: number } {
 function newPal(c: CatDef): Pal { sImg(`front-b/${c.id}`); return { cat: c, lv: 1, cd: 0.5 + Math.random() * 0.5, x: px, y: py + 30, face: 1, swing: 0, ang: Math.random() * 6, kills: 0 }; }
 function start(id: string): void {
   leader = id;
+  stage = allStages()[stageSel] ?? STAGES[0];
+  bossAt = isEndless() ? S.bossAt : S.bossAt.filter((b) => b < stage.len - 40);
+  buffEl = null; buffT = 0; clearT = 0; finalOut = false; treeMode = false;
   t = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0;
   pas = {};
   hpMax = S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp'); hp = hpMax;
@@ -250,7 +303,7 @@ function start(id: string): void {
   team = [newPal(CAT_BY_ID[id])];
   mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; gems = []; sparks = []; floats = []; pops = []; shieldT = 0;
   cards = []; pendingLv = 0; spawnAcc = 0; nextRing = S.eventFirst; hazards = []; lanes = []; rushT = 0; lastEvent = ''; eshots = []; webT = 0; shake = 0; nextGold = S.goldEvery; bossIdx = 0; result = null;
-  banner = { text: `🐾 ${CAT_BY_ID[id].name} 출동! 15분을 버텨요`, t: 3 };
+  banner = { text: isEndless() ? `🐾 ${CAT_BY_ID[id].name} 출동! 15분을 버텨요` : `🐾 ${stage.name} 탈환 작전! ${stage.len / 60}분 버티면 방의 주인이 나와요`, t: 3.2 };
   const dbg = new URLSearchParams(location.search).get('t');
   if (dbg) t = +dbg;
   lobby.hidden = true; canvas.hidden = false;
@@ -270,11 +323,12 @@ const TIERS: [number, EnemyKind[]][] = [
 ];
 function pool(): EnemyKind[] {
   const out: EnemyKind[] = [];
+  const T = tE();
   TIERS.forEach(([at, ks], i) => {
-    if (t < at) return;
+    if (T < at) return;
     // 오래된 단계는 점점 빠진다
     const next = TIERS[i + 2]?.[0];
-    if (next !== undefined && t > next + 60) return;
+    if (next !== undefined && T > next + 60) return;
     out.push(...ks);
   });
   return out;
@@ -283,9 +337,9 @@ const BOSSES: EnemyKind[] = (Object.values(ENEMIES) as EnemyDef[]).filter((d) =>
 
 function spawnMob(kind: EnemyKind, x: number, y: number, mul = 1): Mob {
   const def = ENEMIES[kind];
-  const h = def.hp * hpMul(t) * mul;
+  const h = def.hp * hpMul(tE()) * sk() * mul;
   const m: Mob = {
-    uid: uid++, def, x, y, baseX: x, hp: h, maxHp: h, atk: def.atk * atkMul(t), atkTimer: 0, attacking: false,
+    uid: uid++, def, x, y, baseX: x, hp: h, maxHp: h, atk: def.atk * atkMul(tE()), atkTimer: 0, attacking: false,
     slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0, animT: Math.random() * 10, dead: false, deathT: 0,
     vx: 0, vy: 0, touch: 0, hitCd: new Map(),
   };
@@ -301,7 +355,7 @@ function edgePoint(extra = 40): { x: number; y: number } {
 function spawner(dt: number): void {
   const alive = mobs.length;
   rushT = Math.max(0, rushT - dt);
-  spawnAcc += Math.min(S.spawnMax, S.spawnBase + t * S.spawnGrow) * (rushT > 0 ? 2.6 : 1) * dt;
+  spawnAcc += Math.min(S.spawnMax, S.spawnBase + tE() * S.spawnGrow) * sk() * (rushT > 0 ? 2.6 : 1) * dt;
   const kinds = pool();
   while (spawnAcc >= 1) {
     spawnAcc -= 1;
@@ -313,7 +367,7 @@ function spawner(dt: number): void {
     spawnMob(kk, p.x, p.y);
   }
   // 위기 이벤트: 30~40초마다 하나씩 (같은 게 연달아 나오지 않게)
-  if (t >= nextRing && !mobs.some((m) => m.boss && !m.dead && t - S.bossAt[bossIdx - 1] < 8)) {
+  if (t >= nextRing && !mobs.some((m) => m.boss && !m.dead && t - bossAt[bossIdx - 1] < 8)) {
     nextRing = t + S.eventGap[0] + Math.random() * (S.eventGap[1] - S.eventGap[0]);
     const list = ['ring', 'hazard', 'charge', 'elite', 'rush'].filter((e) => e !== lastEvent && !(e === 'elite' && t < 60));
     const ev = new URLSearchParams(location.search).get('ev') ?? list[Math.floor(Math.random() * list.length)];
@@ -330,13 +384,22 @@ function spawner(dt: number): void {
     sound.play('discover');
   }
   // 보스
-  if (bossIdx < S.bossAt.length && t >= S.bossAt[bossIdx]) {
+  if (bossIdx < bossAt.length && t >= bossAt[bossIdx]) {
     const k = BOSSES[Math.min(BOSSES.length - 1, bossIdx)];
     const p = edgePoint();
-    const b = spawnMob(k, p.x, p.y, 0.28 * (1 + bossIdx * 0.6) / hpMul(t) * hpMul(S.bossAt[bossIdx]));
+    const b = spawnMob(k, p.x, p.y, 0.28 * (1 + bossIdx * 0.6) / hpMul(tE()) * hpMul(bossAt[bossIdx] + stage.diff * 30));
     b.boss = true;
     bossIdx++;
     banner = { text: `👑 보스 ${b.def.name} 등장!`, t: 2.8 };
+    sound.play('boss');
+  }
+  // 방의 주인: 시간을 버티면 나온다, 쓰러뜨리면 클리어
+  if (!isEndless() && !finalOut && t >= stage.len) {
+    finalOut = true;
+    const p = edgePoint();
+    const b = spawnMob(stage.boss, p.x, p.y, 0.7 * (1 + stage.diff * 0.15));
+    b.boss = true; b.final = true;
+    banner = { text: `👑 ${stage.name}의 주인 ${b.def.name} 등장! 쓰러뜨리면 되찾아요`, t: 3.4 };
     sound.play('boss');
   }
 }
@@ -409,7 +472,22 @@ function crisis(ev: string, kinds: EnemyKind[]): void {
   }
 }
 
-function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fromY = py): void {
+function elsOf(p: Pal): Elem[] { const a: Elem[] = []; if (p.el) a.push(p.el); if (buffT > 0 && buffEl && buffEl !== p.el) a.push(buffEl); return a; }
+function applyEl(m: Mob, dmg: number, p: Pal): void {
+  for (const e of elsOf(p)) {
+    if (e === 'fire') { m.burnT = 3; m.burnD = Math.max(m.burnD ?? 0, dmg * 0.4); }
+    else if (e === 'poison') { m.psnT = 5; m.psnD = Math.min(dmg * 1.5, (m.psnD ?? 0) + dmg * 0.18); m.slowT = Math.max(m.slowT, 1); m.slowAmt = Math.max(m.slowAmt, 0.2); }
+    else if (e === 'ice') {
+      m.slowT = Math.max(m.slowT, 2); m.slowAmt = Math.max(m.slowAmt, 0.45);
+      m.iceN = (m.iceN ?? 0) + 1;
+      if (m.iceN >= 6) { m.iceN = 0; if (!m.boss) { m.stunT = Math.max(m.stunT, 1.3); m.frz = 1.3; } }
+    } else if (e === 'zap' && Math.random() < 0.3) {
+      const o = nearest(m.x, m.y, 170, new Set([m.uid]));
+      if (o) { bolts.push({ pts: [{ x: m.x, y: m.y - 10 }, { x: o.x, y: o.y - 10 }], t: 0, color: '#9fe8ff' }); hurtMob(o, dmg * 0.6, p, 0, m.x, m.y, '#bff2ff'); }
+    }
+  }
+}
+function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fromY = py, dot = ''): void {
   if (m.dead) return;
   const d = dmg * P.dmg() * (1 - (m.def.armor ?? 0) * 0.5);
   m.hp -= d;
@@ -417,14 +495,17 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
   if (d > 120) pop('fx-crit', m.x, m.y - m.def.size * 0.5, 46, 0.3, 0.4);
   else if (Math.random() < 0.12) pop('fx-hit', m.x, m.y - m.def.size * 0.5, 26, 0.22, 0.3);
   if (knock && !m.boss) { const a = Math.atan2(m.y - fromY, m.x - fromX); m.x += Math.cos(a) * knock; m.y += Math.sin(a) * knock; }
-  if (floats.length < 50 && (d > 40 || Math.random() < 0.35)) floats.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y - m.def.size, text: `${Math.round(d)}`, t: 0, color: d > 120 ? '#ffd84d' : '#fff', size: d > 120 ? 16 : 12 });
-  sound.play('hit');
+  if (floats.length < 50 && (d > 40 || Math.random() < 0.35)) floats.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y - m.def.size, text: `${Math.round(d)}`, t: 0, color: dot || (d > 120 ? '#ffd84d' : '#fff'), size: d > 120 ? 16 : 12 });
+  if (!dot) sound.play('hit');
+  if (!dot && by) applyEl(m, dmg, by);
   if (m.hp <= 0) {
     m.dead = true; m.deathT = 0;
     kills++;
     if (by) by.kills++;
     sound.play('kill');
     if (m.boss) { pop('fx-reward', m.x, m.y, 220, 1, 0.5); pop('fx-shock', m.x, m.y, 260, 0.6, 0.8); }
+    if (m.final) { clearT = 1.8; banner = { text: `🏆 ${stage.name}을(를) 되찾았어요!`, t: 3 }; sound.play('win'); }
+    if ((m.boss && !m.final) || m.champ) gems.push({ x: m.x - 20, y: m.y, v: 0, pull: false, kind: ELS[Math.floor(Math.random() * 4)] });
     else if (Math.random() < 0.35) pop('fx-poof', m.x, m.y - m.def.size * 0.4, Math.max(30, m.def.size * 1.6), 0.4, 0.4, false, 30);
     for (let i = 0; i < 5; i++) sparks.push({ x: m.x, y: m.y, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, t: 0, life: 0.4, color: m.def.color, size: 3 + Math.random() * 3 });
     if (m.boss || m.flee || m.champ) gems.push({ x: m.x, y: m.y, v: 0, pull: false, kind: 'chest' });
@@ -437,6 +518,7 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
       else if (r < 0.009) gems.push({ x: m.x + 10, y: m.y, v: 0, pull: false, kind: 'magnet' });
       else if (r < 0.0115) gems.push({ x: m.x + 10, y: m.y, v: 0, pull: false, kind: 'bomb' });
       else if (r < 0.0135) gems.push({ x: m.x + 10, y: m.y, v: 0, pull: false, kind: 'bell' });
+      else if (r < 0.0175) gems.push({ x: m.x + 10, y: m.y, v: 0, pull: false, kind: ELS[Math.floor(Math.random() * 4)] });
     }
   }
 }
@@ -472,6 +554,20 @@ function updateMobs(dt: number): void {
     m.hitFlash = Math.max(0, m.hitFlash - dt);
     if (m.dead) { m.deathT += dt; continue; }
     for (const [k, v] of m.hitCd) { if (v <= dt) m.hitCd.delete(k); else m.hitCd.set(k, v - dt); }
+    if (m.frz) m.frz = Math.max(0, m.frz - dt);
+    if (m.burnT || m.psnT) {
+      const bt = Math.max(0, (m.burnT ?? 0) - dt), pt = Math.max(0, (m.psnT ?? 0) - dt);
+      m.burnT = bt; m.psnT = pt;
+      m.dotAcc = (m.dotAcc ?? 0) + dt;
+      if (m.dotAcc >= 0.5) {
+        m.dotAcc -= 0.5;
+        const d = (bt > 0 ? m.burnD ?? 0 : 0) + (pt > 0 ? m.psnD ?? 0 : 0);
+        if (d > 0) hurtMob(m, d * 0.5, null, 0, px, py, bt > 0 ? '#ffa24a' : '#9be36b');
+        if (m.dead) continue;
+      }
+      if (!bt) m.burnD = 0;
+      if (!pt) m.psnD = 0;
+    }
     if (m.stunT > 0) { m.stunT -= dt; continue; }
     m.slowT = Math.max(0, m.slowT - dt);
     const slow = m.slowT > 0 ? 1 - m.slowAmt : 1;
@@ -542,15 +638,18 @@ function hurtPlayer(d: number): void {
 }
 
 // ── 고양이 스킬 ──
+const orbitN = (p: Pal) => 2 + Math.floor(p.lv / 3) + (p.evo ? 2 : 0) + (p.br === 'a' ? 2 : 0);
 const stat = (p: Pal) => {
   const b = p.cat.weapon.base;
   const lvM = 1 + 0.38 * (p.lv - 1);
-  const e = p.evo ? 1 : 0;
+  const e = p.evo ? 1 : 0, ar = ARCHE[p.cat.weapon.kind];
+  const A = p.br === 'a' ? 1 : 0, B = p.br === 'b' ? 1 : 0;
+  const nA = A && ar !== 'pulse' && ar !== 'beam' && ar !== 'chain' && ar !== 'orbit' ? 2 : 0;
   return {
-    dmg: p.cat.atk * Math.max(0.6, Math.min(3, b.dmg || 1)) * lvM * (1 + 0.6 * e),
-    every: Math.min(2.2, Math.max(0.4, b.interval || 1)) * 0.86 * Math.pow(0.94, p.lv - 1) * P.cd() * (1 - 0.2 * e),
-    n: (b.count ?? 1) + Math.floor(p.lv / 4) + 2 * e,
-    area: P.area() * (1 + 0.06 * (p.lv - 1)) * (1 + 0.3 * e),
+    dmg: p.cat.atk * Math.max(0.6, Math.min(3, b.dmg || 1)) * lvM * (1 + 0.6 * e) * (1 - 0.1 * A) * (1 + 0.4 * B),
+    every: Math.min(2.2, Math.max(0.4, b.interval || 1)) * 0.86 * Math.pow(0.94, p.lv - 1) * P.cd() * (1 - 0.2 * e) * (ar === 'pulse' && A ? 0.65 : 1),
+    n: (b.count ?? 1) + Math.floor(p.lv / 4) + 2 * e + nA,
+    area: P.area() * (1 + 0.06 * (p.lv - 1)) * (1 + 0.3 * e) * (1 + 0.4 * B),
   };
 };
 function nearest(x: number, y: number, range: number, skip?: Set<number>): Mob | null {
@@ -581,7 +680,7 @@ function fire(p: Pal): boolean {
         skip.add(tg.uid);
         const ang = Math.atan2(tg.y - p.y, tg.x - p.x);
         const spd = kind === 'snipe' ? 900 : 500;
-        shots.push({ x: p.x, y: p.y - 14, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.1, dmg: s.dmg * (kind === 'snipe' ? 2.4 : 1), pierce: (p.cat.weapon.base.pierce ?? 0) + (p.lv >= 6 ? 1 : 0), hit: new Set(), owner: p, r: 14 * s.area, kind: 'shot', t: 0, split: kind === 'split', knock: 6 });
+        shots.push({ x: p.x, y: p.y - 14, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.1, dmg: s.dmg * (kind === 'snipe' ? 2.4 : 1), pierce: (p.cat.weapon.base.pierce ?? 0) + (p.lv >= 6 ? 1 : 0) + (p.br === 'b' ? 3 : 0), hit: new Set(), owner: p, r: 14 * s.area, kind: 'shot', t: 0, split: kind === 'split', knock: 6 });
         fired = true;
       }
       return fired;
@@ -618,15 +717,20 @@ function fire(p: Pal): boolean {
       return true;
     }
     case 'beam': {
-      const tg = nearest(p.x, p.y, 480);
-      if (!tg) return false;
-      const ang = Math.atan2(tg.y - p.y, tg.x - p.x), len = 440, w = 24 * s.area;
-      beams.push({ x: p.x, y: p.y - 12, a: ang, len, w, t: 0, color: col });
-      const cx = Math.cos(ang), cy = Math.sin(ang);
-      for (const m of mobs) {
-        if (m.dead) continue;
-        const rx = m.x - p.x, ry = m.y - p.y, along = rx * cx + ry * cy, side = Math.abs(-rx * cy + ry * cx);
-        if (along > 0 && along < len && side < w / 2 + m.def.size * 0.6) hurtMob(m, s.dmg * 1.3, p, 4, p.x, p.y);
+      const skipB = new Set<number>();
+      const tg0 = nearest(p.x, p.y, 480);
+      if (!tg0) return false;
+      for (let bi = 0; bi < 1 + (p.br === 'a' ? 1 : 0) + (p.evo ? 1 : 0); bi++) {
+        const tg = bi === 0 ? tg0 : nearest(p.x, p.y, 480, skipB) ?? tg0;
+        skipB.add(tg.uid);
+        const ang = Math.atan2(tg.y - p.y, tg.x - p.x) + (bi && tg === tg0 ? bi * 0.5 : 0), len = 440, w = 24 * s.area;
+        beams.push({ x: p.x, y: p.y - 12, a: ang, len, w, t: 0, color: col });
+        const cx = Math.cos(ang), cy = Math.sin(ang);
+        for (const m of mobs) {
+          if (m.dead) continue;
+          const rx = m.x - p.x, ry = m.y - p.y, along = rx * cx + ry * cy, side = Math.abs(-rx * cy + ry * cx);
+          if (along > 0 && along < len && side < w / 2 + m.def.size * 0.6) hurtMob(m, s.dmg * 1.3, p, 4, p.x, p.y);
+        }
       }
       sound.play('laser');
       return true;
@@ -635,9 +739,10 @@ function fire(p: Pal): boolean {
       let cur = nearest(p.x, p.y, 380);
       if (!cur) return false;
       const hit = new Set<number>(), pts = [{ x: p.x, y: p.y - 14 }];
-      for (let j = 0; j < 3 + Math.floor(p.lv / 2) && cur; j++) {
+      for (let j = 0; j < 3 + Math.floor(p.lv / 2) + (p.br === 'a' ? 3 : 0) && cur; j++) {
         hit.add(cur.uid); pts.push({ x: cur.x, y: cur.y });
         hurtMob(cur, s.dmg * (1 - j * 0.08), p);
+        if (p.br === 'b' && !cur.boss) cur.stunT = Math.max(cur.stunT, 0.4);
         cur = nearest(cur.x, cur.y, 170 * s.area, hit);
       }
       bolts.push({ pts, t: 0, color: col });
@@ -699,7 +804,7 @@ function updatePals(dt: number): void {
     const s = stat(p);
     if (ARCHE[p.cat.weapon.kind] === 'orbit') {
       p.ang += dt * 3.2;
-      const n = 2 + Math.floor(p.lv / 3) + (p.evo ? 2 : 0), r = 66 * s.area;
+      const n = orbitN(p), r = 66 * s.area;
       for (let i = 0; i < n; i++) {
         const a = p.ang + (i / n) * Math.PI * 2, ox = px + Math.cos(a) * r, oy = py + Math.sin(a) * r;
         for (const m of inRange(ox, oy, 18 * s.area)) {
@@ -834,6 +939,7 @@ function updateGems(dt: number): void {
       else if (g.kind === 'bomb') fishBomb();
       else if (g.kind === 'bell') { shieldT = 6; sound.play('bell'); banner = { text: '🔔 황금 방울! 6초 동안 무적', t: 1.8 }; }
       else if (g.kind === 'chest') openChest();
+      else if (g.kind in EL) elemItem(g.kind as Elem);
     }
   }
   gems = gems.filter((g) => g.v >= 0);
@@ -844,6 +950,30 @@ function updateGems(dt: number): void {
     gems = keep;
     if (lost > 0) { const p = edgePoint(-80); gems.push({ x: p.x, y: p.y, v: lost, pull: false, kind: 'xp' }); }
   }
+}
+function onScreen(m: Mob): boolean { return !m.dead && Math.abs(m.x - px) < VW / 2 + 20 && Math.abs(m.y - py) < VH / 2 + 20; }
+function elemItem(k: Elem): void {
+  const e = EL[k];
+  buffEl = k; buffT = 20;
+  const img = getWorld(e.img);
+  const pw = 40 + tE() / 5;
+  if (k === 'fire') {
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; pops.push({ img, name: '', x: px + Math.cos(a) * 150, y: py + Math.sin(a) * 150, t: 0, life: 0.8, size: 80, grow: 0.3 }); }
+    for (const m of inRange(px, py, 260)) { hurtMob(m, pw, null, 30, px, py, '#ffa24a'); m.burnT = 4; m.burnD = Math.max(m.burnD ?? 0, pw * 0.3); }
+  } else if (k === 'ice') {
+    for (const m of mobs) if (onScreen(m)) { if (m.boss) { m.slowT = 4; m.slowAmt = 0.5; } else { m.stunT = Math.max(m.stunT, 2.5); m.frz = 2.5; } }
+    pop('fx-shock', px, py, Math.max(VW, VH), 0.6, 0.3);
+    pops.push({ img, name: '', x: px, y: py, t: 0, life: 0.7, size: 260, grow: 0.6 });
+  } else if (k === 'poison') {
+    for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 220; pops.push({ img, name: '', x: px + Math.cos(a) * r, y: py + Math.sin(a) * r, t: 0, life: 1, size: 50, grow: 0.4, rise: 20 }); }
+    for (const m of inRange(px, py, 300)) { m.psnT = 6; m.psnD = Math.max(m.psnD ?? 0, pw * 0.25); m.slowT = 3; m.slowAmt = 0.3; }
+  } else {
+    const list = mobs.filter(onScreen).sort(() => Math.random() - 0.5).slice(0, 12);
+    for (const m of list) { bolts.push({ pts: [{ x: m.x + (Math.random() - 0.5) * 60, y: m.y - 420 }, { x: m.x + (Math.random() - 0.5) * 30, y: m.y - 200 }, { x: m.x, y: m.y }], t: 0, color: '#ffe14a' }); pops.push({ img, name: '', x: m.x, y: m.y - 20, t: 0, life: 0.35, size: 50, grow: 0.2 }); hurtMob(m, pw * 1.6, null, 0, m.x, m.y, '#ffe14a'); }
+  }
+  shake = Math.max(shake, 5);
+  sound.play(k === 'zap' ? 'zap' : k === 'ice' ? 'splash' : 'boom');
+  banner = { text: `${e.icon} ${e.item}! 20초 동안 모든 공격에 ${e.name} 효과`, t: 2.4 };
 }
 function fishBomb(): void {
   // 생선뼈 폭탄: 화면 안 쥐 모두 큰 피해 (보스는 15%)
@@ -894,11 +1024,18 @@ function closeChest(): void {
   if (!chest || chest.t < 1.9) return;
   chest = null;
   state = 'play';
-  if (pendingLv > 0) openCards();
+  if (pendingLv > 0 || team.some(needTree)) openCards();
+}
+function treeCards(p: Pal): Card[] {
+  const ar = ARCHE[p.cat.weapon.kind];
+  if (!p.br) return (['a', 'b'] as const).map((k) => ({ kind: 'tree', id: `${p.cat.id}|${k}`, title: `${k === 'a' ? '🅰️' : '🅱️'} ${BR[ar][k][0]}`, desc: `${p.cat.skillName}: ${BR[ar][k][1]}`, tag: '갈래', color: k === 'a' ? '#5aa9ff' : '#ff6a8a' }));
+  return [...ELS].sort(() => Math.random() - 0.5).slice(0, 3).map((k) => ({ kind: 'tree', id: `${p.cat.id}|${k}`, title: `${EL[k].icon} ${EL[k].name} ${p.cat.skillName}`, desc: EL[k].desc, tag: '속성', color: EL[k].color }));
 }
 function openCards(): void {
-  cards = makeCards();
-  pendingLv--;
+  const tp = team.find(needTree);
+  treeMode = !!tp; banMode = false;
+  if (tp) cards = treeCards(tp);
+  else { cards = makeCards(); pendingLv--; }
   cardsAt = performance.now();
   state = 'pick';
   stick = null;
@@ -922,7 +1059,7 @@ function makeCards(): Card[] {
   for (const p of team) if (p.lv < S.maxLv) {
     const nx = p.lv + 1;
     const ev = EVO[ARCHE[p.cat.weapon.kind]];
-    const extra = nx === S.maxLv ? ` · ✨${PASSIVES[ev.pas].name}이 있으면 상자에서 진화` : nx % 4 === 0 ? ' · 개수 +1' : nx === 6 && ARCHE[p.cat.weapon.kind] === 'proj' ? ' · 관통 +1' : '';
+    const extra = nx === 3 ? ' · 🌳 갈래 선택' : nx === 5 ? ' · 🌳 속성 선택' : nx === S.maxLv ? ` · ✨${PASSIVES[ev.pas].name}이 있으면 상자에서 진화` : nx % 4 === 0 ? ' · 개수 +1' : nx === 6 && ARCHE[p.cat.weapon.kind] === 'proj' ? ' · 관통 +1' : '';
     if (banned.has(`up:${p.cat.id}`)) continue;
     opts.push({ kind: 'up', id: p.cat.id, title: p.cat.skillName, desc: `${p.cat.name} 스킬 피해 +38% · 간격 -6%${extra}`, tag: `Lv.${p.lv}→${nx}`, color: '#7dd36b' });
   }
@@ -937,14 +1074,14 @@ function makeCards(): Card[] {
   return out;
 }
 function reroll(): void {
-  if (rerolls <= 0 || state !== 'pick') return;
+  if (rerolls <= 0 || state !== 'pick' || treeMode) return;
   rerolls--; banMode = false;
   cards = makeCards(); cardsAt = performance.now();
   sound.play('card');
 }
 function banish(i: number): void {
   const c = cards[i];
-  if (!c || banishes <= 0 || c.kind === 'heal') return;
+  if (!c || banishes <= 0 || c.kind === 'heal' || treeMode) return;
   banishes--; banMode = false;
   banned.add(`${c.kind}:${c.id}`);
   const fresh = makeCards().filter((n) => !cards.some((o) => o.kind === n.kind && o.id === n.id));
@@ -956,14 +1093,17 @@ function pickCard(i: number): void {
   const c = cards[i];
   if (!c || performance.now() - cardsAt < 250) return;
   if (banMode) { banish(i); return; }
-  if (c.kind === 'new') { team.push(newPal(CAT_BY_ID[c.id])); banner = { text: `🐱 ${c.title} 합류!`, t: 1.8 }; sound.play('meow'); }
+  if (c.kind === 'tree') {
+    const [cid, k] = c.id.split('|'); const p = team.find((q) => q.cat.id === cid);
+    if (p) { if (k === 'a' || k === 'b') p.br = k; else p.el = k as Elem; banner = { text: `🌳 ${p.cat.name}: ${c.title}`, t: 2 }; }
+  } else if (c.kind === 'new') { team.push(newPal(CAT_BY_ID[c.id])); banner = { text: `🐱 ${c.title} 합류!`, t: 1.8 }; sound.play('meow'); }
   else if (c.kind === 'up') { const p = team.find((p) => p.cat.id === c.id); if (p) { p.lv++; if (evoReady(p)) banner = { text: `✨ ${p.cat.name} 진화 준비! 보물 상자를 열어요`, t: 2.4 }; } }
   else if (c.kind === 'passive') { pas[c.id] = (pas[c.id] ?? 0) + 1; if (c.id === 'hp') { hpMax += 25; hp = Math.min(hpMax, hp + 25); } const r = team.find(evoReady); if (r) banner = { text: `✨ ${r.cat.name} 진화 준비! 보물 상자를 열어요`, t: 2.4 }; }
   else hp = Math.min(hpMax, hp + 50);
   sound.play('card');
   cards = [];
   state = 'play';
-  if (pendingLv > 0) openCards();
+  if (pendingLv > 0 || team.some(needTree)) openCards();
 }
 function cardRects(): { x: number; y: number; w: number; h: number }[] {
   const wide = VW > VH;
@@ -997,7 +1137,9 @@ function update(dt: number): void {
   updateShots(dt);
   updateGems(dt);
   banner.t -= dt;
-  if (t >= S.winAt && state === 'play') finish('win');
+  buffT = Math.max(0, buffT - dt);
+  if (clearT > 0) { clearT -= dt; if (clearT <= 0) finish('win'); }
+  if (isEndless() && t >= S.winAt && state === 'play') finish('win');
 }
 
 function finish(r: 'win' | 'lose'): void {
@@ -1008,22 +1150,33 @@ function finish(r: 'win' | 'lose'): void {
   sound.music(null);
   const best = JSON.parse(localStorage.getItem('nyang-surv-best') ?? '{"t":0,"k":0}') as { t: number; k: number };
   const nb = t > best.t;
-  const earned = Math.round(kills / 14 + (t / 60) * 8 + runCoins + (r === 'win' ? 150 : 0));
+  let stars = 0, first = false, bonus = 0;
+  const crit = [r === 'win', hp / hpMax >= 0.5, kills >= goalKills(stage)];
+  if (r === 'win' && !isEndless()) {
+    stars = crit.filter(Boolean).length;
+    const prev = meta.st[stage.id] ?? 0;
+    first = prev === 0;
+    bonus = (first ? 80 + 40 * stage.diff : 0) + Math.max(0, stars - prev) * 25;
+    meta.st[stage.id] = Math.max(prev, stars);
+  }
+  const earned = Math.round(kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 : 0));
   meta.coins += earned; saveMeta();
-  if (nb) localStorage.setItem('nyang-surv-best', JSON.stringify({ t: Math.round(t), k: kills }));
-  setTimeout(() => showLobby(`<h2>${r === 'win' ? '🏆 15분 생존 성공!' : '😿 쓰러졌어요…'}</h2>
-    <p>${clock(t)} 버팀 · 잡은 쥐 ${kills} · 레벨 ${level}${nb ? ' · <b style="color:#ffd24a">최고 기록!</b>' : ''}</p>
-    <p class="earn">🪙 생선 코인 +${earned}</p>
-    <p>${team.map((p) => `${p.evo ? '✨' : ''}${p.cat.name} Lv.${p.lv} (${p.kills})`).join(' · ')}</p>`), 1200);
+  if (isEndless() && nb) localStorage.setItem('nyang-surv-best', JSON.stringify({ t: Math.round(t), k: kills }));
+  lastRes = { r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level };
+  const ending = r === 'win' && first && stage.id === 'attic';
+  if (r === 'win' && !isEndless()) { const i = allStages().indexOf(stage); if (i >= 0 && i + 1 < allStages().length) stageSel = i + 1; }
+  setTimeout(() => { showLobby(); if (ending && !AUTO) playStory(ENDING, () => renderLobby()); }, 1200);
 }
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // ── 그리기 ──
-let floorPat: CanvasPattern | null = null, woodPat: CanvasPattern | null = null;
+let floorPat: CanvasPattern | null = null;
+const floorPats = new Map<string, CanvasPattern>();
 function floor(): CanvasPattern | null {
-  if (woodPat) return woodPat;
-  const wood = surv('floor-wood');
-  if (wood) { woodPat = ctx.createPattern(wood, 'repeat'); return woodPat; }
+  const key = `floor-${stage.floor}`;
+  const ex = floorPats.get(key); if (ex) return ex;
+  const im = surv(key);
+  if (im) { const pt = ctx.createPattern(im, 'repeat'); if (pt) { floorPats.set(key, pt); return pt; } }
   if (floorPat) return floorPat;
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
@@ -1087,7 +1240,8 @@ function draw(now: number): void {
     if (h < 0.55) continue;
     const x = gx * G + hash(gx + 7, gy) * G, y = gy * G + hash(gx, gy + 7) * G;
     if (h < 0.7) continue;
-    const img = getWorld(DECOR[Math.floor(hash(gx + 1, gy + 1) * DECOR.length)]);
+    const dl = stage.decor.length ? stage.decor : DECOR;
+    const img = getWorld(dl[Math.floor(hash(gx + 1, gy + 1) * dl.length)]);
     if (img) { const w = 64, hh = (w * img.naturalHeight) / img.naturalWidth; ctx.globalAlpha = 0.9; ctx.drawImage(img, x - w / 2, y - hh, w, hh); ctx.globalAlpha = 1; }
   }
   // 장판
@@ -1147,6 +1301,11 @@ function draw(now: number): void {
       ctx.fillStyle = big ? '#ff9ad0' : g.v >= 3 ? '#7fd8ff' : '#a8f0a0';
       ctx.beginPath(); ctx.moveTo(g.x, g.y - s + bob); ctx.lineTo(g.x + s * 0.7, g.y + bob); ctx.lineTo(g.x, g.y + s + bob); ctx.lineTo(g.x - s * 0.7, g.y + bob); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+    } else if (g.kind in EL) {
+      const e = EL[g.kind as Elem], im = getWorld(e.img), pul = 1 + 0.12 * Math.sin(now * 6);
+      const gl = ctx.createRadialGradient(g.x, g.y + bob, 2, g.x, g.y + bob, 26 * pul); gl.addColorStop(0, e.color); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(g.x, g.y + bob, 26 * pul, 0, Math.PI * 2); ctx.fill();
+      if (im) ctx.drawImage(im, g.x - 17, g.y - 17 + bob, 34, (34 * im.naturalHeight) / im.naturalWidth); else txt(e.icon, g.x, g.y + bob, 22, '#fff');
     } else {
       const img = surv(g.kind === 'heal' ? 'churu' : g.kind) ?? (g.kind === 'chest' ? chest : g.kind === 'heal' ? tuna : fish);
       const s = g.kind === 'chest' ? 44 : 32;
@@ -1165,6 +1324,7 @@ function draw(now: number): void {
       if (m.champ) { ctx.translate(m.x, m.y); ctx.scale(1.7, 1.7); ctx.translate(-m.x, -m.y); ctx.shadowColor = '#c03cff'; ctx.shadowBlur = 18; }
       drawEnemy(ctx, m);
       ctx.restore();
+      if (!m.dead) drawStatus(m, now);
       if (!m.dead && isRanged(m.def) && m.attacking) { const al = getWorld('fx-alert'); if (al) ctx.drawImage(al, m.x - 11, m.y - m.def.size - 34, 22, 22); else txt('!', m.x, m.y - m.def.size - 22, 18, '#ff4a4a'); }
       if ((m.boss || m.champ) && !m.dead) { rr(m.x - 40, m.y + m.def.size + 6, 80, 7, 3); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill(); rr(m.x - 40, m.y + m.def.size + 6, 80 * Math.max(0, m.hp / m.maxHp), 7, 3); ctx.fillStyle = '#ff4a4a'; ctx.fill(); }
     } });
@@ -1175,7 +1335,7 @@ function draw(now: number): void {
   // 도는 무기
   for (const p of team) {
     if (ARCHE[p.cat.weapon.kind] !== 'orbit') continue;
-    const s = stat(p), n = 2 + Math.floor(p.lv / 3), r = 66 * s.area, img = fxImg(p.cat);
+    const s = stat(p), n = orbitN(p), r = 66 * s.area, img = fxImg(p.cat);
     for (let i = 0; i < n; i++) {
       const a = p.ang + (i / n) * Math.PI * 2, ox = px + Math.cos(a) * r, oy = py + Math.sin(a) * r;
       drawFx(img, p.cat.weapon.icon, p.cat.weapon.color, ox, oy, 30 * s.area, a * 2);
@@ -1249,6 +1409,22 @@ function draw(now: number): void {
   drawHud(now);
 }
 
+function drawStatus(m: Mob, now: number): void {
+  const s = m.def.size * (m.champ ? 1.7 : 1);
+  if (m.frz) {
+    ctx.globalAlpha = 0.5; rr(m.x - s * 0.9, m.y - s * 1.5, s * 1.8, s * 1.7, 8); ctx.fillStyle = '#c8ecff'; ctx.fill();
+    ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  if ((m.burnT ?? 0) > 0) {
+    const im = getWorld('fx-heat');
+    if (im) { const w = s * 1.5, h = w * 0.55 * (1 + 0.15 * Math.sin(now * 18 + m.uid)); ctx.globalAlpha = 0.85; ctx.drawImage(im, m.x - w / 2, m.y - h * 0.8, w, h); ctx.globalAlpha = 1; }
+  }
+  let ix = m.x - 8;
+  const iy = m.y - s - 16 + Math.sin(now * 5 + m.uid) * 2;
+  const icon = (k: string) => { const im = getWorld(k); if (im) ctx.drawImage(im, ix - 7, iy - 7, 14, 14); ix += 15; };
+  if ((m.psnT ?? 0) > 0) icon('fx-poison');
+  if ((m.slowT > 0 && (m.iceN ?? 0) > 0) || m.frz) icon('fx-splash');
+}
 function drawFx(img: HTMLImageElement | null, icon: string, color: string, x: number, y: number, size: number, rot: number): void {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   if (img) ctx.drawImage(img, -size / 2, -size / 2, size, (size * img.naturalHeight) / img.naturalWidth);
@@ -1261,8 +1437,17 @@ function drawHud(now: number): void {
   ctx.fillStyle = 'rgba(20,10,30,0.7)'; ctx.fillRect(0, 0, VW, 14);
   ctx.fillStyle = '#6fd2ff'; ctx.fillRect(0, 0, VW * Math.min(1, xp / xpNeed(level)), 14);
   txt(`Lv.${level}`, VW - 64, 7, 12, '#fff');
-  txt(clock(t), VW / 2, 36, 26, t >= S.winAt - 60 ? '#ffd84d' : '#fff');
-  txt(`🐭 ${kills}`, VW / 2, 62, 14, '#ffe0c0');
+  if (isEndless()) txt(clock(t), VW / 2, 36, 26, t >= S.winAt - 60 ? '#ffd84d' : '#fff');
+  else if (t < stage.len) txt(clock(stage.len - t), VW / 2, 36, 26, stage.len - t < 30 ? '#ffd84d' : '#fff');
+  else txt('👑 보스전!', VW / 2, 36, 24, '#ff8a8a');
+  txt(`${isEndless() ? '' : `${stage.name} · `}🐭 ${kills}`, VW / 2, 62, 14, '#ffe0c0');
+  if (buffT > 0 && buffEl) {
+    const e = EL[buffEl], im = getWorld(e.img);
+    rr(8, 86, 130, 30, 10); ctx.fillStyle = 'rgba(20,10,30,0.7)'; ctx.fill();
+    rr(8, 112, 130 * (buffT / 20), 4, 2); ctx.fillStyle = e.color; ctx.fill();
+    if (im) ctx.drawImage(im, 12, 89, 24, 24);
+    txt(`${e.name} ${Math.ceil(buffT)}초`, 42, 100, 14, '#fff', undefined, 'left');
+  }
   if (runCoins) txt(`🪙 ${runCoins}`, 8, 74, 13, '#ffd84d', undefined, 'left');
   // 고양이 줄
   team.forEach((p, i) => {
@@ -1275,6 +1460,7 @@ function drawHud(now: number): void {
     const s = stat(p);
     if (ARCHE[p.cat.weapon.kind] !== 'orbit') { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, p.cd / s.every))); ctx.fill(); }
     txt(`${p.lv}`, x + 13, y + 14, 12, '#fff');
+    if (p.el) txt(EL[p.el].icon, x - 13, y + 14, 11, '#fff');
   });
   // 보스 체력
   const boss = mobs.find((m) => m.boss && !m.dead);
@@ -1296,25 +1482,30 @@ function drawHud(now: number): void {
 function drawCards(_now: number): void {
   ctx.fillStyle = 'rgba(15,8,25,0.6)'; ctx.fillRect(0, 0, VW, VH);
   const rs = cardRects();
-  txt(`⭐ 레벨 ${level}! 하나를 골라요`, VW / 2, rs[0].y - 26, 22, '#ffd84d');
+  if (!rs.length) return;
+  txt(treeMode ? `🌳 ${CAT_BY_ID[cards[0].id.split('|')[0]].name} 스킬 트리! 하나를 골라요` : `⭐ 레벨 ${level}! 하나를 골라요`, VW / 2, rs[0].y - 26, 22, '#ffd84d');
   const pop = Math.max(0, Math.min(1, (performance.now() - cardsAt) / 200));
   const bt = cardButtons();
-  drawButton(bt.reroll, `🔄 새로 뽑기 ${rerolls}`, rerolls > 0);
-  drawButton(bt.ban, banMode ? '빼낼 카드를 눌러요' : `🚫 빼기 ${banishes}`, banishes > 0, banMode);
+  if (!treeMode) {
+    drawButton(bt.reroll, `🔄 새로 뽑기 ${rerolls}`, rerolls > 0);
+    drawButton(bt.ban, banMode ? '빼낼 카드를 눌러요' : `🚫 빼기 ${banishes}`, banishes > 0, banMode);
+  }
   cards.forEach((c, i) => {
     const r = rs[i];
     ctx.save(); ctx.globalAlpha = pop; ctx.translate(0, (1 - pop) * 30);
     rr(r.x, r.y, r.w, r.h, 16); ctx.fillStyle = '#fff6ea'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = c.color; ctx.stroke();
     const wide = r.h > 200;
     const ix = wide ? r.x + r.w / 2 : r.x + 52, iy = wide ? r.y + 62 : r.y + r.h / 2;
-    if (c.kind === 'new' || c.kind === 'up') {
-      const f = getArt(c.id, 'face');
+    if (c.kind === 'new' || c.kind === 'up' || c.kind === 'tree') {
+      const cid = c.id.split('|')[0];
+      const f = getArt(cid, 'face');
       ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(ix, iy, 38, 0, Math.PI * 2); ctx.fill();
-      if (f) drawFaceArtCircle(ctx, c.id, f, ix, iy, 35);
+      if (f) drawFaceArtCircle(ctx, cid, f, ix, iy, 35);
+      if (c.kind === 'tree') txt(c.title.split(' ')[0], ix + 30, iy + 26, 24, '#fff');
     } else txt(c.title.split(' ')[0], ix, iy, 40, '#000', 'rgba(0,0,0,0)');
     rr(wide ? r.x + r.w / 2 - 40 : r.x + r.w - 92, wide ? r.y + 108 : r.y + 10, 80, 22, 11); ctx.fillStyle = c.color; ctx.fill();
     txt(c.tag, wide ? r.x + r.w / 2 : r.x + r.w - 52, wide ? r.y + 119 : r.y + 21, 13, '#fff', 'rgba(0,0,0,0.3)');
-    const title = c.kind === 'passive' ? c.title.split(' ').slice(1).join(' ') : c.title;
+    const title = c.kind === 'passive' || c.kind === 'tree' ? c.title.split(' ').slice(1).join(' ') : c.title;
     const tx = wide ? r.x + r.w / 2 : r.x + 104;
     const al: CanvasTextAlign = wide ? 'center' : 'left';
     txt(title, tx, wide ? r.y + 150 : r.y + 40, 20, '#3a2230', 'rgba(0,0,0,0)', al);
@@ -1396,51 +1587,171 @@ requestAnimationFrame(frame);
 /** 시험용: 콘솔에서 지금 상태 보기 */
 (window as unknown as { __sv: () => unknown }).__sv = () => ({ t: Math.round(t), hp: Math.round(hp), hpMax, level, kills, mobs: mobs.length, team: team.map((p) => `${p.evo ? '*' : ''}${p.cat.id}${p.lv}`).join(','), coins: meta.coins, run: runCoins, pas, state, dmg: dmgLog });
 
-// ── 대기실 ──
+// ── 홈 화면 ──
 const faceSrc = (id: string) => `art/cats/${id}-face.jpg?v=${ART_V}`;
-function showLobby(head = ''): void {
+const PROLOGUE = [
+  { img: 'story/1', text: '집사와 고양이들은 작은 집에서 평화롭게 살고 있었어요.' },
+  { img: 'story/2', text: '그런데 어느 밤… 벽 구멍마다 반짝이는 눈들이 나타났어요.' },
+  { img: 'story/3', text: '쥐 황제가 쥐·벌레 군단을 이끌고 집을 통째로 점령해 버렸어요!' },
+  { img: 'story/4', text: '집사는 무서워서 울고 말았어요…' },
+  { img: 'story/5', text: '“우리 집사를 울리다니… 냥냥 방위대, 출동이다냥!”' },
+  { img: 'bg/map', text: '현관부터 다락방까지, 방을 하나씩 되찾아요. 마지막 다락방에는 쥐 황제가 있어요!' },
+];
+const ENDING = [
+  { img: 'story/7', text: '마침내 쥐 황제를 물리쳤어요! 쥐 군단이 줄행랑쳐요.' },
+  { img: 'story/6', text: '집사가 다시 웃었어요. 냥냥 방위대, 고마워! 🐾' },
+  { img: 'story/key-v', text: '하지만 쥐들은 포기하지 않았어요… ♾️ 무한 모드가 열렸어요!' },
+];
+let stageSel = 0;
+let tab = '';
+let lastRes: null | { r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number } = null;
+const unlocked = (i: number) => i === 0 || (meta.st[STAGES[i - 1].id] ?? 0) > 0;
+const allStages = () => ((meta.st.attic ?? 0) > 0 ? [...STAGES, ENDLESS] : STAGES);
+const starStr = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+const stageLabel = (st: Stage) => (st.id === 'endless' ? '♾️ 무한 모드' : `${STAGES.indexOf(st) + 1}. ${st.name}`);
+function defaultStage(): number {
+  const i = STAGES.findIndex((st, k) => unlocked(k) && !((meta.st[st.id] ?? 0) > 0));
+  return i < 0 ? allStages().length - 1 : i;
+}
+function stageSub(st: Stage): string {
+  if (st.id === 'endless') { const b = JSON.parse(localStorage.getItem('nyang-surv-best') ?? '{"t":0}') as { t: number }; return `15분 버티기${b.t ? ` · 최고 ${clock(b.t)}` : ''}`; }
+  return `${starStr(meta.st[st.id] ?? 0)} · ${st.len / 60}분 · 👑 ${ENEMIES[st.boss].name}`;
+}
+
+function playStory(pages: { img: string; text: string }[], done: () => void): void {
+  let i = 0;
+  const el = document.createElement('div');
+  el.className = 'story';
+  const show = () => {
+    el.innerHTML = `<img src="art/world/${pages[i].img}.jpg?v=${ART_V}"><p>${pages[i].text}<small>${i < pages.length - 1 ? `${i + 1}/${pages.length} · 눌러서 계속 ▶` : '눌러서 시작 ▶'}</small></p><button class="skip">건너뛰기 ⏭</button>`;
+  };
+  el.onclick = (e) => {
+    if ((e.target as HTMLElement).classList.contains('skip')) i = pages.length; else i++;
+    if (i >= pages.length) { el.remove(); done(); return; }
+    sound.play('card'); show();
+  };
+  show();
+  lobby.appendChild(el);
+}
+function go(): void {
+  const st = allStages()[stageSel];
+  if (!st) return;
+  sound.play('click');
+  if (AUTO || (meta.st[st.id] ?? 0) > 0) { start(leader); return; }
+  playStory([{ img: st.img, text: `<b>${stageLabel(st)}</b><br>${st.intro}<br><span class="goal">🎯 ${st.len / 60}분 버티면 방의 주인 <b>${ENEMIES[st.boss].name}</b> 등장! 쓰러뜨리면 탈환</span>` }], () => start(leader));
+}
+
+function showLobby(): void {
   state = 'lobby';
   canvas.hidden = true;
   lobby.hidden = false;
   sound.music('lobby');
+  renderLobby();
+}
+function sheetHtml(): string {
   const c = CAT_BY_ID[leader];
-  const best = JSON.parse(localStorage.getItem('nyang-surv-best') ?? '{"t":0,"k":0}') as { t: number; k: number };
-  lobby.innerHTML = `<div class="in">
-    ${head}
-    <h1>냥냥 서바이버 <small>시제품</small></h1>
-    <div class="how">
-      🐾 <b>대장 고양이를 직접 움직여요</b> (키보드 WASD·방향키, 휴대폰은 화면 아무 데나 끌기). 공격은 저절로 나가요.<br>
-      🐟 쥐를 잡으면 떨어지는 <b>보석</b>을 주워 레벨을 올려요. 레벨마다 <b>카드</b>: 새 고양이 합류(최대 ${S.maxTeam}마리)·스킬 강화·능력. 🔄새로 뽑기·🚫빼기도 있어요.<br>
-      ✨ 스킬 <b>Lv.8</b> + 짝이 되는 능력이 있으면 <b>보물 상자</b>에서 <b>진화</b>해요. 판이 끝나면 🪙코인으로 영구 강화!<br>
-      👑 3분마다 <b>보스</b>, 30초쯤마다 <b>위기</b>(포위·돌격대·천장 낙하·정예·러시)와 <b>황금 쥐</b>(보물 상자)가 나와요. <b>15분</b> 버티면 승리!
-    </div>
-    ${best.t ? `<p class="best">최고 기록 ${clock(best.t)} · 잡은 쥐 ${best.k}</p>` : ''}
-    <button class="big" id="b-go">🐾 출동!</button>
-    <h3>영구 강화 <span class="coins">🪙 ${meta.coins}</span></h3>
-    <div class="shop">${Object.entries(META_UP).map(([k, u]) => { const lv = mu(k), cost = u.cost * (lv + 1), full = lv >= u.max; return `<button class="up${full ? ' full' : meta.coins < cost ? ' poor' : ''}" data-up="${k}"><b>${u.icon} ${u.name}</b><span>${u.desc}</span><em>${full ? '최대' : `🪙 ${cost}`}</em><i>${'●'.repeat(lv)}${'○'.repeat(u.max - lv)}</i></button>`; }).join('')}</div>
-    <h3>대장 고양이 고르기 (40마리)</h3>
-    <div class="lead"><img src="${faceSrc(c.id)}"><div><b>${c.name}</b> · ${c.skillName}<p>${ARCHE_DESC[ARCHE[c.weapon.kind]]} — ${c.weapon.intro}</p></div></div>
+  const head = (title: string) => `<div class="shead"><b>${title}</b><button class="x">✕</button></div>`;
+  if (tab === 'map') return `<div class="sheet"><div class="in">${head('🗺️ 모험 지도')}
+    <img class="mapimg" src="art/world/bg/map.jpg?v=${ART_V}">
+    ${allStages().map((st, i) => { const lock = st.id !== 'endless' && !unlocked(i); return `<button class="stg${lock ? ' lock' : ''}${i === stageSel ? ' on' : ''}" data-st="${i}"><img src="art/world/bg/${st.bg}.jpg?v=${ART_V}"><div><b>${lock ? '🔒 ' : ''}${stageLabel(st)}</b><span>${lock ? '앞 방을 되찾으면 열려요' : stageSub(st)}</span><small>${st.intro}</small></div></button>`; }).join('')}
+    ${(meta.st.attic ?? 0) > 0 ? '' : '<p class="hint">♾️ 다락방까지 되찾으면 무한 모드가 열려요</p>'}
+  </div></div>`;
+  if (tab === 'cats') return `<div class="sheet"><div class="in">${head('🐱 대장 고양이 (40마리)')}
+    <div class="lead"><img src="${faceSrc(c.id)}"><div><b>${c.name}</b> · ${c.skillName}<p>${ARCHE_DESC[ARCHE[c.weapon.kind]]} — ${c.weapon.intro}</p><p>🌳 Lv.3 갈래: 🅰️ ${BR[ARCHE[c.weapon.kind]].a[0]} / 🅱️ ${BR[ARCHE[c.weapon.kind]].b[0]} · Lv.5 속성: 🔥☠️❄️⚡ · Lv.8 ✨진화</p></div></div>
     <div class="cats">${CATS.map((k) => `<button class="cat${k.id === leader ? ' on' : ''}" data-id="${k.id}"><img src="${faceSrc(k.id)}" loading="lazy"><i style="background:${RARITY_COLOR[k.rarity]}">${k.rarity}</i>${k.name}</button>`).join('')}</div>
+  </div></div>`;
+  if (tab === 'shop') return `<div class="sheet"><div class="in">${head(`⬆️ 영구 강화 <span class="coins">🪙 ${meta.coins}</span>`)}
+    <div class="shop">${Object.entries(META_UP).map(([k, u]) => { const lv = mu(k), cost = u.cost * (lv + 1), full = lv >= u.max; return `<button class="up${full ? ' full' : meta.coins < cost ? ' poor' : ''}" data-up="${k}"><b>${u.icon} ${u.name}</b><span>${u.desc}</span><em>${full ? '최대' : `🪙 ${cost}`}</em><i>${'●'.repeat(lv)}${'○'.repeat(u.max - lv)}</i></button>`; }).join('')}</div>
+  </div></div>`;
+  if (tab === 'story') return `<div class="sheet"><div class="in">${head('📖 이야기 · 도움말')}
+    <button class="stg" data-story="pro"><img src="art/world/story/1.jpg?v=${ART_V}"><div><b>프롤로그</b><span>쥐 황제가 집을 점령한 날</span></div></button>
+    ${(meta.st.attic ?? 0) > 0 ? `<button class="stg" data-story="end"><img src="art/world/story/6.jpg?v=${ART_V}"><div><b>엔딩</b><span>집을 되찾은 날</span></div></button>` : ''}
+    <div class="how">
+      🐾 <b>대장 고양이를 직접 움직여요</b> (WASD·방향키, 휴대폰은 화면을 끌기). 공격은 저절로 나가요.<br>
+      💎 쥐를 잡으면 나오는 <b>보석</b>으로 레벨업 → <b>카드</b>: 새 고양이(최대 ${S.maxTeam}마리)·스킬 강화·능력. 🔄새로 뽑기·🚫빼기.<br>
+      🌳 스킬 <b>Lv.3</b>에서 <b>갈래</b>(🅰️/🅱️), <b>Lv.5</b>에서 <b>속성</b>(🔥불꽃·☠️독·❄️얼음·⚡번개), <b>Lv.8</b> + 짝 능력이면 보물 상자에서 <b>✨진화</b>.<br>
+      🌶️ 가끔 떨어지는 <b>속성 아이템</b>을 주우면 20초 동안 모든 공격에 그 속성이 붙어요.<br>
+      👑 정해진 시간을 버티면 <b>방의 주인</b>이 나와요. 쓰러뜨리면 탈환! ⭐ 별 3개: 클리어 · 체력 절반 이상 · 쥐 많이 잡기.
+    </div>
+  </div></div>`;
+  return '';
+}
+function resultHtml(): string {
+  const r = lastRes!;
+  const win = r.r === 'win', endless = r.st.id === 'endless';
+  const title = win ? (endless ? '🏆 15분 생존 성공!' : `🏆 ${r.st.name} 탈환!`) : '😿 쓰러졌어요…';
+  const labels = ['방의 주인 물리치기', '체력 절반 이상 남기기', `쥐 ${goalKills(r.st)}마리 잡기`];
+  const next = win && !endless && stageSel < allStages().length && allStages()[stageSel] !== r.st;
+  return `<div class="modal"><div class="card">
+    <h2>${title}</h2>
+    ${endless ? '' : `<div class="stars">${[0, 1, 2].map((i) => `<span class="${win && r.crit[i] ? 'on' : ''}">★</span>`).join('')}</div>
+    <ul class="crit">${labels.map((l, i) => `<li class="${r.crit[i] ? 'ok' : ''}">${r.crit[i] ? '✅' : '⬜'} ${l}</li>`).join('')}</ul>`}
+    <p>${clock(r.time)} · 잡은 쥐 ${r.kills} · 레벨 ${r.level}${r.nb ? ' · <b class="gold">최고 기록!</b>' : ''}</p>
+    <p class="earn">🪙 생선 코인 +${r.earned}${r.first ? ' <small>(첫 탈환 보너스!)</small>' : ''}</p>
+    <p class="team">${r.team}</p>
+    <div class="row">${next ? `<button class="big" id="r-next">다음 방으로 ▶</button>` : `<button class="big" id="r-again">🔁 다시 도전</button>`}<button class="sub" id="r-ok">홈으로</button></div>
+  </div></div>`;
+}
+function renderLobby(): void {
+  const c = CAT_BY_ID[leader];
+  const list = allStages();
+  stageSel = Math.max(0, Math.min(stageSel, list.length - 1));
+  const st = list[stageSel];
+  const stars = Object.values(meta.st).reduce((a, b) => a + b, 0);
+  lobby.className = 'home';
+  lobby.innerHTML = `<div class="hm">
+    <div class="bar"><span class="pill">⭐ ${stars}/${STAGES.length * 3}</span><span class="pill gold">🪙 ${meta.coins}</span></div>
+    <div class="logo">냥냥 서바이버<small>쥐 황제에게서 우리 집을 되찾아라!</small></div>
+    <div class="hero"><img class="aura" src="art/world/props/aura-gold.webp?v=${ART_V}"><img class="cat" src="art/world/front/${c.id}.webp?v=${ART_V}"><div class="tag"><b>${c.name}</b> · ${c.skillName} <button class="chg" data-tab="cats">바꾸기</button></div></div>
+    <div class="dock">
+      <div class="stagebox"><button class="nav" data-d="-1">◀</button><img src="art/world/bg/${st.bg}.jpg?v=${ART_V}" data-tab="map"><div class="info" data-tab="map"><b>${stageLabel(st)}</b><span>${stageSub(st)}</span></div><button class="nav" data-d="1">▶</button></div>
+      <button class="big go" id="b-go">🐾 출동!</button>
+      <nav class="tabs"><button data-tab="map"><i>🗺️</i>모험 지도</button><button data-tab="cats"><i>🐱</i>고양이</button><button data-tab="shop"><i>⬆️</i>강화</button><button data-tab="story"><i>📖</i>이야기</button></nav>
+    </div>
+    ${sheetHtml()}
+    ${lastRes ? resultHtml() : ''}
   </div>`;
-  (document.getElementById('b-go') as HTMLButtonElement).onclick = () => start(leader);
+  const re = () => { const sc = lobby.querySelector('.sheet')?.scrollTop ?? 0; renderLobby(); const sh = lobby.querySelector('.sheet'); if (sh) sh.scrollTop = sc; };
+  (document.getElementById('b-go') as HTMLButtonElement).onclick = go;
+  lobby.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab!; sound.play('click'); re(); }; });
+  lobby.querySelectorAll<HTMLButtonElement>('.nav').forEach((b) => { b.onclick = () => {
+    const d = +b.dataset.d!, n = allStages().length;
+    let k = stageSel;
+    for (let i = 0; i < n; i++) { k = (k + d + n) % n; if (allStages()[k].id === 'endless' || unlocked(k)) break; }
+    stageSel = k; sound.play('click'); re();
+  }; });
+  lobby.querySelector('.x')?.addEventListener('click', () => { tab = ''; sound.play('click'); re(); });
+  lobby.querySelectorAll<HTMLButtonElement>('[data-st]').forEach((b) => { b.onclick = () => {
+    const i = +b.dataset.st!;
+    if (allStages()[i].id !== 'endless' && !unlocked(i)) { sound.play('click'); return; }
+    stageSel = i; tab = ''; sound.play('card'); re();
+  }; });
+  lobby.querySelectorAll<HTMLButtonElement>('[data-story]').forEach((b) => { b.onclick = () => playStory(b.dataset.story === 'end' ? ENDING : PROLOGUE, () => {}); });
   lobby.querySelectorAll<HTMLButtonElement>('.up').forEach((b) => { b.onclick = () => {
     const k = b.dataset.up!, u = META_UP[k], lv = mu(k), cost = u.cost * (lv + 1);
     if (lv >= u.max || meta.coins < cost) { sound.play('click'); return; }
-    meta.coins -= cost; meta.up[k] = lv + 1; saveMeta(); sound.play('levelup');
-    const top = lobby.scrollTop; showLobby(head); lobby.scrollTop = top;
+    meta.coins -= cost; meta.up[k] = lv + 1; saveMeta(); sound.play('levelup'); re();
   }; });
-  lobby.querySelectorAll<HTMLButtonElement>('.cat').forEach((b) => { b.onclick = () => { leader = b.dataset.id!; const top = lobby.scrollTop; showLobby(head); lobby.scrollTop = top; sound.play('click'); }; });
+  lobby.querySelectorAll<HTMLButtonElement>('.cat').forEach((b) => { b.onclick = () => { leader = b.dataset.id!; sound.play('meow'); re(); }; });
+  document.getElementById('r-ok')?.addEventListener('click', () => { lastRes = null; sound.play('click'); re(); });
+  document.getElementById('r-again')?.addEventListener('click', () => { lastRes = null; go(); });
+  document.getElementById('r-next')?.addEventListener('click', () => { lastRes = null; go(); });
 }
 
 void (async () => {
   await Promise.all([loadArt(CATS.map((c) => c.id)), loadWorldArt()]);
   loadDeferredArt();
   document.getElementById('load')?.remove();
+  const q = new URLSearchParams(location.search).get('stage');
+  stageSel = q !== null ? +q : defaultStage();
   showLobby();
+  if (!meta.seen && !AUTO) playStory(PROLOGUE, () => { meta.seen = true; saveMeta(); });
 })();
 /** 시험용: 콘솔에서 상자 열기·진화 준비 */
 (window as unknown as { __dbg: unknown }).__dbg = {
   chest: () => openChest(),
   evoPrep: () => { team[0].lv = S.maxLv; pas[EVO[ARCHE[team[0].cat.weapon.kind]].pas] = 1; },
   coins: (n: number) => { meta.coins += n; saveMeta(); },
+  lv: (n: number) => { team[0].lv = n; openCards(); },
+  item: (k: Elem) => elemItem(k),
 };
