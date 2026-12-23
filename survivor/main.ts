@@ -106,9 +106,9 @@ const ENDLESS: Stage = { id: 'endless', name: '무한 모드', bg: 'lobby', floo
   intro: '집을 되찾았지만 쥐들은 끝없이 몰려와요. 15분을 버텨 봐요!' };
 /** 난이도: 어려움은 보통을 깬 방에서 열린다 */
 const DIFF = [
-  { name: '쉬움', sub: '코인 ×0.6', k: 0.65, atk: 0.75, coin: 0.6, color: '#5fd36b' },
-  { name: '보통', sub: '코인 ×1', k: 1, atk: 1, coin: 1, color: '#ffb84a' },
-  { name: '어려움', sub: '코인 ×1.8', k: 1.6, atk: 1.35, coin: 1.8, color: '#ff5a6a' },
+  { name: '쉬움', sub: '코인 ×0.6', k: 0.7, atk: 0.7, coin: 0.6, color: '#5fd36b', champ: 0 },
+  { name: '보통', sub: '코인 ×1', k: 1, atk: 1, coin: 1, color: '#ffb84a', champ: 1 },
+  { name: '어려움', sub: '코인 ×1.8', k: 1.4, atk: 1.4, coin: 1.8, color: '#ff5a6a', champ: 1.7 },
 ];
 let diffSel = 1, runDiff = 1;
 const stKey = (id: string, d: number) => (d === 1 ? id : `${id}@${d}`);
@@ -253,6 +253,7 @@ window.addEventListener('resize', resize);
 
 // ── 입력: 키보드 + 아무 데나 끌어서 움직이는 조이스틱 ──
 const keys = new Set<string>();
+declare const __ko: boolean;
 const AUTO = new URLSearchParams(location.search).has('auto');
 /** 시험용 서툰 자동 조종: 빨간 원·돌진 줄을 피하지 않는다 (사람 난이도 가늠용) */
 const LAZY = new URLSearchParams(location.search).get('auto') === '2';
@@ -377,7 +378,9 @@ const BOSSES: EnemyKind[] = (Object.values(ENEMIES) as EnemyDef[]).filter((d) =>
 
 function spawnMob(kind: EnemyKind, x: number, y: number, mul = 1): Mob {
   const def = ENEMIES[kind];
-  const h = def.hp * hpMul(tE()) * sk() * mul * mod.hp;
+  // 뱀파이어 서바이버식: 일반 적 체력이 내 레벨을 따라온다 → 너무 세져도 긴장감 유지
+  const lvK = def.boss ? 1 : 1 + Math.max(0, level - 1) * 0.015;
+  const h = def.hp * hpMul(tE()) * sk() * mul * mod.hp * lvK;
   const m: Mob = {
     uid: uid++, def, x, y, baseX: x, hp: h, maxHp: h, atk: def.atk * atkMul(tE()) * DIFF[runDiff].atk * stAtk(), atkTimer: 0, attacking: false,
     slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0, animT: Math.random() * 10, dead: false, deathT: 0,
@@ -415,8 +418,8 @@ function spawner(dt: number): void {
     crisis(ev, kinds);
   }
   // 정예: 50초쯤부터 주기적으로 (뒤 방일수록 자주)
-  if (t >= nextChamp && !finalOut) {
-    nextChamp = t + Math.max(28, 55 - stage.diff * 6) + Math.random() * 10;
+  if (t >= nextChamp && !finalOut && DIFF[runDiff].champ > 0) {
+    nextChamp = t + (Math.max(28, 55 - stage.diff * 6) + Math.random() * 10) / DIFF[runDiff].champ;
     const melee = kinds.filter((x) => !isRanged(ENEMIES[x]));
     const k = melee[Math.floor(Math.random() * melee.length)] ?? kinds[0];
     const p = edgePoint();
@@ -644,7 +647,7 @@ function updateMobs(dt: number): void {
         if (m.boss && Math.random() < 0.45) {
           // 내리찍기: 내 발밑과 주변에 빨간 원 → 잠시 뒤 쾅
           const n = m.final ? 5 : 3;
-          for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, rd = i === 0 ? 0 : 70 + Math.random() * 90; hazards.push({ x: px + Math.cos(a) * rd, y: py + Math.sin(a) * rd, r: 62, t: 0, delay: 1.05 + i * 0.12, dmg: Math.max(8, m.atk * 0.9) }); }
+          for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, rd = i === 0 ? 0 : 70 + Math.random() * 90; hazards.push({ x: px + Math.cos(a) * rd, y: py + Math.sin(a) * rd, r: 62, t: 0, delay: 1.05 + i * 0.12, dmg: Math.min(hpMax * 0.2, Math.max(8, m.atk * 0.9)) }); }
           banner = { text: `⚠️ ${m.def.name}의 내리찍기! 빨간 원을 피해요`, t: 1.2 };
         } else m.tele = { a: Math.atan2(dy, dx), t: 0.9 };
       }
@@ -652,7 +655,7 @@ function updateMobs(dt: number): void {
     if (m.rushv) {
       m.x += m.rushv.vx * dt; m.y += m.rushv.vy * dt; m.vx = m.rushv.vx;
       m.rushv.life -= dt;
-      if (Math.hypot(px - m.x, py - m.y) < m.def.size * 0.8 + 20) { m.touch -= dt; if (m.touch <= 0) { m.touch = 0.5; dmgSrc = 'charge'; hurtPlayer(Math.max(4, m.atk * 0.9)); dmgSrc = 'melee'; } }
+      if (Math.hypot(px - m.x, py - m.y) < m.def.size * 0.8 + 20) { m.touch -= dt; if (m.touch <= 0) { m.touch = 0.5; dmgSrc = 'charge'; hurtPlayer(Math.min(hpMax * 0.22, Math.max(4, m.atk * 0.9))); dmgSrc = 'melee'; } }
       if (m.rushv.life <= 0) { m.rushv = undefined; if (!m.boss && !m.champ && Math.hypot(px - m.x, py - m.y) > Math.hypot(VW, VH) * 0.6) { m.dead = true; m.deathT = 0.45; } }
       continue;
     }
@@ -681,7 +684,8 @@ function updateMobs(dt: number): void {
       m.touch -= dt;
       if (m.touch <= 0) {
         m.touch = Math.max(0.6, m.def.atkInterval * 0.7);
-        hurtPlayer(Math.max(3, m.atk * 0.6));
+        // 보스·정예 한 대는 최대 체력의 18%까지만 (서바이버류 기준: 실수 한 번에 끝나지 않게)
+        hurtPlayer(m.boss || m.champ ? Math.min(hpMax * 0.18, Math.max(3, m.atk * 0.6)) : Math.max(3, m.atk * 0.6));
       }
     }
   }
@@ -2047,6 +2051,7 @@ function buildShell(): void {
     <header class="top">
       <button class="me" data-page="cats"><img id="h-face"><div><b id="h-name"></b><span id="h-star"></span></div></button>
       <div class="money"><img src="${A('icons/coin.webp')}"><b id="h-coin"></b></div>
+      <button class="ico lang" id="h-lang">${__ko ? 'EN' : String.fromCharCode(0xd55c)}</button>
       <button class="ico" id="h-snd"></button>
     </header>
     <main id="h-page"></main>
@@ -2246,14 +2251,14 @@ const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀�
   ⚡ <b>대시</b>: Space·Shift 또는 오른쪽 아래 버튼. 잠깐 무적으로 휙!<br>
   🐾 <b>필살기</b>: 쥐를 잡아 게이지를 채우고 Q 또는 버튼 → 화면 전체 공격<br>
   🔥 <b>콤보</b>: 쉬지 않고 잡으면 50콤보마다 보너스 경험치·코인<br>
-  💎 <b>보석</b>으로 레벨업 → <b>카드</b>: 새 고양이 · 스킬 강화 · 능력 (🔄새로 뽑기 · 🚫빼기)<br>
-  🌳 스킬 <b>Lv.3</b> 갈래, <b>Lv.5</b> 속성(🔥☠️❄️⚡), <b>Lv.8</b> + 짝 능력이면 상자에서 <b>✨진화</b><br>
+  💎 <b>레벨업 카드</b>: 보석을 모아 새 고양이 · 스킬 강화 · 능력 중 고르기 (🔄새로 뽑기 · 🚫빼기)<br>
+  🌳 <b>스킬 트리</b>: Lv.3 갈래 · Lv.5 속성(🔥☠️❄️⚡) · Lv.8 + 짝 능력이면 상자에서 ✨진화<br>
   🌶️ <b>속성 아이템</b>: 20초 동안 모든 공격에 속성!<br>
   🔗 <b>시너지</b>: 같은 스킬 종류 2~3마리, 같은 속성 2마리면 추가 효과<br>
-  ❗ 보스·정예가 <b>빨간 줄·원</b>을 보이면 곧 돌진·내리찍기! 대시로 피해요<br>
-  🎯 <b>돌발 미션</b>을 성공하면 보물 상자, 판 중간 <b>🛤️ 갈림길</b>에서 길을 골라요<br>
+  ❗ <b>빨간 줄·원</b>: 보스·정예가 곧 돌진하거나 내리찍어요! 대시로 피해요<br>
+  🎯 <b>돌발 미션</b>: 성공하면 보물 상자 · 판 중간 🛤️ 갈림길에서 길을 골라요<br>
   📅 <b>오늘의 도전</b>: 매일 바뀌는 규칙·고양이로 최고 점수에 도전<br>
-  👑 시간을 버티면 <b>방의 주인</b> 등장 → 쓰러뜨리면 탈환. ⭐ 별 3개 · 어려움 난이도에 도전!
+  👑 <b>방의 주인</b>: 시간을 버티면 등장, 쓰러뜨리면 탈환. ⭐ 별 3개 · 어려움 난이도에 도전!
 </div><div class="row"><button class="big" data-act="ok">알겠어요!</button></div></div></div>`;
 
 function onClick(e: MouseEvent): void {
@@ -2261,6 +2266,13 @@ function onClick(e: MouseEvent): void {
   if (!t || (t as HTMLButtonElement).disabled) return;
   const d = t.dataset;
   if (t.id === 'b-go') { go(); return; }
+  if (t.id === 'h-lang') {
+    // 언어 바꾸기: 저장하고 새로 고친다 (본 게임과 같은 저장 칸)
+    const l = __ko ? 'en' : 'ko';
+    try { localStorage.setItem('catwar.lang', l); } catch { /* noop */ }
+    const u = new URL(location.href); u.searchParams.delete('lang'); location.replace(u.toString());
+    return;
+  }
   if (t.id === 'h-snd') {
     const snd = sound as unknown as { sfxOn: boolean };
     const on = !snd.sfxOn; sound.setSfx(on); sound.setMusic(on); if (on) sound.music('lobby');
