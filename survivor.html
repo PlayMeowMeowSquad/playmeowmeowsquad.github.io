@@ -35,6 +35,16 @@
       #lobby .cat i { position: absolute; top: 2px; left: 3px; font-style: normal; font-size: 9px; padding: 0 4px; border-radius: 6px; color: #fff; }
       #lobby .big { display: block; width: 100%; margin: 10px 0; padding: 14px; font-size: 22px; border: 0; border-radius: 16px; background: #ff9f2e; color: #fff; box-shadow: 0 4px 0 #b4621a; }
       #lobby .best { font-size: 14px; opacity: .8; }
+      #lobby .coins { color: #ffd24a; margin-left: 6px; }
+      #lobby .earn { color: #ffd24a; font-size: 18px; margin: 4px 0; }
+      #lobby .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+      #lobby .shop .up { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; background: rgba(255,255,255,.08); border: 2px solid #ffb84a; border-radius: 12px; padding: 8px 10px; color: #fff; cursor: pointer; }
+      #lobby .shop .up b { font-weight: normal; font-size: 15px; }
+      #lobby .shop .up span { font-size: 12px; opacity: .85; }
+      #lobby .shop .up em { font-style: normal; color: #ffd24a; font-size: 14px; }
+      #lobby .shop .up i { font-style: normal; color: #ffb84a; font-size: 11px; letter-spacing: 1px; }
+      #lobby .shop .up.poor { opacity: .5; }
+      #lobby .shop .up.full { border-color: #7dd36b; opacity: .75; }
       #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #2b1d2e; }
     </style>
   </head>
