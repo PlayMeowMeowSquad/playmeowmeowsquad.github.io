@@ -162,16 +162,16 @@ export function loadDict(path) {
 }
 
 /** Vite 플러그인 */
-export function i18nPlugin(dictPath) {
+export function i18nPlugin(dictPath, match = /\/src\/.*\.ts$/) {
   let dict = loadDict(dictPath);
   const missingAll = new Set();
   return {
-    name: 'catwar-i18n',
+    name: 'catwar-i18n' + (match.source.includes('survivor') ? '-survivor' : ''),
     enforce: 'pre',
     buildStart() { dict = loadDict(dictPath); this.addWatchFile?.(dictPath); },
     handleHotUpdate(ctx) { if (ctx.file.endsWith('en.json')) { dict = loadDict(dictPath); ctx.server.ws.send({ type: 'full-reload' }); return []; } },
     transform(code, id) {
-      if (!/\/src\/.*\.ts$/.test(id) || id.includes('node_modules')) return null;
+      if (!match.test(id) || id.includes('node_modules')) return null;
       if (!HANGUL.test(code)) return null;
       const r = transform(code, id, dict);
       r.missing.forEach((k) => missingAll.add(k));
