@@ -67,7 +67,8 @@ interface Ring { x: number; y: number; r: number; max: number; t: number; color:
 interface Beam { x: number; y: number; a: number; len: number; w: number; t: number; color: string }
 interface Bolt { pts: { x: number; y: number }[]; t: number; color: string }
 interface Drop { x: number; y: number; t: number; x2: number; y2: number; r: number; dmg: number; owner: Pal }
-interface Gem { x: number; y: number; v: number; pull: boolean; kind: 'xp' | 'heal' | 'magnet' | 'chest' }
+interface Gem { x: number; y: number; v: number; pull: boolean; kind: 'xp' | 'heal' | 'magnet' | 'chest' | 'bomb' | 'bell' }
+interface Pop { name: string; x: number; y: number; t: number; life: number; size: number; grow: number; follow?: boolean; rise?: number }
 interface Spark { x: number; y: number; vx: number; vy: number; t: number; life: number; color: string; size: number }
 interface Float { x: number; y: number; text: string; t: number; color: string; size: number }
 interface Card { kind: 'new' | 'up' | 'passive' | 'heal'; id: string; title: string; desc: string; tag: string; color: string }
@@ -88,7 +89,8 @@ let t = 0, kills = 0, level = 1, xp = 0, uid = 1;
 let px = 0, py = 0, hp = 100, hpMax = 100, face = 1, hurtT = 0, walkT = 0, moving = false;
 let team: Pal[] = [];
 let mobs: Mob[] = [], shots: Shot[] = [], pools: Pool[] = [], rings: Ring[] = [], beams: Beam[] = [], bolts: Bolt[] = [], drops: Drop[] = [];
-let gems: Gem[] = [], sparks: Spark[] = [], floats: Float[] = [];
+let gems: Gem[] = [], sparks: Spark[] = [], floats: Float[] = [], pops: Pop[] = [];
+let shieldT = 0;
 let pas: Record<string, number> = {};
 let cards: Card[] = [], pendingLv = 0, cardsAt = 0;
 let spawnAcc = 0, nextRing = S.ringEvery, nextGold = S.goldEvery, bossIdx = 0, banner = { text: '', t: 0 };
@@ -103,6 +105,22 @@ const P = {
   regen: () => 0.6 * (pas.regen ?? 0),
 };
 const xpNeed = (lv: number) => Math.round(2 + lv * 3 + Math.pow(lv, 1.8));
+
+// ── 서바이버 전용 그림 (public/art/world/surv, front-b) ──
+const SIMG = new Map<string, HTMLImageElement>();
+function sImg(path: string): HTMLImageElement | null {
+  let im = SIMG.get(path);
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = `art/world/${path}.webp?v=${ART_V}`; SIMG.set(path, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+const SURV = ['gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest-open', 'bomb', 'bell', 'crown', 'floor-wood',
+  'fx-levelup', 'fx-heal', 'fx-hit', 'fx-crit', 'fx-magnet', 'fx-shock', 'fx-poof', 'fx-reward'];
+for (const n of SURV) sImg(`surv/${n}`);
+const surv = (n: string) => sImg(`surv/${n}`);
+function pop(name: string, x: number, y: number, size: number, life = 0.45, grow = 0.3, follow = false, rise = 0): void {
+  if (pops.length > 60) pops.shift();
+  pops.push({ name, x, y, t: 0, life, size, grow, follow, rise });
+}
 
 // ── 화면 ──
 let dpr = 1, scale = 1, VW = 540, VH = 960;
@@ -169,14 +187,14 @@ function moveDir(): { x: number; y: number } {
 }
 
 // ── 시작 ──
-function newPal(c: CatDef): Pal { return { cat: c, lv: 1, cd: 0.5 + Math.random() * 0.5, x: px, y: py + 30, face: 1, swing: 0, ang: Math.random() * 6, kills: 0 }; }
+function newPal(c: CatDef): Pal { sImg(`front-b/${c.id}`); return { cat: c, lv: 1, cd: 0.5 + Math.random() * 0.5, x: px, y: py + 30, face: 1, swing: 0, ang: Math.random() * 6, kills: 0 }; }
 function start(id: string): void {
   leader = id;
   t = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0;
   pas = {};
   hpMax = S.playerHp + Math.round(CAT_BY_ID[id].hp / 20); hp = hpMax;
   team = [newPal(CAT_BY_ID[id])];
-  mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; gems = []; sparks = []; floats = [];
+  mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; gems = []; sparks = []; floats = []; pops = []; shieldT = 0;
   cards = []; pendingLv = 0; spawnAcc = 0; nextRing = S.ringEvery; nextGold = S.goldEvery; bossIdx = 0; result = null;
   banner = { text: `🐾 ${CAT_BY_ID[id].name} 출동! 15분을 버텨요`, t: 3 };
   const dbg = new URLSearchParams(location.search).get('t');
@@ -272,6 +290,8 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
   const d = dmg * P.dmg() * (1 - (m.def.armor ?? 0) * 0.5);
   m.hp -= d;
   m.hitFlash = 0.1;
+  if (d > 120) pop('fx-crit', m.x, m.y - m.def.size * 0.5, 46, 0.3, 0.4);
+  else if (Math.random() < 0.12) pop('fx-hit', m.x, m.y - m.def.size * 0.5, 26, 0.22, 0.3);
   if (knock && !m.boss) { const a = Math.atan2(m.y - fromY, m.x - fromX); m.x += Math.cos(a) * knock; m.y += Math.sin(a) * knock; }
   if (floats.length < 50 && (d > 40 || Math.random() < 0.35)) floats.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y - m.def.size, text: `${Math.round(d)}`, t: 0, color: d > 120 ? '#ffd84d' : '#fff', size: d > 120 ? 16 : 12 });
   sound.play('hit');
@@ -280,6 +300,8 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
     kills++;
     if (by) by.kills++;
     sound.play('kill');
+    if (m.boss) { pop('fx-reward', m.x, m.y, 220, 1, 0.5); pop('fx-shock', m.x, m.y, 260, 0.6, 0.8); }
+    else if (Math.random() < 0.35) pop('fx-poof', m.x, m.y - m.def.size * 0.4, Math.max(30, m.def.size * 1.6), 0.4, 0.4, false, 30);
     for (let i = 0; i < 5; i++) sparks.push({ x: m.x, y: m.y, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, t: 0, life: 0.4, color: m.def.color, size: 3 + Math.random() * 3 });
     if (m.boss || m.flee) gems.push({ x: m.x, y: m.y, v: 0, pull: false, kind: 'chest' });
     if (m.boss) for (let i = 0; i < 14; i++) gems.push({ x: m.x + (Math.random() - 0.5) * 80, y: m.y + (Math.random() - 0.5) * 80, v: 6, pull: false, kind: 'xp' });
@@ -288,6 +310,8 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
       const r = Math.random();
       if (r < 0.006) gems.push({ x: m.x + 10, y: m.y, v: 0, pull: false, kind: 'heal' });
       else if (r < 0.009) gems.push({ x: m.x + 10, y: m.y, v: 0, pull: false, kind: 'magnet' });
+      else if (r < 0.0115) gems.push({ x: m.x + 10, y: m.y, v: 0, pull: false, kind: 'bomb' });
+      else if (r < 0.0135) gems.push({ x: m.x + 10, y: m.y, v: 0, pull: false, kind: 'bell' });
     }
   }
 }
@@ -358,6 +382,7 @@ function updateMobs(dt: number): void {
 }
 
 function hurtPlayer(d: number): void {
+  if (shieldT > 0) return;
   hp -= d;
   hurtT = 0.25;
   sound.play('hurt');
@@ -575,6 +600,8 @@ function updateShots(dt: number): void {
   bolts = bolts.filter((b) => b.t < 0.25);
   for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 0.9; s.vy *= 0.9; }
   sparks = sparks.filter((s) => s.t < s.life);
+  for (const o of pops) o.t += dt;
+  pops = pops.filter((o) => o.t < o.life);
   for (const f of floats) { f.t += dt; f.y -= 30 * dt; }
   floats = floats.filter((f) => f.t < 0.7);
 }
@@ -591,8 +618,10 @@ function updateGems(dt: number): void {
     if (d < 20) {
       const val = g.v;
       g.v = -1;
-      if (g.kind === 'xp') gainXp(val); else if (g.kind === 'heal') { hp = Math.min(hpMax, hp + 30); floats.push({ x: px, y: py - 50, text: '+30', t: 0, color: '#7dff9a', size: 16 }); sound.play('heal'); }
-      else if (g.kind === 'magnet') { for (const o of gems) if (o.kind === 'xp') o.pull = true; sound.play('gacha'); banner = { text: '🧲 참치 자석! 생선을 몽땅 모아요', t: 1.6 }; }
+      if (g.kind === 'xp') gainXp(val); else if (g.kind === 'heal') { hp = Math.min(hpMax, hp + 30); floats.push({ x: px, y: py - 50, text: '+30', t: 0, color: '#7dff9a', size: 16 }); sound.play('heal'); pop('fx-heal', 0, -30, 90, 0.8, 0.1, true); }
+      else if (g.kind === 'magnet') { for (const o of gems) if (o.kind === 'xp') o.pull = true; sound.play('gacha'); banner = { text: '🧲 참치 자석! 생선을 몽땅 모아요', t: 1.6 }; pop('fx-magnet', 0, -20, 150, 0.9, 0.3, true); }
+      else if (g.kind === 'bomb') fishBomb();
+      else if (g.kind === 'bell') { shieldT = 6; sound.play('bell'); banner = { text: '🔔 황금 방울! 6초 동안 무적', t: 1.8 }; }
       else if (g.kind === 'chest') openChest();
     }
   }
@@ -605,6 +634,16 @@ function updateGems(dt: number): void {
     if (lost > 0) { const p = edgePoint(-80); gems.push({ x: p.x, y: p.y, v: lost, pull: false, kind: 'xp' }); }
   }
 }
+function fishBomb(): void {
+  // 생선뼈 폭탄: 화면 안 쥐 모두 큰 피해 (보스는 15%)
+  for (const m of mobs) {
+    if (m.dead || Math.abs(m.x - px) > VW / 2 + 20 || Math.abs(m.y - py) > VH / 2 + 20) continue;
+    hurtMob(m, m.boss ? m.maxHp * 0.15 / P.dmg() : m.hp * 3 + 50, null, 0);
+  }
+  pop('fx-shock', px, py, Math.max(VW, VH) * 1.1, 0.6, 0.4);
+  sound.play('boom');
+  banner = { text: '💣 생선뼈 폭탄! 펑!', t: 1.6 };
+}
 function gainXp(v: number): void {
   xp += v;
   sound.play('pop');
@@ -612,6 +651,8 @@ function gainXp(v: number): void {
   if (pendingLv > 0 && state === 'play') openCards();
 }
 function openChest(): void {
+  pop('chest-open', 0, -60, 80, 1.1, 0, true, 20);
+  pop('fx-reward', 0, -40, 170, 0.9, 0.4, true);
   // 보물 상자: 체력 회복 + 스킬 하나 공짜 강화
   hp = Math.min(hpMax, hp + hpMax * 0.3);
   const up = team.filter((p) => p.lv < S.maxLv);
@@ -628,6 +669,7 @@ function openCards(): void {
   state = 'pick';
   stick = null;
   sound.play('levelup');
+  pop('fx-levelup', 0, -30, 170, 0.9, 0.5, true);
 }
 function makeCards(): Card[] {
   const opts: Card[] = [];
@@ -687,6 +729,7 @@ function update(dt: number): void {
   if (moving) { px += dir.x * P.speed() * dt; py += dir.y * P.speed() * dt; walkT += dt; if (Math.abs(dir.x) > 0.1) face = dir.x > 0 ? 1 : -1; }
   team[0].face = face;
   hurtT = Math.max(0, hurtT - dt);
+  shieldT = Math.max(0, shieldT - dt);
   hp = Math.min(hpMax, hp + P.regen() * dt);
   spawner(dt);
   updateMobs(dt);
@@ -714,8 +757,11 @@ function finish(r: 'win' | 'lose'): void {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // ── 그리기 ──
-let floorPat: CanvasPattern | null = null;
+let floorPat: CanvasPattern | null = null, woodPat: CanvasPattern | null = null;
 function floor(): CanvasPattern | null {
+  if (woodPat) return woodPat;
+  const wood = surv('floor-wood');
+  if (wood) { woodPat = ctx.createPattern(wood, 'repeat'); return woodPat; }
   if (floorPat) return floorPat;
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
@@ -734,14 +780,16 @@ const hash = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.
 
 function drawCat(p: Pal, big: boolean, now: number): void {
   const H = big ? 78 : 58;
-  const img = getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full');
-  const bob = moving ? Math.abs(Math.sin(walkT * 10 + p.x * 0.01)) * 4 : Math.sin(now * 2) * 1.2;
+  const step = moving && Math.floor(walkT * 7 + (big ? 0 : p.ang)) % 2 === 1;
+  const img = (step ? sImg(`front-b/${p.cat.id}`) : null) ?? getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full');
+  const bob = moving ? Math.abs(Math.sin(walkT * 7 * Math.PI)) * 2.5 : Math.sin(now * 2) * 1.2;
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.fillStyle = 'rgba(40,20,10,0.25)'; ctx.beginPath(); ctx.ellipse(0, 12, H * 0.28, H * 0.09, 0, 0, Math.PI * 2); ctx.fill();
   const k = 1 + p.swing * 0.12;
   ctx.scale(p.face * k, k);
   if (big && hurtT > 0 && Math.floor(hurtT * 30) % 2) ctx.globalAlpha = 0.45;
+  if (big && shieldT > 0) { ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(now * 10); ctx.fillStyle = '#ffd84d'; ctx.beginPath(); ctx.arc(0, -H * 0.4, H * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
   if (img) {
     const w = (H * img.naturalWidth) / img.naturalHeight;
     ctx.drawImage(img, -w / 2, 14 - H - bob, w, H);
@@ -795,15 +843,18 @@ function draw(now: number): void {
     if (g.x < cx - 30 || g.x > cx + VW + 30 || g.y < cy - 30 || g.y > cy + VH + 30) continue;
     const bob = Math.sin(now * 4 + g.x) * 2;
     if (g.kind === 'xp') {
+      const tier = g.v >= 20 ? 4 : g.v >= 6 ? 3 : g.v >= 3 ? 2 : 1;
+      const gi = surv(`gem${tier}`);
+      if (gi) { const s = [0, 20, 24, 30, 40][tier]; ctx.drawImage(gi, g.x - s / 2, g.y - s / 2 + bob, s, (s * gi.naturalHeight) / gi.naturalWidth); continue; }
       const big = g.v >= 6, s = big ? 13 : 8;
       ctx.fillStyle = big ? '#ff9ad0' : g.v >= 3 ? '#7fd8ff' : '#a8f0a0';
       ctx.beginPath(); ctx.moveTo(g.x, g.y - s + bob); ctx.lineTo(g.x + s * 0.7, g.y + bob); ctx.lineTo(g.x, g.y + s + bob); ctx.lineTo(g.x - s * 0.7, g.y + bob); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
     } else {
-      const img = g.kind === 'chest' ? chest : g.kind === 'heal' ? tuna : fish;
-      const s = g.kind === 'chest' ? 44 : 30;
+      const img = surv(g.kind === 'heal' ? 'churu' : g.kind) ?? (g.kind === 'chest' ? chest : g.kind === 'heal' ? tuna : fish);
+      const s = g.kind === 'chest' ? 44 : 32;
       if (img) ctx.drawImage(img, g.x - s / 2, g.y - s / 2 + bob, s, (s * img.naturalHeight) / img.naturalWidth);
-      else txt(g.kind === 'chest' ? '🎁' : g.kind === 'heal' ? '🍥' : '🧲', g.x, g.y + bob, 22, '#fff');
+      else txt(g.kind === 'chest' ? '🎁' : g.kind === 'heal' ? '🍥' : g.kind === 'bomb' ? '💣' : g.kind === 'bell' ? '🔔' : '🧲', g.x, g.y + bob, 22, '#fff');
     }
   }
   // 적 + 고양이 (아래에 있는 게 앞으로)
@@ -860,6 +911,14 @@ function draw(now: number): void {
     ctx.globalAlpha = 1;
   }
   for (const s of sparks) { ctx.globalAlpha = 1 - s.t / s.life; ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fill(); }
+  for (const o of pops) {
+    const im = surv(o.name); if (!im) continue;
+    const k = o.t / o.life, sz = o.size * (1 + o.grow * k) * (k < 0.15 ? 0.6 + k * 2.7 : 1);
+    const x = o.follow ? px + o.x : o.x, y = (o.follow ? py + o.y : o.y) - (o.rise ?? 0) * k;
+    ctx.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1;
+    const w = (sz * im.naturalWidth) / Math.max(im.naturalWidth, im.naturalHeight), h = (sz * im.naturalHeight) / Math.max(im.naturalWidth, im.naturalHeight);
+    ctx.drawImage(im, x - w / 2, y - h / 2, w, h);
+  }
   ctx.globalAlpha = 1;
   for (const f of floats) { ctx.globalAlpha = 1 - f.t / 0.7; txt(f.text, f.x, f.y, f.size, f.color); }
   ctx.globalAlpha = 1;
@@ -899,7 +958,7 @@ function drawHud(now: number): void {
   });
   // 보스 체력
   const boss = mobs.find((m) => m.boss && !m.dead);
-  if (boss) { const w = Math.min(360, VW - 80); rr(VW / 2 - w / 2, 80, w, 12, 6); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fill(); rr(VW / 2 - w / 2, 80, w * boss.hp / boss.maxHp, 12, 6); ctx.fillStyle = '#ff4a4a'; ctx.fill(); txt(`👑 ${boss.def.name}`, VW / 2, 100, 13, '#ffd0d0'); }
+  if (boss) { const w = Math.min(360, VW - 80); rr(VW / 2 - w / 2, 80, w, 12, 6); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fill(); rr(VW / 2 - w / 2, 80, w * boss.hp / boss.maxHp, 12, 6); ctx.fillStyle = '#ff4a4a'; ctx.fill(); txt(`${boss.def.name}`, VW / 2, 100, 13, '#ffd0d0'); const cr = surv('crown'); if (cr) ctx.drawImage(cr, VW / 2 - w / 2 - 30, 70, 32, 28); }
   // 일시정지 버튼
   rr(VW - 48, 22, 36, 30, 8); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(); txt('Ⅱ', VW - 30, 37, 16, '#fff');
   if (banner.t > 0) { ctx.globalAlpha = Math.min(1, banner.t * 2); const w = Math.min(VW - 30, 420); rr(VW / 2 - w / 2, VH * 0.22 - 20, w, 40, 14); ctx.fillStyle = 'rgba(30,15,40,0.82)'; ctx.fill(); txt(banner.text, VW / 2, VH * 0.22, 17, '#fff'); ctx.globalAlpha = 1; }
