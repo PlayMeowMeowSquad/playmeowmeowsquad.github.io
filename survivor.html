@@ -202,6 +202,17 @@
       .home2 .cdetail .act.done { background: #8a7a6a; box-shadow: none; }
       .home2 .cdetail .act.buy { background: #5a9a3a; box-shadow: 0 3px 0 #2f5a1a; } .home2 .cdetail .act.poor { background: #9a8a7a; box-shadow: none; }
       .home2 .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 7px; margin-top: 10px; }
+      /* 고양이 메뉴: 위 상세 카드는 고정, 아래 목록만 스크롤 */
+      .home2 .pg-cats { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+      .home2 .pg-cats .ptitle, .home2 .pg-cats .cdetail { flex: none; }
+      .home2 .pg-cats .cgrid { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; align-content: start; padding: 4px 3px 12px; margin-top: 8px; }
+      @media (max-height: 760px) {
+        .home2 .pg-cats .cdetail { min-height: 0; padding: 8px; }
+        .home2 .pg-cats .cdetail .full { max-height: 140px; }
+        .home2 .pg-cats .cdetail p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .home2 .pg-cats .cdetail .tree { font-size: 11px; line-height: 1.35; }
+        .home2 .pg-cats .cdetail .act { font-size: 15px; padding: 6px; }
+      }
       .home2 .cc { position: relative; background: rgba(255,255,255,.08); border: 2px solid var(--r); border-radius: 14px; padding: 5px 2px 3px; color: #fff; font-size: 12px; }
       .home2 .cc img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 2px; background: #3a2440; }
       .home2 .cc > i { position: absolute; top: 3px; left: 4px; font-style: normal; font-size: 9px; background: var(--r); border-radius: 5px; padding: 0 3px; }
