@@ -7,7 +7,7 @@
 
 - 게임: **Meow Meow Squad** (한국어: 냥냥 방위대). TypeScript + Vite + Canvas2D, 세로형(540x960).
 - 코드 저장소: `PlayMeowMeowSquad/playmeowmeowsquad.github.io`의 `main` (자체 사이트 https://playmeowmeowsquad.github.io/ 로 자동 배포).
-  같은 코드가 `francisp1569/catwar`의 `claude/peaceful-lamport-jy2c89`, `claude/catwar-prototype`에도 있음.
+  옛 저장소 `francisp1569/catwar`의 두 브랜치는 2026-12-24부터 더 올리지 않음 (옛 주소 이사 안내용으로만 남김).
 - CrazyGames 개발자 포털(developer.crazygames.com)에 게임이 **"MeowMeowSquad / Draft / Basic Launch"** 로 만들어져 있음.
   - 빌드 파일은 올라간 상태 (zip은 안 받아서 **압축 푼 폴더 내용**을 올렸음, 루트에 index.html).
   - 휴대폰에서는 게임 카드를 눌러도 편집 화면이 안 열려서 멈춤 → **PC 브라우저에서 이어서 해야 함.**
@@ -65,7 +65,7 @@ npm run build:crazygames      # 결과: dist-crazygames/
 ```
 - 포털에는 **zip이 안 됨** → `dist-crazygames/` **안의 파일과 폴더 전부**를 끌어다 올리기 (index.html이 맨 위에 있어야 함).
 - 포털 모드(`VITE_PORTAL=crazygames`)는 자동으로: CrazyGames SDK 광고·저장·언어·음소거, 이메일/클라우드/초대 숨김, 첫 화면 바로 전투, 사냥본능(에너지) 꺼짐.
-- 코드를 고쳤다면 같은 커밋을 세 곳에 push: 새 저장소 `main`(자체 사이트 배포), `francisp1569/catwar`의 `claude/peaceful-lamport-jy2c89`와 `claude/catwar-prototype`.
+- 코드를 고쳤다면 새 저장소 `main`(자체 사이트 배포) **한 곳에만** push. 작업 하나가 끝날 때 한 번. CrazyGames는 제출할 때 빌드해서 압축 파일로 올림.
 - 영어 문구를 추가/수정했다면: `npm run i18n` → `src/i18n/en.json` 채우기 → `npm run i18n:check`. en.json은 `indent=1`, `ensure_ascii=False` 형식 유지.
 
 ## 5. 참고

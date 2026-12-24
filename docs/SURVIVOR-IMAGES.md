@@ -11,6 +11,7 @@ GPT 토큰이 리셋되면 아래를 **위에서부터 순서대로** 한 번에
 | 1 | 지형 시트 (5종) | 지금은 그림이 없어서 지형이 꺼져 있음 (원으로 그리던 것 제거) | ★★★ |
 | 2 | CrazyGames 커버 3장 | 제출에 꼭 필요. CTR(클릭률)을 좌우 | ★★★ |
 | 3 | 가로 이야기 그림 2장 | PC에서 첫 이야기 그림이 가운데 좁은 띠로만 보임 | ★★ |
+| 4 | 새 고양이 20마리 걷기 2번째 동작 | 이 20마리는 걸을 때 발을 안 바꾸고 그림 한 장만 흔들림 (처음 20마리는 이미 있음) | ★★ |
 
 ---
 
@@ -63,4 +64,23 @@ Thick clean black line art, cel shading with soft highlights, vivid colors, cute
 ```
 Redraw the attached story illustration as a wide landscape 16:9 panel (1920x1080), same characters, same scene and mood, extend the background naturally to the left and right. No text.
 Thick clean black line art, cel shading with soft highlights, vivid colors, cute but mischievous game-character design, same style as the attached orange tabby cat illustration.
+```
+
+---
+
+## 4. 새 고양이 20마리 걷기 2번째 동작 (한 장)
+
+처음 20마리는 걸을 때 **발을 번갈아 내딛는 2번째 그림**(`front-b`)이 있어서 걷는 느낌이 나요.
+나중에 추가한 20마리는 이 그림이 없어서 한 장만 위아래로 흔들려요.
+
+- **참고 그림:** [`docs/ref-new20-walk.jpg`](ref-new20-walk.jpg) — 20마리 지금 앞모습을 5×4 칸으로 모아 둔 그림이에요. **이것 하나만** 넣으면 돼요(치즈 그림은 필요 없음).
+- 칸 순서가 그대로 고양이 순서라서, 칸만 지켜 주면 제가 잘라서 넣어요.
+- 20마리가 한 장에 잘 안 나오면 Row 1~2, Row 3~4로 나눠서 뽑아도 돼요.
+
+```
+Redraw the attached character sheet as a WALK FRAME sheet: ONE single image, portrait, highest resolution, the SAME 5 columns x 4 rows grid as the reference, same cell order, same plain flat light grey background (#DEDEDE) in every cell, straight pure white gutters, no ground shadows.
+In every cell draw the SAME cat as the same cell of the reference (same breed, fur pattern, eye color, accessory and held item, same size, same 3/4 front angle, standing on the same foot line), but now caught mid-stride in a cheerful walking step: the OPPOSITE leg lifted forward compared to the reference, body leaning slightly into the step, arms/held item swinging naturally. Keep the item in the same paw.
+Cell 19 (row 4, column 4) stays a VERY tiny cat, same small size as in the reference. Cell 1 keeps its faint purple shadow-cat behind it.
+Each cat fully inside its own cell, centered, nothing cut off. No text, no labels, no numbers, no watermark.
+Thick clean black line art, cel shading with soft highlights, vivid colors, cute chibi sticker style, exactly the same drawing style as the attached sheet.
 ```
