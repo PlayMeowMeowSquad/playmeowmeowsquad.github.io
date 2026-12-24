@@ -112,6 +112,15 @@
       .modal .row { display: flex; gap: 8px; margin-top: 8px; }
       .modal .row .big { flex: 2; margin: 0; }
       .modal .row .sub { flex: 1; border: 0; border-radius: 16px; background: #e4d6c8; color: #3a2230; font-size: 17px; }
+      .modal .near { margin: 4px 0; font-size: 17px; color: #b8322a; }
+      .modal .near b, .modal .goal b { font-weight: normal; color: #d0451f; }
+      .modal .goal { margin: 2px 0 6px; font-size: 14px; color: #6a4a20; }
+      .modal .upgo { display: block; width: 100%; margin: 4px 0 6px; padding: 10px; border: 0; border-radius: 14px; background: #7dd36b; color: #fff; font-family: inherit; font-size: 15px; box-shadow: 0 3px 0 #4f9a35; cursor: pointer; }
+      .modal .upgo b { font-weight: normal; }
+      .modal .upgo em { font-style: normal; color: #fff6b0; margin-left: 4px; }
+      .home2 .gift-tip { position: absolute; left: 50%; bottom: 44px; translate: -50% 0; white-space: nowrap; padding: 4px 12px; border-radius: 12px; background: rgba(255,210,74,.92); color: #5c2818; font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.35); animation: tipbob 1.6s ease-in-out infinite; z-index: 3; }
+      @keyframes tipbob { 50% { translate: -50% -4px; } }
+      .modal .unlock { margin: 4px 0; padding: 6px 8px; border-radius: 10px; background: #e8f7e0; color: #2f6b1f; font-size: 15px; }
       .modal .adx { display: block; width: 100%; margin: 2px 0 8px; padding: 10px; border: 2px dashed #ffd24a; border-radius: 14px; background: rgba(255,210,74,.15); color: #7a4a00; font-family: inherit; font-size: 16px; cursor: pointer; }
       .modal .adx b { color: #c26a00; font-weight: normal; }
       .modal .adx[disabled] { opacity: .5; }
@@ -288,6 +297,7 @@
       .modal .dsc { background: #fff0c8; border-radius: 14px; padding: 6px; margin: 6px 0; }
       .modal .dsc small { display: block; font-size: 12px; opacity: .6; } .modal .dsc b { display: block; font-weight: normal; font-size: 40px; color: #c0541a; line-height: 1.1; }
       .modal .dsc em { font-style: normal; font-size: 14px; color: #c07a00; }
+      #sv-wait { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; font-size: 20px; background: rgba(43,29,46,.85); color: #fff; }
       #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #2b1d2e; }
     </style>
   </head>
