@@ -6,8 +6,14 @@ GPT 토큰이 리셋되면 아래를 **위에서부터 순서대로** 한 번에
 - **참고 그림:** 모든 요청에 `public/art/world/front/cheese.webp`(치즈 앞모습)을 함께 넣어 주세요. 같은 그림체로 맞추기 위해서예요.
 - **공통 스타일 문구:** 프롬프트 끝에 이미 들어가 있어요.
 
-| # | 무엇 | 왜 필요한가 | 급한 정도 |
+| # | 무엇 | 왜 필요한가 | 상태 |
 |---|---|---|---|
+| 1 | 지형 시트 (5종) | 지형 기능 | ✅ 12-24 받음, 게임에 넣음 |
+| 2 | CrazyGames 커버 3장 | 제출에 꼭 필요. CTR(클릭률)을 좌우 | 정사각 ✅ (`docs/marketing/survivor/cover-800x800.jpg`) · **가로 1920×1080, 세로 800×1200 남음** ★★★ |
+| 3 | 가로 이야기 그림 2장 | PC 첫 이야기 화면 | 쥐 황제(3-1) ✅ · **치즈 출동(3-2) 남음** ★ (지금은 흐린 배경으로 채워서 급하지 않음) |
+| 4 | 새 고양이 20마리 걷기 2번째 동작 | 걸을 때 발 바꾸기 | ✅ 12-24 받음, 게임에 넣음 |
+
+---|---|---|---|
 | 1 | 지형 시트 (5종) | 지금은 그림이 없어서 지형이 꺼져 있음 (원으로 그리던 것 제거) | ★★★ |
 | 2 | CrazyGames 커버 3장 | 제출에 꼭 필요. CTR(클릭률)을 좌우 | ★★★ |
 | 3 | 가로 이야기 그림 2장 | PC에서 첫 이야기 그림이 가운데 좁은 띠로만 보임 | ★★ |
@@ -58,12 +64,46 @@ Thick clean black line art, cel shading with soft highlights, vivid colors, cute
 
 ## 3. 가로 이야기 그림 2장 (PC용)
 
-처음 켤 때 나오는 이야기 그림은 `public/art/world/story/3.jpg`와 `story/5.jpg`예요. 세로로 길어서 PC에서는 화면 가운데 좁은 띠로만 보여요.
-**두 그림을 한 장씩 참고 그림으로 넣고**, 같은 장면을 가로로 다시 그려 달라고 하면 돼요.
+처음 켤 때 나오는 이야기 2장면이에요. 둘이 합쳐서 **"왜 싸우는지"**를 10초 안에 알려 줘요: 악당이 우리 집을 뺏었다 → 우리 영웅이 나선다 → 바로 플레이.
+지금 그림은 세로라 PC에서 가운데 좁은 띠로만 보여요. 가로판을 받으면 PC에서는 가로판, 휴대폰에서는 지금 그림을 보여 줘요.
+
+### 한 장으로 뽑기 (토큰 아끼기)
+위아래 2칸으로 한 번에 뽑으면 제가 잘라서 써요. **참고 그림:** `story/3.jpg` + `story/5.jpg` + `ref-cheese.png`
+한 장에 잘 안 나오면 아래 3-1, 3-2로 따로 뽑으세요.
 
 ```
-Redraw the attached story illustration as a wide landscape 16:9 panel (1920x1080), same characters, same scene and mood, extend the background naturally to the left and right. No text.
-Thick clean black line art, cel shading with soft highlights, vivid colors, cute but mischievous game-character design, same style as the attached orange tabby cat illustration.
+ONE image, portrait 2:3 (1024x1536), containing TWO separate wide 16:9 story panels stacked vertically, top panel and bottom panel, separated by a straight pure white gutter, each panel exactly 16:9 and full width. No text anywhere.
+TOP PANEL - "One night, the Rat Emperor and his army invaded our cozy home and took it over." Based on the first attached illustration: the crowned Rat Emperor (gold crown, red cape, long white beard, cheese medal, giant fork) in the center foreground, smugly pointing at the viewer with an arrogant villain grin. An overwhelming horde of masked thief rats (some with stolen cheese sacks) and goggled cockroaches with red scarves pours out of a dark purple mouse hole and spreads to the far left and right edges. Inside a cozy house being overrun: a toppled cat food bowl, a knocked-over plant, rats jumping on a cat bed. Night, purple-blue shadows, dust clouds, threatening but comedic. No cats.
+BOTTOM PANEL - "How dare you make our human cry... Meow Meow Squad, move out!" Based on the second attached illustration: the orange tabby hero cat Cheese (red bandana, fierce happy open-mouthed grin, one fang, determined golden eyes) from the waist up, slightly left of center, two orange toy water guns ready to fire, leaning toward the viewer with confidence. Glowing white paw-print emblem and bright orange-gold radiating speed lines across the whole panel; on the right, a few tiny scared rats in the distance running away. Heroic "let's go!" mood.
+Thick clean black line art, cel shading with soft highlights, vivid colors, cute but mischievous game-character design, same style as the attached illustrations.
+```
+
+### 3-1. 쥐 황제 습격 (`story/3.jpg` 가로판)
+- **강조할 것:** "우리 집이 점령당했다"는 억울함과 위기감. 쥐 떼의 **규모**, 쥐 황제의 **얄밉고 거만한 표정**.
+- **참고 그림:** `story/3.jpg` + 치즈 (`ref-cheese.png`)
+
+```
+Wide landscape 16:9 story panel (1920x1080), the opening scene of a cute cat-vs-rats game: "One night, the Rat Emperor and his army of rats and bugs invaded our cozy home and took it over."
+Redraw the attached story illustration in landscape: the crowned Rat Emperor (gold crown, red cape, long white beard, cheese medal, giant fork) stands in the center foreground, smugly pointing straight at the viewer with an arrogant villain grin - he is the clear focus.
+Behind and around him an overwhelming horde of masked thief rats (some carrying stolen cheese sacks) and goggled cockroaches with red scarves pours out of the dark purple mouse hole and spreads to the far left and right edges of the frame, so the army feels huge and unstoppable.
+Show it is happening INSIDE a cozy house: at the sides, glimpses of the home being overrun - a toppled cat food bowl, a knocked-over plant, a cat bed with rats jumping on it, scattered toys.
+Night time, dramatic purple-blue shadows with warm dust clouds kicked up at their feet, a feeling of threat and injustice, but still cute and comedic.
+No cats in this scene. No text.
+Thick clean black line art, cel shading with soft highlights, vivid colors, cute but mischievous game-character design, same style as the attached illustrations.
+```
+
+### 3-2. 치즈 출동 (`story/5.jpg` 가로판)
+- **강조할 것:** "내가 이 고양이가 되어 반격한다"는 기대감. 치즈의 **자신만만한 얼굴**과 **"이제 시작이다"** 하는 기세.
+- **참고 그림:** `story/5.jpg` + 치즈 (`ref-cheese.png`)
+
+```
+Wide landscape 16:9 story panel (1920x1080), the hero moment of a cute cat-vs-rats game: "How dare you make our human cry... Meow Meow Squad, move out!"
+Redraw the attached story illustration in landscape: the orange tabby hero cat Cheese (red bandana, fierce happy open-mouthed grin, one fang showing, determined golden eyes) shown from the waist up, slightly left of center, holding two orange toy water guns ready to fire, leaning toward the viewer full of confidence.
+Behind him a glowing white paw-print emblem and bright orange-gold radiating speed lines burst outward across the whole wide frame.
+At the right side, a few tiny scared rats in the distance turning to run away, to show the counterattack is starting.
+Energetic, heroic, "let's go!" mood, like the title moment of a hero just before battle.
+No text.
+Thick clean black line art, cel shading with soft highlights, vivid colors, cute but mischievous game-character design, same style as the attached illustrations.
 ```
 
 ---
