@@ -430,5 +430,18 @@
  "🔥 적 +{0}% · 코인 +{1}%": "🔥 Enemies +{0}% · Coins +{1}%",
  "판이 끝나면 받는 코인으로 강해져요 · 강해질수록 앞쪽 방 적도 세지고 코인을 더 줘요": "Get stronger with coins from each run · Early rooms get tougher too, and pay more coins",
  "할퀴기": "Claw",
- ": 대장은 바짝 붙은 적을 저절로 할퀴어 밀어내요": ": your leader automatically swipes and shoves back enemies up close"
+ ": 대장은 바짝 붙은 적을 저절로 할퀴어 밀어내요": ": your leader automatically swipes and shoves back enemies up close",
+ "💦 방의 주인이 지쳤어요! 지금 몰아쳐요": "💦 The room boss is worn out! Hit it now",
+ "보물 간식": "Treasure Snack",
+ "보물 상자 1개를 갖고 시작": "Start with 1 treasure chest",
+ "친구 간식": "Buddy Snack",
+ "친구 고양이 1마리와 함께 시작": "Start with 1 buddy cat",
+ "목숨 간식": "Extra Life Snack",
+ "쓰러져도 한 번 더 일어나요": "Get back up one more time",
+ "공격력 +{0}%": "Attack +{0}%",
+ "훈련 {0}/{1}": "Training {0}/{1}",
+ "준비됨": "Ready",
+ "💪 고양이 메뉴에서 고양이마다 훈련도 시킬 수 있어요 ›": "💪 You can also train each cat in the Cats menu ›",
+ "사 두면 다음 판에 저절로 먹어요": "Buy now, used automatically next run",
+ "🍪 출동 간식": "🍪 Run Snacks"
 }
