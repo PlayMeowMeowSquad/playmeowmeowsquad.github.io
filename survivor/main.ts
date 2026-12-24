@@ -1,6 +1,6 @@
 // 냥냥 서바이버 (시제품): 대장 고양이를 직접 움직이고, 공격은 자동.
 // 사방에서 몰려오는 쥐 떼를 버티며 레벨업 카드로 고양이를 모으고 스킬을 키운다. 15분 버티면 승리.
-import { loadArt, loadWorldArt, loadDeferredArt, getArt, getWorld, drawFaceArtCircle, ART_V } from '../src/art';
+import { loadArt, loadWorldArt, loadDeferredArt, loadCatKindsNow, getArt, getWorld, drawFaceArtCircle, ART_V } from '../src/art';
 import { sound } from '../src/audio';
 import { store } from '../src/store';
 import { onPortal, cgGameplay, cgLoading, cgFollowMute, cgAd, cgRunEnd, cgBetweenRuns } from './cg';
@@ -91,7 +91,7 @@ const needTree = (p: Pal) => (p.lv >= 3 && !p.br) || (p.lv >= 5 && !p.el);
 /** 스테이지: 방을 하나씩 되찾는다 */
 interface Stage { id: string; name: string; bg: string; floor: string; img: string; len: number; diff: number; boss: EnemyKind; intro: string; decor: string[] }
 const STAGES: Stage[] = [
-  { id: 'entrance', name: '현관', bg: 'entrance', floor: 'entrance', img: 'story/2', len: 300, diff: 0, boss: 'roachgen', decor: ['decor-plant', 'decor-yarnball', 'decor-catbed'],
+  { id: 'entrance', name: '현관', bg: 'entrance', floor: 'entrance', img: 'story/2', len: 180, diff: 0, boss: 'roachgen', decor: ['decor-plant', 'decor-yarnball', 'decor-catbed'],
     intro: '벽 구멍마다 반짝이는 눈… 쥐 대왕 군단이 현관으로 쳐들어왔어요! 신발장부터 되찾아요.' },
   { id: 'living', name: '거실', bg: 'living', floor: 'wood', img: 'story/4', len: 360, diff: 1, boss: 'ratking', decor: ['decor-catbed', 'decor-teddy', 'decor-yarnball', 'decor-lamp'],
     intro: '거실 소파 밑에 대왕쥐가 진을 쳤어요. 집사가 무서워서 울고 있어요…' },
@@ -529,7 +529,16 @@ if (new URLSearchParams(location.search).get('bench')) (window as unknown as { _
 
 // ── 시작 ──
 function newPal(c: CatDef): Pal { sImg(`front-b/${c.id}`); return { cat: c, lv: 1, cd: 0.5 + Math.random() * 0.5, x: px, y: py + 30, face: 1, swing: 0, ang: Math.random() * 6, kills: 0 }; }
+/** 전투 그림(적·이펙트 등)을 다 받았나. 홈 화면은 이걸 기다리지 않고 먼저 뜬다 (첫 로딩을 가볍게) */
+let artOK = false, artReady: Promise<void> = Promise.resolve();
+let waitStart = false;
+function showWait(on: boolean): void {
+  let el = document.getElementById('sv-wait');
+  if (on && !el) { el = document.createElement('div'); el.id = 'sv-wait'; el.textContent = '고양이들이 출동 준비 중…'; document.body.appendChild(el); }
+  if (!on) el?.remove();
+}
 function start(id: string, st?: Stage): void {
+  if (!artOK && !benchOn) { if (!waitStart) { waitStart = true; showWait(true); void artReady.then(() => { waitStart = false; showWait(false); start(id, st); }); } return; }
   if (!st) leader = id;
   stage = st ?? allStages()[stageSel] ?? STAGES[0];
   bossAt = isEndless() ? S.bossAt : S.bossAt.filter((b) => b < stage.len - 40);
@@ -1857,7 +1866,8 @@ function finish(r: 'win' | 'lose'): void {
   const earned = Math.round((kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 : 0)) * DIFF[runDiff].coin * mod.coin + dbonus);
   meta.coins += earned; saveMeta();
   if (isEndless() && nb) store.setItem('nyang-surv-best', JSON.stringify({ t: Math.round(t), k: kills }));
-  lastRes = { r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level, gift, combo: comboBest, diff: runDiff, dscore, dbest, dnew };
+  lastRes = { r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level, gift, combo: comboBest, diff: runDiff, dscore, dbest, dnew,
+    left: isEndless() ? 0 : Math.max(0, Math.ceil(stage.len - t)), bossPct: (() => { const fb = mobs.find((m) => m.final && !m.dead); return fb ? Math.max(1, Math.round((fb.hp / fb.maxHp) * 100)) : 0; })() };
   const ending = r === 'win' && first && stage.id === 'attic';
   if (r === 'win' && !isEndless()) { const i = allStages().indexOf(stage); if (i >= 0 && i + 1 < allStages().length) stageSel = i + 1; }
   page = 'home';
@@ -2416,8 +2426,10 @@ const ENDING = [
 const BOSS_ART: Record<string, string> = { roachgen: 'roachgen', ratking: 'ratking', spiderqueen: 'spiderqueen', toadking: 'toadking', crowboss: 'crowboss', ratemperor: 'ratemperor' };
 let stageSel = 0;
 let page = 'home';
-let lastRes: null | { r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number; gift: string; combo: number; diff: number; dscore: number; dbest: number; dnew: boolean; dbl?: boolean } = null;
+let lastRes: null | { r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number; gift: string; combo: number; diff: number; dscore: number; dbest: number; dnew: boolean; dbl?: boolean; left: number; bossPct: number } = null;
 const anyClear = (id: string) => [0, 1, 2].some((d) => (meta.st[stKey(id, d)] ?? 0) > 0);
+/** 첫 방(현관)을 아직 못 되찾은 새 이용자: 홈 메뉴를 줄여서 '출동'만 눈에 띄게 (판을 거듭하며 하나씩 열림) */
+const novice = () => !AUTO && !anyClear('entrance');
 const unlocked = (i: number) => i === 0 || anyClear(STAGES[i - 1].id);
 const allStages = () => (anyClear('attic') ? [...STAGES, ENDLESS] : STAGES);
 const starStr = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -2550,7 +2562,7 @@ function updateTop(): void {
   $('#h-coin').textContent = meta.coins.toLocaleString();
   const snd = sound as unknown as { sfxOn: boolean };
   $('#h-snd').textContent = snd.sfxOn ? '🔊' : '🔇';
-  shell!.querySelectorAll<HTMLElement>('.bnav button').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
+  shell!.querySelectorAll<HTMLElement>('.bnav button').forEach((b) => { b.classList.toggle('on', b.dataset.page === page); b.hidden = novice() && (b.dataset.page === 'map' || b.dataset.page === 'missions'); });
   const n = claimable();
   const dot = shell!.querySelector<HTMLElement>('.bnav [data-page="missions"] .dot');
   if (dot) { dot.hidden = !n; dot.textContent = n ? String(n) : ''; }
@@ -2586,8 +2598,9 @@ function homeHtml(): string {
   const d = diffSel;
   const stars = meta.st[stKey(st.id, d)] ?? 0;
   const best = JSON.parse(store.getItem('nyang-surv-best') ?? '{"t":0}') as { t: number };
+  const nv = novice();
   return `
-  <div class="side l">
+  <div class="side l"${nv ? ' hidden' : ''}>
     <button data-page="missions"><img src="${A('icons/ui-daily.webp')}"><span>미션</span>${claimable() ? `<i class="dot">${claimable()}</i>` : ''}</button>
     <button data-page="dex"><img src="${A('icons/ui-intel.webp')}"><span>도감</span></button>
     <button data-page="daily"><img src="${A('icons/ui-challenge.webp')}"><span>도전</span>${meta.daily?.key === dayKey() ? '' : '<i class="dot">!</i>'}</button>
@@ -2598,20 +2611,21 @@ function homeHtml(): string {
   </div>
   <div class="logo">냥냥 서바이버</div>
   <div class="chapter">
-    <button class="arr" data-d="-1">‹</button>
+    <button class="arr" data-d="-1"${nv ? ' hidden' : ''}>‹</button>
     <div class="cbody" data-page="map">
       <div class="cnum">${end ? 'ENDLESS' : `CHAPTER ${stageSel + 1}`}</div>
       <div class="cname">${end ? '♾️ 무한 모드' : st.name}</div>
       <div class="cstars">${end ? (best.t ? `최고 ${clock(best.t)}` : '15분 버티기') : starStr(stars).split('').map((s) => `<i class="${s === '★' ? 'on' : ''}">★</i>`).join('')}</div>
     </div>
-    <button class="arr" data-d="1">›</button>
+    <button class="arr" data-d="1"${nv ? ' hidden' : ''}>›</button>
   </div>
   <div class="stage">
     <div class="boss"><img src="${A(`props/boss-${BOSS_ART[st.boss] ?? 'ratking'}.webp`)}"><div><small>${end ? '끝없는 쥐 군단' : '방의 주인'}</small><b>${end ? '15분 생존' : ENEMIES[st.boss].name}</b><em>⏱ ${st.len / 60}분</em></div></div>
     <div class="hero"><div class="plat"></div><img class="aura" src="${A('props/aura-gold.webp')}"><img class="cat" id="h-hero" src="${A(`front/${c.id}.webp`)}"></div>
+    ${!end && !anyClear(st.id) && CATS.some((k) => !owned(k.id)) ? '<div class="gift-tip">🎁 처음 되찾으면 새 고양이 합류!</div>' : ''}
     <div class="ctag"><i style="background:${RARITY_COLOR[c.rarity]}">${c.rarity}</i><b>${c.name}</b> · ${c.skillName}</div>
   </div>
-  <div class="diff">${DIFF.map((x, i) => { const open = diffOpen(st, i); return `<button data-diff="${i}" class="${i === d ? 'on' : ''}${open ? '' : ' lock'}" style="--c:${x.color}">${open ? '' : '🔒'}${x.name}<small>${x.sub}</small></button>`; }).join('')}</div>
+  <div class="diff"${nv ? ' hidden' : ''}>${DIFF.map((x, i) => { const open = diffOpen(st, i); return `<button data-diff="${i}" class="${i === d ? 'on' : ''}${open ? '' : ' lock'}" style="--c:${x.color}">${open ? '' : '🔒'}${x.name}<small>${x.sub}</small></button>`; }).join('')}</div>
   <button class="start" id="b-go"><span>출동!</span><small>${stageLabel(st)} · ${DIFF[d].name}</small></button>`;
 }
 function catsHtml(): string {
@@ -2673,6 +2687,14 @@ function dexHtml(): string {
   return `<div class="ptitle">📖 몬스터 도감 <small>${Object.keys(dex).length} / ${DEX.length}종</small></div>
   <div class="dex">${DEX.map((d) => { const n = dex[d.id] ?? 0; return `<div class="dx${n ? '' : ' unk'}${d.boss ? ' boss' : ''}"><img src="${A(d.boss && BOSS_ART[d.id] ? `props/boss-${d.id}.webp` : `enemies/${d.id}.webp`)}" onerror="this.style.visibility='hidden'"><b>${n ? d.name : '???'}</b><span>${n ? `${n.toLocaleString()}마리` : '미발견'}</span></div>`; }).join('')}</div>`;
 }
+/** 지금 코인으로 살 수 있는 강화 하나 (진 직후 '강화하고 다시 도전' 버튼용): 버티기에 바로 도움 되는 순서로 */
+function cheapUp(): string | null {
+  for (const k of ['hp', 'power', 'speed', 'xp', 'magnet', 'luck']) {
+    const u = META_UP[k], lv = mu(k), cost = u.cost * (lv + 1);
+    if (lv < u.max && cost <= meta.coins) return k;
+  }
+  return null;
+}
 function resultHtml(): string {
   const r = lastRes!;
   if (r.st.id === 'daily') return dailyResultHtml(r);
@@ -2690,8 +2712,13 @@ function resultHtml(): string {
     <p>${clock(r.time)} · 잡은 쥐 ${r.kills} · 레벨 ${r.level} · 최고 콤보 ${r.combo}${r.nb ? ' · <b class="gold">최고 기록!</b>' : ''}</p>
     <p class="earn">🪙 생선 코인 +${r.earned}${r.first ? ' <small>(첫 탈환 보너스!)</small>' : ''}${r.dbl ? ' <small>(2배!)</small>' : ''}</p>
     ${onPortal && r.earned > 0 && !r.dbl ? `<button class="adx" data-act="dbl">📺 광고 보고 코인 2배 <b>+${r.earned}</b></button>` : ''}
+    ${win && r.first && r.st.id === 'entrance' ? '<p class="unlock">🔓 미션 · 도감 · 오늘의 도전 · 지도 · 난이도가 열렸어요!</p>' : ''}
     ${g ? `<div class="gift"><img src="${faceSrc(g.id)}"><div><b>🎉 새 친구 합류!</b><span>${g.name} (${g.rarity}) · ${g.skillName}</span></div></div>` : ''}
+    ${!win && !endless ? `<p class="near">${r.bossPct ? `👑 방의 주인 체력 ${r.bossPct}%만 남았어요!` : `⏱ 방의 주인까지 ${clock(r.left)} 남았어요!`}</p>` : ''}
+    ${!win && !endless && !anyClear(r.st.id) ? `<p class="goal">${`🎯 ${r.st.name}을 되찾으면 새 고양이 합류 + 코인 보너스!`}</p>` : ''}
+    ${win && next ? `<p class="goal">${`🎯 다음 방: ${nextSt.name} · 방의 주인 ${ENEMIES[nextSt.boss].name}`}${!anyClear(nextSt.id) ? ' · 되찾으면 새 고양이!' : ''}</p>` : ''}
     <p class="team">${r.team}</p>
+    ${!win && cheapUp() ? (() => { const k = cheapUp()!, u = META_UP[k]; return `<button class="upgo" data-act="upgo" data-k="${k}">${`${u.icon} ${u.name} 강화 (${u.desc}) 하고 바로 다시 도전`} <em>🪙${u.cost * (mu(k) + 1)}</em></button>`; })() : ''}
     <div class="row">${next ? `<button class="big" data-act="next">다음 방으로 ▶</button>` : `<button class="big" data-act="again">🔁 다시 도전</button>`}<button class="sub" data-act="ok">홈으로</button></div>
   </div></div>`;
 }
@@ -2821,13 +2848,24 @@ function onClick(e: MouseEvent): void {
     return;
   }
   if (act === 'again' || act === 'next') { lastRes = null; renderOver(); go(); return; }
+  if (act === 'upgo') {
+    const k = d.k ?? '', u = META_UP[k]; if (!u) return;
+    const lv = mu(k), cost = u.cost * (lv + 1);
+    if (lv >= u.max || meta.coins < cost) return;
+    meta.coins -= cost; meta.up[k] = lv + 1; saveMeta(); sound.play('levelup'); updateTop();
+    lastRes = null; renderOver(); go(); return;
+  }
 }
 
 void (async () => {
   cgLoading(true); cgFollowMute();
-  await Promise.all([loadArt(CATS.map((c) => c.id)), loadWorldArt()]);
+  // 첫 화면까지는 대장 고양이 그림만 기다린다. 전투 그림은 홈·이야기를 보는 동안 받는다
+  const lead0 = meta.lead && CAT_BY_ID[meta.lead] ? meta.lead : leader;
+  await loadArt([lead0]);
+  artReady = loadWorldArt().then(() => { artOK = true; });
+  loadCatKindsNow(CATS.map((c) => c.id), ['face']);
   cgLoading(false);
-  loadDeferredArt();
+  void artReady.then(() => loadDeferredArt());
   document.getElementById('load')?.remove();
   const q = new URLSearchParams(location.search).get('stage');
   if (meta.lead && CAT_BY_ID[meta.lead] && owned(meta.lead)) leader = meta.lead;

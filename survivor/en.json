@@ -418,5 +418,14 @@
  "그만하기 ({0})": "Give up ({0})",
  "(2배!)": "(x2!)",
  "📺 광고 보고 코인 2배": "📺 Watch ad: double coins",
- "🪙 생선 코인 +{0}{1}{2}": "🪙 Fish coins +{0}{1}{2}"
+ "🪙 생선 코인 +{0}{1}{2}": "🪙 Fish coins +{0}{1}{2}",
+ "고양이들이 출동 준비 중…": "The cats are getting ready…",
+ "🎁 처음 되찾으면 새 고양이 합류!": "🎁 First clear: a new cat joins!",
+ "🔓 미션 · 도감 · 오늘의 도전 · 지도 · 난이도가 열렸어요!": "🔓 Missions · Bestiary · Daily · Map · Difficulty unlocked!",
+ "👑 방의 주인 체력 {0}%만 남았어요!": "👑 The room boss had only {0}% HP left!",
+ "⏱ 방의 주인까지 {0} 남았어요!": "⏱ Only {0} until the room boss!",
+ "🎯 {0}을 되찾으면 새 고양이 합류 + 코인 보너스!": "🎯 Retake the {0} to get a new cat + bonus coins!",
+ "🎯 다음 방: {0} · 방의 주인 {1}": "🎯 Next room: {0} · Boss: {1}",
+ "· 되찾으면 새 고양이!": "· new cat on clear!",
+ "{0} {1} 강화 ({2}) 하고 바로 다시 도전": "{0} Upgrade {1} ({2}) and retry now"
 }
