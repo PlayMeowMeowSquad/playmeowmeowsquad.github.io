@@ -14,7 +14,7 @@ import { WEEKLY_SYNC, weeklyStage } from './data/challenge';
 import { today } from './meta/gacha';
 import { applySnap, clearSnap, loadSnap, snapBattle, type BattleSnap } from './resume';
 import { loadSave, writeSave, type SaveData } from './meta/save';
-import { chipAt, freeCanvasMemory, prewarmEnemies, render, setSpriteScale, type RewardView } from './render';
+import { chipAt, freeCanvasMemory, prewarmEnemies, render, resultNovice, setSpriteScale, type RewardView } from './render';
 import { ENEMIES } from './data/enemies';
 import { ART_V } from './art';
 import { powerSave } from './perf';
@@ -371,7 +371,7 @@ canvas.addEventListener('pointerdown', (e) => {
     for (const b of RESULT_BUTTONS) {
       if (!hit(b.rect, p.x, p.y)) continue;
       pressed = buttonKey(b.id);
-      if (b.id.type === 'stats') { g.showStats = !g.showStats; return; }
+      if (b.id.type === 'stats') { if (!resultNovice(g)) g.showStats = !g.showStats; return; }
       void leaveResult(g, b.id.type === 'lobby');
       return;
     }

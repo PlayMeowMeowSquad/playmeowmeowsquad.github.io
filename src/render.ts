@@ -3108,7 +3108,13 @@ function drawResultPlain(ctx: Ctx, game: Game, reward: RewardView | null, err: u
   ctx.fillText(`err: ${msg}`, W / 2, CONFIG.height - 24);
 }
 
+/** 처음 1~3단계 결과 화면은 간단하게: 보상·다음 버튼·내일 약속만 (정보가 많으면 첫 판에서 이탈이 커진다) */
+export function resultNovice(game: Game): boolean {
+  return !game.stage.weekly && !game.stage.endless && !game.stage.hard && game.stage.no > 0 && game.stage.no <= 3;
+}
+
 function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null): void {
+  const novice = resultNovice(game);
   ctx.fillStyle = 'rgba(25,12,25,0.72)';
   ctx.fillRect(0, 0, W, CONFIG.height);
   ctx.save();
@@ -3147,7 +3153,7 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
       if (tr) ctx.drawImage(tr, W / 2 + 120, 196, 64, 64);
       text(ctx, '역전승!', W / 2 + 152, 270, 16, '#ffd84d');
     }
-    if (ex.length) text(ctx, ex.join(' · '), W / 2, 372, 13, '#ffc27a');
+    if (ex.length && !novice) text(ctx, ex.join(' · '), W / 2, 372, 13, '#ffc27a');
   } else if (game.stage.weekly) {
     text(ctx, '아쉬워요!', W / 2, 268, 44, '#ffb3a8');
   } else if (game.stage.endless) {
@@ -3185,13 +3191,13 @@ function drawResult(ctx: Ctx, game: Game, t: number, reward: RewardView | null):
     if (reward.heroShards > 0) extra.push(`${CAT_BY_ID[HERO_ID].name} 조각 +${reward.heroShards}`);
     if (reward.items.length) extra.push(`장비 ${reward.items.length}개 획득!`);
     if (reward.discovered > 0) extra.push(`첫 발견 ${reward.discovered}종 🥫+${reward.discovered * 10}`);
-    text(ctx, extra.join(' · '), W / 2, 527, 13, '#ffe0ec');
+    if (!novice) text(ctx, extra.join(' · '), W / 2, 527, 13, '#ffe0ec');
     const bu = (reward as { bondUps?: [string, number][] }).bondUps;
-    text(ctx, bu?.length ? `💞 ${bu.map(([n, l]) => `${n} 친밀도 Lv.${l}`).join(' · ')}` : '💞 출전한 고양이들 친밀도 +8~18', W / 2, 546, 12, '#ff9ac0');
+    if (!novice) text(ctx, bu?.length ? `💞 ${bu.map(([n, l]) => `${n} 친밀도 Lv.${l}`).join(' · ')}` : '💞 출전한 고양이들 친밀도 +8~18', W / 2, 546, 12, '#ff9ac0');
   }
   // 고양이별 피해 통계 (기본은 접어 두고 '자세히 보기'로)
   const rows = game.squad.filter((m) => m.dealt > 0).sort((a, b) => b.dealt - a.dealt);
-  if (rows.length && !game.showStats) {
+  if (rows.length && !game.showStats && !novice) {
     const sb = RESULT_BUTTONS.find((b) => b.id.type === 'stats')!.rect;
     roundRect(ctx, sb.x, sb.y, sb.w, sb.h, 20); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
     text(ctx, `📊 고양이별 활약 보기 · MVP ${rows[0].def.name}`, sb.x + sb.w / 2, sb.y + sb.h / 2, 13, '#ffe98a');
