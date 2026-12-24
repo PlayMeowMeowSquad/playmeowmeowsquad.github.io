@@ -124,8 +124,11 @@
       .modal .adx { display: block; width: 100%; margin: 2px 0 8px; padding: 10px; border: 2px dashed #ffd24a; border-radius: 14px; background: rgba(255,210,74,.15); color: #7a4a00; font-family: inherit; font-size: 16px; cursor: pointer; }
       .modal .adx b { color: #c26a00; font-weight: normal; }
       .modal .adx[disabled] { opacity: .5; }
-      .story { position: absolute; inset: 0; z-index: 9; background: #120a18; display: flex; flex-direction: column; }
+      .story { position: absolute; inset: 0; z-index: 9; background: #120a18; display: flex; flex-direction: column; overflow: hidden; }
       .story img { flex: 1; min-height: 0; width: 100%; object-fit: contain; animation: up .3s ease-out; }
+      .story img.wide { object-fit: cover; }
+      .story .sbg { position: absolute; inset: -40px; background: center / cover no-repeat; filter: blur(22px) brightness(.55); }
+      .story img, .story p { position: relative; }
       .story p { margin: 0; background: #fff6ea; color: #3a2230; padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); font-size: 19px; line-height: 1.5; text-align: center; }
       .story p b { font-weight: normal; color: #c0541a; font-size: 22px; }
       .story p .goal { display: block; font-size: 15px; color: #6a5060; margin-top: 4px; }
