@@ -51,6 +51,10 @@ const worldGo = new Map<string, () => void>();
 export function loadCatArtNow(ids: string[]): void {
   for (const id of ids) for (const k of ['back', 'face', 'full'] as ArtKind[]) catGo.get(`${id}-${k}`)?.();
 }
+/** 고양이 그림 중 원하는 종류만 지금 받는다 (서바이버: 얼굴만 먼저, 뒷모습은 안 씀) */
+export function loadCatKindsNow(ids: string[], kinds: ArtKind[]): void {
+  for (const id of ids) for (const k of kinds) catGo.get(`${id}-${k}`)?.();
+}
 /** 이번 판 배경처럼 당장 필요한 미뤄 둔 그림을 지금 받는다 */
 export function loadWorldNow(ids: string[]): void {
   for (const id of ids) worldGo.get(id)?.();
