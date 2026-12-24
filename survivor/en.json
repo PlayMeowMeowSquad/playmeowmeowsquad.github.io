@@ -291,7 +291,6 @@
  "{0} 진화 ({1})": "{0} evolution ({1})",
  "🔥 ☠️ ❄️ ⚡ 속성": "🔥 ☠️ ❄️ ⚡ Elements",
  "최대": "MAX",
- "판이 끝나면 받는 코인으로 강해져요": "Get stronger with the coins you earn each run",
  "⬆️ 영구 강화": "⬆️ Upgrades",
  "앞 방을 되찾으면 열려요": "Unlocks after you retake the previous room",
  "♾️ 다락방까지 되찾으면 무한 모드가 열려요": "♾️ Retake the attic to unlock Endless Mode",
@@ -427,5 +426,9 @@
  "🎯 {0}을 되찾으면 새 고양이 합류 + 코인 보너스!": "🎯 Retake the {0} to get a new cat + bonus coins!",
  "🎯 다음 방: {0} · 방의 주인 {1}": "🎯 Next room: {0} · Boss: {1}",
  "· 되찾으면 새 고양이!": "· new cat on clear!",
- "{0} {1} 강화 ({2}) 하고 바로 다시 도전": "{0} Upgrade {1} ({2}) and retry now"
+ "{0} {1} 강화 ({2}) 하고 바로 다시 도전": "{0} Upgrade {1} ({2}) and retry now",
+ "🔥 적 +{0}% · 코인 +{1}%": "🔥 Enemies +{0}% · Coins +{1}%",
+ "판이 끝나면 받는 코인으로 강해져요 · 강해질수록 앞쪽 방 적도 세지고 코인을 더 줘요": "Get stronger with coins from each run · Early rooms get tougher too, and pay more coins",
+ "할퀴기": "Claw",
+ ": 대장은 바짝 붙은 적을 저절로 할퀴어 밀어내요": ": your leader automatically swipes and shoves back enemies up close"
 }

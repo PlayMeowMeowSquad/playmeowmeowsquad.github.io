@@ -225,6 +225,10 @@ const meta = loadMeta();
 const saveMeta = () => { try { store.setItem('nyang-surv-meta', JSON.stringify(meta)); } catch { /* 저장 불가 */ } };
 const mu = (k: string) => meta.up[k] ?? 0;
 
+/** 위험도: 영구 강화를 산 만큼 적도 세진다 (다 사고 나면 보통이 너무 쉬워지는 걸 막음). 대신 코인을 더 준다 */
+const TH = { hp: 0.7, atk: 0.7, n: 0.25, coin: 0.3 };
+/** 뒤쪽 방은 원래 강화가 있어야 깨는 난이도라 덜 건다 (현관이 가장 크고 다락방은 0) */
+const threat = (st: Stage = stage) => Math.min(1, (mu('power') + mu('hp') + mu('speed') + mu('xp')) / 20) * (st.id === 'endless' ? 0.6 : [1.3, 0.8, 0.6, 0.4, 0.2][st.diff] ?? 0);
 const P = {
   speed: () => S.playerSpeed * (1 + 0.1 * (pas.speed ?? 0) + 0.04 * mu('speed')) * (webT > 0 ? 0.5 : 1) * mod.spd,
   magnet: () => S.pickup * (1 + 0.35 * (pas.magnet ?? 0) + 0.12 * mu('magnet')),
@@ -528,6 +532,35 @@ function benchRun(ids: string[], lv: number, secs: number, mode: 'crowd' | 'boss
   const total = Object.values(benchDmg).reduce((a, b) => a + b, 0);
   return { per: { ...benchDmg }, total, mobs: mobSum / (secs * 60) };
 }
+/** 한 판 통째로 자동 플레이해 난이도를 잰다 (저장은 하지 않음). up: 영구 강화 0~1 */
+let simOn = false;
+function simRun(lead: string, si: number, diff: number, up: number, seed: number, picky = true): Record<string, unknown> {
+  const rnd = Math.random, snd = sound.play, keepUp = meta.up, keepCats = meta.cats, keepSel = [stageSel, diffSel, leader] as const, keepDex = JSON.stringify([meta.dex ?? {}, meta.dexTotal ?? 0]);
+  let z = (seed * 2654435761) >>> 0 || 1;
+  Math.random = () => { z ^= z << 13; z >>>= 0; z ^= z >>> 17; z ^= z << 5; z >>>= 0; return z / 4294967296; };
+  (sound as { play: (k: string) => void }).play = () => {};
+  simOn = true;
+  let lo = 1, lost = 0, l1 = 0; const per: number[] = [];
+  try {
+    meta.up = {}; for (const [k, u] of Object.entries(META_UP)) meta.up[k] = Math.round(u.max * up);
+    stageSel = si; diffSel = diff; start(lead); runDiff = diff;
+    const val = (c: Card) => (c.kind === 'new' ? (team.length < 4 ? 9 : 4) : c.kind === 'up' ? 6 + (team.find((p) => p.cat.id === c.id)?.lv ?? 0) * 0.3 : c.id === 'power' || c.id === 'haste' ? 7 : 5);
+    for (let i = 0; i < 60 * 1500 && !result; i++) {
+      const h0 = hp;
+      if (state === 'play') update(1 / 60);
+      else if (state === 'pick') { cardsAt = -1e9; let b = Math.floor(Math.random() * cards.length); if (picky) cards.forEach((c, k) => { if (val(c) > val(cards[b])) b = k; }); pickCard(b); }
+      else if (state === 'chest') { if (chest) chest.t = 9; closeChest(); } else break;
+      if (hp < h0) { lost += h0 - hp; const mi = Math.floor(t / 60); per[mi] = (per[mi] ?? 0) + (h0 - hp) / hpMax; }
+      lo = Math.min(lo, hp / hpMax); if (t <= 60) l1 = level;
+      if (sparks.length > 50) sparks = []; if (pops.length > 50) pops = [];
+    }
+  } finally {
+    Math.random = rnd; (sound as { play: (k: string) => void }).play = snd; simOn = false; state = 'lobby';
+    meta.up = keepUp; meta.cats = keepCats; [stageSel, diffSel, leader] = keepSel; [meta.dex, meta.dexTotal] = JSON.parse(keepDex);
+  }
+  return { r: result, t: Math.round(t), lo: Math.round(lo * 100), lost: Math.round((lost / hpMax) * 100), lv: level, l1, kills, rev: revives, per: per.map((x) => Math.round(x * 100)).join(',') };
+}
+if (new URLSearchParams(location.search).get('bench')) Object.assign(window, { __sim: simRun, __TH: TH });
 if (new URLSearchParams(location.search).get('bench')) (window as unknown as { __bench: typeof benchRun; __cats: string[] }).__bench = benchRun, (window as unknown as { __cats: string[] }).__cats = CATS.map((c) => c.id), (window as unknown as { __setBal: (b: Record<string, number>) => void }).__setBal = (b) => { BAL = b; };
 
 // ── 시작 ──
@@ -552,7 +585,7 @@ function start(id: string, st?: Stage): void {
   nextPath = isEndless() ? 300 : Math.round(stage.len * 0.5);
   dashT = 0; dashCd = 0; ult = 0; combo = 0; comboT = 0; comboBest = 0;
   for (const k of Object.keys(runStat)) delete runStat[k];
-  t = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0; terReset(); lastFire = null;
+  t = 0; clawCd = 0.4; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0; terReset(); lastFire = null;
   pas = {};
   hpMax = Math.round((S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp')) * mod.hpMax); hp = hpMax;
   rerolls = 2 + mu('luck'); banishes = 1 + mu('luck'); banMode = false; banned.clear(); revives = mu('revive'); adRev = false; runCoins = 0; chest = null;
@@ -599,9 +632,9 @@ function spawnMob(kind: EnemyKind, x: number, y: number, mul = 1): Mob {
   const def = ENEMIES[kind];
   // 뱀파이어 서바이버식: 일반 적 체력이 내 레벨을 따라온다 → 너무 세져도 긴장감 유지
   const lvK = def.boss ? 1 : 1 + Math.max(0, level - 1) * 0.015;
-  const h = def.hp * hpMul(tE()) * sk() * mul * mod.hp * lvK;
+  const h = def.hp * hpMul(tE()) * sk() * mul * mod.hp * lvK * (1 + TH.hp * threat());
   const m: Mob = {
-    uid: uid++, def, x, y, baseX: x, hp: h, maxHp: h, atk: def.atk * atkMul(tE()) * DIFF[runDiff].atk * stAtk(), atkTimer: 0, attacking: false,
+    uid: uid++, def, x, y, baseX: x, hp: h, maxHp: h, atk: def.atk * atkMul(tE()) * DIFF[runDiff].atk * stAtk() * (1 + TH.atk * threat()), atkTimer: 0, attacking: false,
     slowT: 0, slowAmt: 0, stunT: 0, hitFlash: 0, animT: Math.random() * 10, dead: false, deathT: 0,
     vx: 0, vy: 0, touch: 0, hitCd: new Map(),
   };
@@ -618,7 +651,7 @@ function spawner(dt: number): void {
   if (benchOn && benchMode === 'boss') return;
   const alive = mobs.length;
   rushT = Math.max(0, rushT - dt);
-  spawnAcc += Math.min(S.spawnMax, S.spawnBase + tE() * S.spawnGrow) * sk() * mod.spawn * (rushT > 0 ? 2.6 : 1) * dt;
+  spawnAcc += Math.min(S.spawnMax, S.spawnBase + tE() * S.spawnGrow) * sk() * mod.spawn * (1 + TH.n * threat()) * (rushT > 0 ? 2.6 : 1) * dt;
   const kinds = pool();
   while (spawnAcc >= 1) {
     spawnAcc -= 1;
@@ -1368,6 +1401,27 @@ function updatePals(dt: number): void {
       else p.cd = 0.15;
     }
   }
+  if (!benchOn) leaderClaw(dt);
+}
+/** 대장 기본 할퀴기: 어떤 대장이든 바짝 붙은 적을 앞발로 할퀴어 밀어낸다 (원거리 대장도 생선 주우러 들어갈 수 있게) */
+const CLAW = { every: 0.8, range: 92, dmg: 14, perLv: 0.12, knock: 26, arc: 1.25 };
+let clawCd = 0;
+if (new URLSearchParams(location.search).get('bench')) Object.assign(window, { __CLAW: CLAW });
+function leaderClaw(dt: number): void {
+  clawCd -= dt;
+  if (clawCd > 0) return;
+  const tg = nearest(px, py, CLAW.range);
+  if (!tg) { clawCd = 0.08; return; }
+  clawCd = CLAW.every * P.cd();
+  const a = Math.atan2(tg.y - py, tg.x - px), dmg = CLAW.dmg * (1 + CLAW.perLv * (level - 1));
+  for (const m of inRange(px, py, CLAW.range)) {
+    const da = Math.atan2(m.y - py, m.x - px) - a;
+    if (m !== tg && Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) > CLAW.arc) continue;
+    hurtMob(m, dmg, null, m.champ ? 6 : CLAW.knock);
+  }
+  team[0].swing = 1;
+  const img = getWorld('fx-claw');
+  if (img) pops.push({ img, name: '', x: px + Math.cos(a) * 46, y: py + Math.sin(a) * 46 - 12, t: 0, life: 0.24, size: 84, grow: 0.3 });
 }
 
 function updateShots(dt: number): void {
@@ -1842,6 +1896,7 @@ function finish(r: 'win' | 'lose'): void {
   if (result) return;
   result = r;
   state = 'over';
+  if (simOn) return;
   cgRunEnd();
   sound.play(r === 'win' ? 'win' : 'lose');
   sound.music(null);
@@ -1866,7 +1921,7 @@ function finish(r: 'win' | 'lose'): void {
   }
   meta.runs = (meta.runs ?? 0) + 1;
   addStats({ runs: 1, kills, chests: runStat.chests ?? 0, items: runStat.items ?? 0, bosses: runStat.bosses ?? 0, clears: r === 'win' && !isEndless() ? 1 : 0, combo: comboBest });
-  const earned = Math.round((kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 : 0)) * DIFF[runDiff].coin * mod.coin + dbonus);
+  const earned = Math.round((kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 : 0)) * DIFF[runDiff].coin * mod.coin * (1 + TH.coin * threat()) + dbonus);
   meta.coins += earned; saveMeta();
   if (isEndless() && nb) store.setItem('nyang-surv-best', JSON.stringify({ t: Math.round(t), k: kills }));
   lastRes = { r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level, gift, combo: comboBest, diff: runDiff, dscore, dbest, dnew,
@@ -2634,7 +2689,7 @@ function homeHtml(): string {
     <div class="ctag"><i style="background:${RARITY_COLOR[c.rarity]}">${c.rarity}</i><b>${c.name}</b> · ${c.skillName}</div>
   </div>
   <div class="diff"${nv ? ' hidden' : ''}>${DIFF.map((x, i) => { const open = diffOpen(st, i); return `<button data-diff="${i}" class="${i === d ? 'on' : ''}${open ? '' : ' lock'}" style="--c:${x.color}">${open ? '' : '🔒'}${x.name}<small>${x.sub}</small></button>`; }).join('')}</div>
-  <button class="start" id="b-go"><span>출동!</span><small>${stageLabel(st)} · ${DIFF[d].name}</small></button>`;
+  <button class="start" id="b-go"><span>출동!</span><small>${stageLabel(st)} · ${DIFF[d].name}${threat(st) >= 0.05 ? ` · ${`🔥 적 +${Math.round(threat(st) * TH.hp * 100)}% · 코인 +${Math.round(threat(st) * TH.coin * 100)}%`}` : ''}</small></button>`;
 }
 function catsHtml(): string {
   for (const k of CATS) { const im = new Image(); im.src = A(`front/${k.id}.webp`); }
@@ -2669,7 +2724,7 @@ function catDetail(id: string): string {
   </div>`;
 }
 function shopHtml(): string {
-  return `<div class="ptitle">⬆️ 영구 강화 <small>판이 끝나면 받는 코인으로 강해져요</small></div>
+  return `<div class="ptitle">⬆️ 영구 강화 <small>판이 끝나면 받는 코인으로 강해져요 · 강해질수록 앞쪽 방 적도 세지고 코인을 더 줘요</small></div>
   <div class="shop2">${Object.entries(META_UP).map(([k, u]) => { const lv = mu(k), cost = u.cost * (lv + 1), full = lv >= u.max; return `<div class="uc${full ? ' full' : ''}"><div class="ui">${u.icon}</div><div class="ut"><b>${u.name}</b><span>${u.desc}</span><div class="pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div><button data-up="${k}" class="${full ? 'full' : meta.coins < cost ? 'poor' : ''}" ${full ? 'disabled' : ''}>${full ? '최대' : `<img src="${A('icons/coin.webp')}">${cost}`}</button></div>`; }).join('')}</div>`;
 }
 function mapHtml(): string {
@@ -2755,6 +2810,7 @@ function dailyResultHtml(r: NonNullable<typeof lastRes>): string {
 }
 const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀아요</h2><div class="how">
   🕹️ <b>이동</b>: WASD·방향키, 휴대폰은 화면을 끌기. 공격은 저절로!<br>
+  🐱 <b>할퀴기</b>: 대장은 바짝 붙은 적을 저절로 할퀴어 밀어내요<br>
   ⚡ <b>대시</b>: Space·Shift 또는 오른쪽 아래 버튼. 잠깐 무적으로 휙!<br>
   🐾 <b>필살기</b>: 쥐를 잡아 게이지를 채우고 Q 또는 버튼 → 화면 전체 공격<br>
   🔥 <b>콤보</b>: 쉬지 않고 잡으면 50콤보마다 보너스 경험치·코인<br>
