@@ -2,6 +2,8 @@
 // 사방에서 몰려오는 쥐 떼를 버티며 레벨업 카드로 고양이를 모으고 스킬을 키운다. 15분 버티면 승리.
 import { loadArt, loadWorldArt, loadDeferredArt, getArt, getWorld, drawFaceArtCircle, ART_V } from '../src/art';
 import { sound } from '../src/audio';
+import { store } from '../src/store';
+import { onPortal, cgGameplay, cgLoading, cgFollowMute, cgAd, cgRunEnd, cgBetweenRuns } from './cg';
 import { CATS, CAT_BY_ID, RARITY_COLOR, type CatDef } from '../src/data/cats';
 import { ENEMIES, type EnemyDef, type EnemyKind } from '../src/data/enemies';
 import type { WeaponKind } from '../src/data/weapons';
@@ -184,7 +186,9 @@ const mod = { ...MOD0 };
 let nextChamp = 50, stopT = 0, lastStop = 0, flashT = 0, nextQuest = 55, nextPath = Infinity, pathMode = false, synKeys = '';
 let quest: { kind: 'kill' | 'nohit' | 'combo'; goal: number; base: number; life: number; max: number } | null = null;
 const isDaily = () => stage.id === 'daily';
-let state: 'lobby' | 'play' | 'pick' | 'pause' | 'over' | 'chest' = 'lobby';
+let state: 'lobby' | 'play' | 'pick' | 'pause' | 'over' | 'chest' | 'revive' = 'lobby';
+/** 광고 보고 부활: 판마다 한 번 (포털에서만) */
+let adRev = false, reviveAt = 0, reviving = false;
 let t = 0, kills = 0, level = 1, xp = 0, uid = 1;
 let px = 0, py = 0, hp = 100, hpMax = 100, face = 1, hurtT = 0, walkT = 0, moving = false;
 let team: Pal[] = [];
@@ -216,9 +220,9 @@ const META_UP: Record<string, { name: string; icon: string; desc: string; max: n
 };
 type Prog = { key: string; s: Record<string, number>; got: string[] };
 type Meta = { coins: number; up: Record<string, number>; st: Record<string, number>; seen?: boolean; cats?: string[]; dex?: Record<string, number>; dexTotal?: number; day?: Prog; week?: Prog; daily?: { key: string; best: number; n: number }; lead?: string; diff?: number; runs?: number };
-function loadMeta(): Meta { try { const m = JSON.parse(localStorage.getItem('nyang-surv-meta') ?? '') as Meta; if (m && typeof m.coins === 'number') return { ...m, up: m.up ?? {}, st: m.st ?? {} }; } catch { /* 처음 */ } return { coins: 0, up: {}, st: {} }; }
+function loadMeta(): Meta { try { const m = JSON.parse(store.getItem('nyang-surv-meta') ?? '') as Meta; if (m && typeof m.coins === 'number') return { ...m, up: m.up ?? {}, st: m.st ?? {} }; } catch { /* 처음 */ } return { coins: 0, up: {}, st: {} }; }
 const meta = loadMeta();
-const saveMeta = () => { try { localStorage.setItem('nyang-surv-meta', JSON.stringify(meta)); } catch { /* 저장 불가 */ } };
+const saveMeta = () => { try { store.setItem('nyang-surv-meta', JSON.stringify(meta)); } catch { /* 저장 불가 */ } };
 const mu = (k: string) => meta.up[k] ?? 0;
 
 const P = {
@@ -273,6 +277,8 @@ window.addEventListener('keydown', (e) => {
   if (state === 'pick' && e.key.toLowerCase() === 'r') reroll();
   if (state === 'pick' && e.key.toLowerCase() === 'x' && banishes > 0) banMode = !banMode;
   if (state === 'chest' && (e.key === ' ' || e.key === 'Enter')) closeChest();
+  if (state === 'revive' && e.key === 'Enter') void adRevive();
+  if (state === 'revive' && e.key === 'Escape') giveUp();
   if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && (state === 'play' || state === 'pause')) state = state === 'play' ? 'pause' : 'play';
   if (state === 'play' && (e.key === ' ' || e.key === 'Shift')) { e.preventDefault(); doDash(); }
   if (state === 'play' && ['q', 'e'].includes(e.key.toLowerCase())) doUlt();
@@ -292,6 +298,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (state === 'chest') { closeChest(); return; }
   if (state === 'pause') { state = 'play'; return; }
+  if (state === 'revive') { const r = reviveRects(); if (inRect(r.yes, p.x, p.y)) void adRevive(); else if (inRect(r.no, p.x, p.y)) giveUp(); return; }
   if (state !== 'play') return;
   if (p.x > VW - 56 && p.y < 56) { state = 'pause'; return; }
   const ab = actBtns();
@@ -342,6 +349,12 @@ type TerKind = 'slow' | 'fast' | 'nip' | 'nest';
 interface TBox { x: number; y: number; w: number; h: number }
 interface TPatch { k: TerKind; x: number; y: number; rx: number; ry: number; seed: number }
 const TG = 340;
+/** 지형 그림 (public/art/world/surv/ter-*.webp). 그림이 없거나 못 불러온 지형은 맵에 나오지 않는다 */
+const TER_ART: Record<TerKind | 'box', string> = { box: 'ter-box', slow: 'ter-puddle', fast: 'ter-slick', nip: 'ter-catnip', nest: 'ter-trash' };
+/** 실제로 넣은 지형 그림 (그림을 받으면 여기에 이름을 더한다. 없는 파일은 아예 부르지 않는다: 404 오류 방지) */
+const TER_HAVE = new Set<string>([]);
+for (const f of Object.values(TER_ART)) if (TER_HAVE.has(f)) sImg(`surv/${f}`);
+const terArt = (k: TerKind | 'box') => (TER_HAVE.has(TER_ART[k]) ? surv(TER_ART[k]) : null);
 const TER: Record<TerKind | 'box', { name: string; icon: string; desc: string }> = {
   box: { name: '상자', icon: '📦', desc: '적과 적의 총알을 막아요. 돌진하던 보스가 부딪히면 기절!' },
   slow: { name: '물웅덩이', icon: '💧', desc: '안에서는 모두 느려져요. 적을 끌어들여요' },
@@ -370,7 +383,8 @@ function terCell(gx: number, gy: number): { boxes: TBox[]; patches: TPatch[] } {
   const cx = gx * TG, cy = gy * TG;
   if (Math.hypot(cx + TG / 2, cy + TG / 2) < 430) return c; // 시작 자리는 비워 둔다
   const b = TER_BIAS[stage.id] ?? {};
-  const pBox = 0.19 + (b.box ?? 0), pSlow = 0.08 + (b.slow ?? 0), pFast = 0.05 + (b.fast ?? 0), pNip = 0.045 + (b.nip ?? 0), pNest = 0.025 + Math.min(4, stage.diff) * 0.01 + (b.nest ?? 0);
+  const on = (k: TerKind | 'box') => (terArt(k) ? 1 : 0);
+  const pBox = (0.19 + (b.box ?? 0)) * on('box'), pSlow = (0.08 + (b.slow ?? 0)) * on('slow'), pFast = (0.05 + (b.fast ?? 0)) * on('fast'), pNip = (0.045 + (b.nip ?? 0)) * on('nip'), pNest = (0.025 + Math.min(4, stage.diff) * 0.01 + (b.nest ?? 0)) * on('nest');
   let r = h(1);
   const M = 62;
   if (r < pBox) {
@@ -459,62 +473,23 @@ function terMobs(dt: number): void {
 function drawPatches(cx: number, cy: number, now: number): void {
   for (let gx = Math.floor(cx / TG) - 1; gx <= Math.floor((cx + VW) / TG) + 1; gx++) for (let gy = Math.floor(cy / TG) - 1; gy <= Math.floor((cy + VH) / TG) + 1; gy++) {
     for (const p of terCell(gx, gy).patches) {
-      ctx.save();
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
-      if (p.k === 'slow') {
-        ctx.fillStyle = 'rgba(80,165,235,0.5)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3; ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.ellipse(p.x - p.rx * 0.3, p.y - p.ry * 0.35, p.rx * 0.3, p.ry * 0.16, -0.2, 0, Math.PI * 2); ctx.fill();
-        const w = (now * 0.5 + p.seed) % 1;
-        ctx.globalAlpha = 1 - w; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(p.x + p.rx * 0.2, p.y + p.ry * 0.15, p.rx * 0.5 * w, p.ry * 0.5 * w, 0, 0, Math.PI * 2); ctx.stroke();
-      } else if (p.k === 'fast') {
-        ctx.fillStyle = 'rgba(205,238,255,0.42)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2.5; ctx.setLineDash([10, 7]); ctx.stroke(); ctx.setLineDash([]);
-        ctx.clip();
-        ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 6;
-        const off = ((now * 90 + p.seed * 7) % 60);
-        for (let i = -4; i <= 4; i++) { const x0 = p.x + i * 60 + off - p.rx; ctx.beginPath(); ctx.moveTo(x0, p.y + p.ry); ctx.lineTo(x0 + p.ry * 1.2, p.y - p.ry); ctx.stroke(); }
-      } else if (p.k === 'nip') {
-        ctx.fillStyle = 'rgba(105,185,75,0.5)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(60,130,45,0.7)'; ctx.lineWidth = 3; ctx.stroke();
-        ctx.clip();
-        for (let i = 0; i < 14; i++) {
-          const a = hash(p.seed + i, i * 3.1) * Math.PI * 2, d = Math.sqrt(hash(i, p.seed)) * 0.85;
-          const lx = p.x + Math.cos(a) * p.rx * d, ly = p.y + Math.sin(a) * p.ry * d, sw = Math.sin(now * 2 + i) * 0.25;
-          ctx.save(); ctx.translate(lx, ly); ctx.rotate(a + sw);
-          ctx.fillStyle = i % 2 ? '#4f9a35' : '#7fcf55'; ctx.beginPath(); ctx.ellipse(0, -7, 4, 9, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.rotate(1.1); ctx.beginPath(); ctx.ellipse(0, -6, 3.5, 7, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        }
-      } else {
-        ctx.fillStyle = 'rgba(70,45,75,0.55)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(150,90,170,0.7)'; ctx.lineWidth = 3; ctx.setLineDash([4, 6]); ctx.stroke(); ctx.setLineDash([]);
-        ctx.clip();
-        for (let i = 0; i < 10; i++) {
-          const a = hash(p.seed + i * 2, i) * Math.PI * 2, d = Math.sqrt(hash(i * 5, p.seed)) * 0.8;
-          const lx = p.x + Math.cos(a) * p.rx * d, ly = p.y + Math.sin(a) * p.ry * d;
-          ctx.fillStyle = ['#8a7a6a', '#6b5d72', '#a08560', '#5d6b5a'][i % 4];
-          ctx.beginPath(); ctx.ellipse(lx, ly, 6 + (i % 3) * 3, 4 + (i % 2) * 3, a, 0, Math.PI * 2); ctx.fill();
-        }
-        // 날파리
-        ctx.fillStyle = 'rgba(30,20,30,0.8)';
-        for (let i = 0; i < 3; i++) { const a = now * (2 + i) + p.seed + i * 2; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * p.rx * 0.5, p.y - 10 + Math.sin(a * 1.3) * p.ry * 0.4, 2, 0, Math.PI * 2); ctx.fill(); }
-      }
-      ctx.restore();
+      const im = terArt(p.k);
+      if (!im) continue;
+      // 그림은 바닥에 깔린 모양 그대로: 가로 2rx × 세로 2ry 에 맞춰 늘인다 (캣닢만 살랑살랑)
+      const sw = p.k === 'nip' ? 1 + Math.sin(now * 2 + p.seed) * 0.02 : 1;
+      const w = p.rx * 2.3, h = p.ry * 2.3 * sw;
+      ctx.drawImage(im, p.x - w / 2, p.y - h / 2 - (h - p.ry * 2.3) / 2, w, h);
     }
   }
 }
 function drawBoxes(cx: number, cy: number): void {
+  const im = terArt('box');
+  if (!im) return;
   for (let gx = Math.floor(cx / TG) - 1; gx <= Math.floor((cx + VW) / TG) + 1; gx++) for (let gy = Math.floor(cy / TG) - 1; gy <= Math.floor((cy + VH) / TG) + 1; gy++) {
     for (const b of terCell(gx, gy).boxes) {
-      const fr = Math.min(14, b.h * 0.25);
-      ctx.fillStyle = 'rgba(40,20,10,0.25)'; ctx.fillRect(b.x + 5, b.y + 8, b.w, b.h);
-      ctx.fillStyle = '#a8733f'; ctx.fillRect(b.x, b.y + b.h - fr, b.w, fr);
-      ctx.fillStyle = '#cf9a5e'; ctx.fillRect(b.x, b.y, b.w, b.h - fr);
-      ctx.fillStyle = 'rgba(245,225,175,0.85)'; ctx.fillRect(b.x + b.w / 2 - 6, b.y, 12, b.h - fr);
-      ctx.strokeStyle = '#94653a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(b.x + 3, b.y + (b.h - fr) / 2); ctx.lineTo(b.x + b.w - 3, b.y + (b.h - fr) / 2); ctx.stroke();
-      ctx.strokeStyle = '#6e4826'; ctx.lineWidth = 2; ctx.strokeRect(b.x, b.y, b.w, b.h);
+      // 부딪히는 칸(b)은 상자 바닥면. 그림은 위로 조금 솟게 (앞에서 내려다본 모습)
+      const h = b.h * 1.35;
+      ctx.drawImage(im, b.x - 3, b.y + b.h - h + 4, b.w + 6, h);
     }
   }
 }
@@ -568,7 +543,7 @@ function start(id: string, st?: Stage): void {
   t = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0; terReset(); lastFire = null;
   pas = {};
   hpMax = Math.round((S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp')) * mod.hpMax); hp = hpMax;
-  rerolls = 2 + mu('luck'); banishes = 1 + mu('luck'); banMode = false; banned.clear(); revives = mu('revive'); runCoins = 0; chest = null;
+  rerolls = 2 + mu('luck'); banishes = 1 + mu('luck'); banMode = false; banned.clear(); revives = mu('revive'); adRev = false; runCoins = 0; chest = null;
   team = [newPal(CAT_BY_ID[id])];
   // 시험용: ?auto=1&team=a,b,c 로 동료를 미리 데려간다
   if (AUTO) for (const k of (new URLSearchParams(location.search).get('team') ?? '').split(',')) if (CAT_BY_ID[k] && k !== id) { const np = newPal(CAT_BY_ID[k]); np.lv = 5; team.push(np); }
@@ -975,7 +950,7 @@ function updateMobs(dt: number): void {
 }
 
 function hurtPlayer(d: number): void {
-  if (shieldT > 0 || dashT > 0) return;
+  if (state !== 'play' || shieldT > 0 || dashT > 0) return;
   if (teamKind('guard')) d *= 0.88;
   dmgLog[dmgSrc] = (dmgLog[dmgSrc] ?? 0) + d;
   if (combo >= 20) floats.push({ x: px, y: py - 70, text: `콤보 끊김 (${combo})`, t: 0, color: '#ff8a8a', size: 14 });
@@ -994,8 +969,39 @@ function hurtPlayer(d: number): void {
       pop('fx-heal', 0, -30, 140, 1.2, 0.3, true);
       return;
     }
-    hp = 0; finish('lose');
+    hp = 0;
+    if (onPortal && !adRev && !AUTO) { state = 'revive'; reviveAt = performance.now(); stick = null; sound.play('lose'); return; }
+    finish('lose');
   }
+}
+function reviveRects(): { yes: { x: number; y: number; w: number; h: number }; no: { x: number; y: number; w: number; h: number } } {
+  const w = 240;
+  return { yes: { x: VW / 2 - w / 2, y: VH / 2 + 4, w, h: 54 }, no: { x: VW / 2 - w / 2, y: VH / 2 + 72, w, h: 40 } };
+}
+async function adRevive(): Promise<void> {
+  if (state !== 'revive' || reviving) return;
+  reviving = true; sound.play('click');
+  const ok = await cgAd('rewarded');
+  reviving = false;
+  if (state !== 'revive') return;
+  if (!ok) { giveUp(); return; }
+  adRev = true; hp = hpMax * 0.5; shieldT = 3; state = 'play';
+  fishBomb();
+  banner = { text: '💖 다시 일어났어요!', t: 2.4 };
+  pop('fx-heal', 0, -30, 140, 1.2, 0.3, true);
+}
+function giveUp(): void { if (state !== 'revive' || reviving) return; finish('lose'); }
+function drawRevive(now: number): void {
+  ctx.fillStyle = 'rgba(20,6,20,0.7)'; ctx.fillRect(0, 0, VW, VH);
+  const left = Math.max(0, 10 - (performance.now() - reviveAt) / 1000);
+  txt('😿 쓰러졌어요…', VW / 2, VH / 2 - 70, 32, '#fff');
+  txt('한 번 더 일어날까요?', VW / 2, VH / 2 - 32, 18, '#ffd24a');
+  const r = reviveRects(), k = 1 + Math.sin(now * 6) * 0.03;
+  ctx.save(); ctx.translate(VW / 2, r.yes.y + r.yes.h / 2); ctx.scale(k, k);
+  rr(-r.yes.w / 2, -r.yes.h / 2, r.yes.w, r.yes.h, 16); ctx.fillStyle = '#ff9f2e'; ctx.fill();
+  txt(reviving ? '…' : '📺 광고 보고 부활', 0, 0, 20, '#fff'); ctx.restore();
+  rr(r.no.x, r.no.y, r.no.w, r.no.h, 14); ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fill();
+  txt(`그만하기 (${Math.ceil(left)})`, VW / 2, r.no.y + r.no.h / 2, 16, '#ddd');
 }
 
 // ── 고양이 스킬 ──
@@ -1824,9 +1830,10 @@ function finish(r: 'win' | 'lose'): void {
   if (result) return;
   result = r;
   state = 'over';
+  cgRunEnd();
   sound.play(r === 'win' ? 'win' : 'lose');
   sound.music(null);
-  const best = JSON.parse(localStorage.getItem('nyang-surv-best') ?? '{"t":0,"k":0}') as { t: number; k: number };
+  const best = JSON.parse(store.getItem('nyang-surv-best') ?? '{"t":0,"k":0}') as { t: number; k: number };
   const nb = t > best.t;
   let stars = 0, first = false, bonus = 0, gift = '';
   const crit = [r === 'win', hp / hpMax >= 0.5, kills >= goalKills(stage)];
@@ -1849,7 +1856,7 @@ function finish(r: 'win' | 'lose'): void {
   addStats({ runs: 1, kills, chests: runStat.chests ?? 0, items: runStat.items ?? 0, bosses: runStat.bosses ?? 0, clears: r === 'win' && !isEndless() ? 1 : 0, combo: comboBest });
   const earned = Math.round((kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 : 0)) * DIFF[runDiff].coin * mod.coin + dbonus);
   meta.coins += earned; saveMeta();
-  if (isEndless() && nb) localStorage.setItem('nyang-surv-best', JSON.stringify({ t: Math.round(t), k: kills }));
+  if (isEndless() && nb) store.setItem('nyang-surv-best', JSON.stringify({ t: Math.round(t), k: kills }));
   lastRes = { r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level, gift, combo: comboBest, diff: runDiff, dscore, dbest, dnew };
   const ending = r === 'win' && first && stage.id === 'attic';
   if (r === 'win' && !isEndless()) { const i = allStages().indexOf(stage); if (i >= 0 && i + 1 < allStages().length) stageSel = i + 1; }
@@ -2272,6 +2279,7 @@ function drawHud(now: number): void {
   if (state === 'pause') { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, VW, VH); txt('일시정지', VW / 2, VH / 2 - 20, 34, '#fff'); txt('화면을 누르면 계속해요', VW / 2, VH / 2 + 24, 16, '#ddd'); }
   if (state === 'pick') drawCards(now);
   if (state === 'chest') drawChest(now);
+  if (state === 'revive') drawRevive(now);
 }
 
 function drawCards(_now: number): void {
@@ -2372,6 +2380,8 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000 || 0);
   last = now;
+  cgGameplay(state === 'play' || state === 'pick' || state === 'chest');
+  if (state === 'revive' && !reviving && performance.now() - reviveAt > 10000) giveUp();
   if (state === 'lobby') return;
   flashT = Math.max(0, flashT - dt);
   if (state === 'play') { if (stopT > 0) stopT -= dt; else for (let i = 0; i < speedMul; i++) { if (state === 'play') update(dt); } }
@@ -2406,7 +2416,7 @@ const ENDING = [
 const BOSS_ART: Record<string, string> = { roachgen: 'roachgen', ratking: 'ratking', spiderqueen: 'spiderqueen', toadking: 'toadking', crowboss: 'crowboss', ratemperor: 'ratemperor' };
 let stageSel = 0;
 let page = 'home';
-let lastRes: null | { r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number; gift: string; combo: number; diff: number; dscore: number; dbest: number; dnew: boolean } = null;
+let lastRes: null | { r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number; gift: string; combo: number; diff: number; dscore: number; dbest: number; dnew: boolean; dbl?: boolean } = null;
 const anyClear = (id: string) => [0, 1, 2].some((d) => (meta.st[stKey(id, d)] ?? 0) > 0);
 const unlocked = (i: number) => i === 0 || anyClear(STAGES[i - 1].id);
 const allStages = () => (anyClear('attic') ? [...STAGES, ENDLESS] : STAGES);
@@ -2433,7 +2443,8 @@ function playStory(pages: { img: string; text: string }[], done: () => void): vo
   show();
   lobby.appendChild(el);
 }
-function go(): void {
+function go(): void { void cgBetweenRuns(meta.runs ?? 0).then(goNow); }
+function goNow(): void {
   const st = allStages()[stageSel];
   if (!st) return;
   sound.play('click');
@@ -2574,7 +2585,7 @@ function homeHtml(): string {
   const st = list[stageSel], c = CAT_BY_ID[leader], end = st.id === 'endless';
   const d = diffSel;
   const stars = meta.st[stKey(st.id, d)] ?? 0;
-  const best = JSON.parse(localStorage.getItem('nyang-surv-best') ?? '{"t":0}') as { t: number };
+  const best = JSON.parse(store.getItem('nyang-surv-best') ?? '{"t":0}') as { t: number };
   return `
   <div class="side l">
     <button data-page="missions"><img src="${A('icons/ui-daily.webp')}"><span>미션</span>${claimable() ? `<i class="dot">${claimable()}</i>` : ''}</button>
@@ -2677,7 +2688,8 @@ function resultHtml(): string {
     ${endless ? '' : `<div class="stars">${[0, 1, 2].map((i) => `<span class="${win && r.crit[i] ? 'on' : ''}">★</span>`).join('')}</div>
     <ul class="crit">${labels.map((l, i) => `<li class="${r.crit[i] ? 'ok' : ''}">${r.crit[i] ? '✅' : '⬜'} ${l}</li>`).join('')}</ul>`}
     <p>${clock(r.time)} · 잡은 쥐 ${r.kills} · 레벨 ${r.level} · 최고 콤보 ${r.combo}${r.nb ? ' · <b class="gold">최고 기록!</b>' : ''}</p>
-    <p class="earn">🪙 생선 코인 +${r.earned}${r.first ? ' <small>(첫 탈환 보너스!)</small>' : ''}</p>
+    <p class="earn">🪙 생선 코인 +${r.earned}${r.first ? ' <small>(첫 탈환 보너스!)</small>' : ''}${r.dbl ? ' <small>(2배!)</small>' : ''}</p>
+    ${onPortal && r.earned > 0 && !r.dbl ? `<button class="adx" data-act="dbl">📺 광고 보고 코인 2배 <b>+${r.earned}</b></button>` : ''}
     ${g ? `<div class="gift"><img src="${faceSrc(g.id)}"><div><b>🎉 새 친구 합류!</b><span>${g.name} (${g.rarity}) · ${g.skillName}</span></div></div>` : ''}
     <p class="team">${r.team}</p>
     <div class="row">${next ? `<button class="big" data-act="next">다음 방으로 ▶</button>` : `<button class="big" data-act="again">🔁 다시 도전</button>`}<button class="sub" data-act="ok">홈으로</button></div>
@@ -2716,7 +2728,7 @@ const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀�
   🌶️ <b>속성 아이템</b>: 20초 동안 모든 공격에 속성!<br>
   🔗 <b>시너지</b>: 같은 스킬 종류 2~3마리, 같은 속성 2마리면 추가 효과<br>
   ❗ <b>빨간 줄·원</b>: 보스·정예가 곧 돌진하거나 내리찍어요! 대시로 피해요<br>
-  🧱 <b>지형</b>: 📦상자는 적을 막고, 💧웅덩이는 느려지고, ✨반질 바닥은 빨라져요. 🌿캣닢 밭은 고양이 편, 🗑️쓰레기 더미는 적 편! 돌진하는 보스를 상자에 부딪히게 해 봐요<br>
+  ${TER_HAVE.size ? `🧱 <b>지형</b>: 📦상자는 적을 막고, 💧웅덩이는 느려지고, ✨반질 바닥은 빨라져요. 🌿캣닢 밭은 고양이 편, 🗑️쓰레기 더미는 적 편! 돌진하는 보스를 상자에 부딪히게 해 봐요<br>` : ''}
   🎯 <b>돌발 미션</b>: 성공하면 보물 상자 · 판 중간 🛤️ 갈림길에서 길을 골라요<br>
   📅 <b>오늘의 도전</b>: 매일 바뀌는 규칙·고양이로 최고 점수에 도전<br>
   👑 <b>방의 주인</b>: 시간을 버티면 등장, 쓰러뜨리면 탈환. ⭐ 별 3개 · 어려움 난이도에 도전!
@@ -2730,8 +2742,8 @@ function onClick(e: MouseEvent): void {
   if (t.id === 'h-lang') {
     // 언어 바꾸기: 저장하고 새로 고친다 (본 게임과 같은 저장 칸)
     const l = __ko ? 'en' : 'ko';
-    try { localStorage.setItem('catwar.lang', l); } catch { /* noop */ }
-    const u = new URL(location.href); u.searchParams.delete('lang'); location.replace(u.toString());
+    try { store.setItem('catwar.lang', l); } catch { /* noop */ }
+    const u = new URL(location.href); u.searchParams.delete('lang'); if (onPortal) u.searchParams.set('lang', l); location.replace(u.toString());
     return;
   }
   if (t.id === 'h-snd') {
@@ -2798,11 +2810,23 @@ function onClick(e: MouseEvent): void {
   if (act === 'story') { playStory(anyClear('attic') ? [...PROLOGUE_FULL, ...ENDING] : PROLOGUE_FULL, () => {}); return; }
   if (act === 'help') { $('#h-over').innerHTML = HELP; return; }
   if (act === 'ok') { lastRes = null; renderOver(); setPage(page); return; }
+  if (act === 'dbl') {
+    const r0 = lastRes; if (!r0 || r0.dbl) return;
+    t.setAttribute('disabled', '');
+    void cgAd('rewarded').then((ok) => {
+      if (lastRes !== r0 || r0.dbl) return;
+      if (!ok) { t.removeAttribute('disabled'); return; }
+      r0.dbl = true; meta.coins += r0.earned; r0.earned *= 2; saveMeta(); sound.play('gacha'); renderOver(); updateTop();
+    });
+    return;
+  }
   if (act === 'again' || act === 'next') { lastRes = null; renderOver(); go(); return; }
 }
 
 void (async () => {
+  cgLoading(true); cgFollowMute();
   await Promise.all([loadArt(CATS.map((c) => c.id)), loadWorldArt()]);
+  cgLoading(false);
   loadDeferredArt();
   document.getElementById('load')?.remove();
   const q = new URLSearchParams(location.search).get('stage');
@@ -2822,4 +2846,6 @@ void (async () => {
   item: (k: Elem) => elemItem(k),
   cat: (id: string) => { team.push(newPal(CAT_BY_ID[id])); },
   ult: () => { ult = ULT_NEED; },
+  die: () => { shieldT = 0; dashT = 0; hurtPlayer(1e9); },
+  get state() { return state; },
 };

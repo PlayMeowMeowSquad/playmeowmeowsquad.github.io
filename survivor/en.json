@@ -278,7 +278,7 @@
  "15분 생존": "15-min survival",
  "출동!": "Go!",
  "⏱ {0}분": "⏱ {0} min",
- "냥냥 서바이버": "Meow Survivors",
+ "냥냥 서바이버": "Meow Meow Survivors",
  "도움말": "Help",
  "이야기": "Story",
  "도전": "Daily",
@@ -411,5 +411,12 @@
  "틈틈이 음표를 날리다가, 세 번째마다 양 세기 자장가로 화면의 적을 2초 재운다. 자는 적을 처음 때리면 피해 +50%.": "Throws music notes, and every third time sings a sheep-counting lullaby that puts on-screen enemies to sleep for 2s. The first hit on a sleeping enemy deals +50%.",
  "음표를 날려 적을 꿰뚫는다. 함께 있으면 모든 고양이 공격력 +8%.": "Fires piercing music notes. While on the team, all cats deal +8% damage.",
  "사료알을 던지고, 밥그릇을 두드려 다른 고양이의 다음 공격을 30% 앞당긴다.": "Throws kibble and bangs the bowl so other cats attack 30% sooner.",
- "갈기를 휘둘러 공격한다. 적을 쓰러뜨릴수록 갈기가 자라 공격력이 오른다. (최대 +90%)": "Attacks with its mane. Every kill grows the mane and raises damage (up to +90%)."
+ "갈기를 휘둘러 공격한다. 적을 쓰러뜨릴수록 갈기가 자라 공격력이 오른다. (최대 +90%)": "Attacks with its mane. Every kill grows the mane and raises damage (up to +90%).",
+ "💖 다시 일어났어요!": "💖 Back on your paws!",
+ "한 번 더 일어날까요?": "Get back up one more time?",
+ "📺 광고 보고 부활": "📺 Watch ad to revive",
+ "그만하기 ({0})": "Give up ({0})",
+ "(2배!)": "(x2!)",
+ "📺 광고 보고 코인 2배": "📺 Watch ad: double coins",
+ "🪙 생선 코인 +{0}{1}{2}": "🪙 Fish coins +{0}{1}{2}"
 }
