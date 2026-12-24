@@ -352,7 +352,7 @@ const TG = 340;
 /** 지형 그림 (public/art/world/surv/ter-*.webp). 그림이 없거나 못 불러온 지형은 맵에 나오지 않는다 */
 const TER_ART: Record<TerKind | 'box', string> = { box: 'ter-box', slow: 'ter-puddle', fast: 'ter-slick', nip: 'ter-catnip', nest: 'ter-trash' };
 /** 실제로 넣은 지형 그림 (그림을 받으면 여기에 이름을 더한다. 없는 파일은 아예 부르지 않는다: 404 오류 방지) */
-const TER_HAVE = new Set<string>([]);
+const TER_HAVE = new Set<string>(['ter-box', 'ter-puddle', 'ter-slick', 'ter-catnip', 'ter-trash']);
 for (const f of Object.values(TER_ART)) if (TER_HAVE.has(f)) sImg(`surv/${f}`);
 const terArt = (k: TerKind | 'box') => (TER_HAVE.has(TER_ART[k]) ? surv(TER_ART[k]) : null);
 const TER: Record<TerKind | 'box', { name: string; icon: string; desc: string }> = {
@@ -475,10 +475,13 @@ function drawPatches(cx: number, cy: number, now: number): void {
     for (const p of terCell(gx, gy).patches) {
       const im = terArt(p.k);
       if (!im) continue;
-      // 그림은 바닥에 깔린 모양 그대로: 가로 2rx × 세로 2ry 에 맞춰 늘인다 (캣닢만 살랑살랑)
-      const sw = p.k === 'nip' ? 1 + Math.sin(now * 2 + p.seed) * 0.02 : 1;
-      const w = p.rx * 2.3, h = p.ry * 2.3 * sw;
-      ctx.drawImage(im, p.x - w / 2, p.y - h / 2 - (h - p.ry * 2.3) / 2, w, h);
+      // 그림 비율은 그대로 두고 가로를 영역 폭에 맞춘다. 아래쪽을 영역 아래 끝에 맞춰 세운다 (캣닢만 살랑살랑)
+      const sw = p.k === 'nip' ? 1 + Math.sin(now * 2 + p.seed) * 0.025 : 1;
+      const w = p.rx * 2.3, h = w * (im.naturalHeight / im.naturalWidth);
+      const bottom = p.y + Math.min(h / 2, p.ry * 1.1);
+      ctx.save(); ctx.translate(p.x, bottom); ctx.scale(1, sw);
+      ctx.drawImage(im, -w / 2, -h, w, h);
+      ctx.restore();
     }
   }
 }
@@ -488,8 +491,8 @@ function drawBoxes(cx: number, cy: number): void {
   for (let gx = Math.floor(cx / TG) - 1; gx <= Math.floor((cx + VW) / TG) + 1; gx++) for (let gy = Math.floor(cy / TG) - 1; gy <= Math.floor((cy + VH) / TG) + 1; gy++) {
     for (const b of terCell(gx, gy).boxes) {
       // 부딪히는 칸(b)은 상자 바닥면. 그림은 위로 조금 솟게 (앞에서 내려다본 모습)
-      const h = b.h * 1.35;
-      ctx.drawImage(im, b.x - 3, b.y + b.h - h + 4, b.w + 6, h);
+      const w = b.w + 10, h = w * (im.naturalHeight / im.naturalWidth);
+      ctx.drawImage(im, b.x - 5, b.y + b.h + 6 - h, w, h);
     }
   }
 }
@@ -2440,12 +2443,17 @@ function defaultStage(): number {
   return i < 0 ? allStages().length - 1 : i;
 }
 
+/** 가로판(…w.jpg)이 있는 이야기 그림 */
+const STORY_WIDE = new Set(['story/3']);
 function playStory(pages: { img: string; text: string }[], done: () => void): void {
   let i = 0;
   const el = document.createElement('div');
   el.className = 'story';
   const show = () => {
-    el.innerHTML = `<img src="${A(`${pages[i].img}.jpg`)}"><p>${pages[i].text}<small>${i < pages.length - 1 ? `${i + 1}/${pages.length} · 눌러서 계속 ▶` : '눌러서 시작 ▶'}</small></p><button class="skip">건너뛰기 ⏭</button>`;
+    // 가로 화면(PC)에서는 가로판 그림이 있으면 그걸, 없으면 같은 그림을 흐리게 깔아 양옆 빈 곳을 채운다
+    const img = pages[i].img, land = innerWidth > innerHeight * 1.15, wide = land && STORY_WIDE.has(img);
+    const src = A(`${img}${wide ? 'w' : ''}.jpg`);
+    el.innerHTML = `${land && !wide ? `<div class="sbg" style="background-image:url(${src})"></div>` : ''}<img src="${src}"${wide ? ' class="wide"' : ''}><p>${pages[i].text}<small>${i < pages.length - 1 ? `${i + 1}/${pages.length} · 눌러서 계속 ▶` : '눌러서 시작 ▶'}</small></p><button class="skip">건너뛰기 ⏭</button>`;
   };
   el.onclick = (e) => {
     if ((e.target as HTMLElement).classList.contains('skip')) i = pages.length; else i++;
@@ -2886,4 +2894,5 @@ void (async () => {
   ult: () => { ult = ULT_NEED; },
   die: () => { shieldT = 0; dashT = 0; hurtPlayer(1e9); },
   get state() { return state; },
+  tp: (x: number, y: number) => { px = x; py = y; },
 };
