@@ -31,6 +31,7 @@ function adsensePlugin(portal: boolean, survivor = false): Plugin {
     }],
     closeBundle() {
       if (portal) fs.rmSync(path.resolve(outDir, 'ads.txt'), { force: true });
+      if (portal) fs.rmSync(path.resolve(outDir, 'og-survivor.jpg'), { force: true }); // 자체 사이트 링크 표지
       // 서바이버 CrazyGames 빌드: survivor.html 을 index.html 로 (포털은 index.html 로 시작), 본 게임 소개 페이지는 뺀다
       if (survivor) {
         fs.renameSync(path.resolve(outDir, 'survivor.html'), path.resolve(outDir, 'index.html'));
