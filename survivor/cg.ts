@@ -72,6 +72,12 @@ export function cgAd(type: 'rewarded' | 'midgame'): Promise<boolean> {
   });
 }
 
+/** 신나는 순간(방 탈환·생존 성공)을 포털에 알린다 */
+export function cgHappy(): void {
+  if (!onPortal) return;
+  void ready.then((s) => { try { (s?.game as { happytime?(): void } | undefined)?.happytime?.(); } catch { /* noop */ } });
+}
+
 /** 판이 끝날 때마다 */
 export function cgRunEnd(): void { runsSinceAd++; }
 

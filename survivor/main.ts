@@ -3,7 +3,7 @@
 import { loadArt, loadWorldArt, loadDeferredArt, loadCatKindsNow, getArt, getWorld, drawFaceArtCircle, ART_V } from '../src/art';
 import { sound } from '../src/audio';
 import { store } from '../src/store';
-import { onPortal, cgGameplay, cgLoading, cgFollowMute, cgAd, cgRunEnd, cgBetweenRuns } from './cg';
+import { onPortal, cgGameplay, cgLoading, cgFollowMute, cgAd, cgRunEnd, cgBetweenRuns, cgHappy } from './cg';
 import { CATS, CAT_BY_ID, RARITY_COLOR, type CatDef } from '../src/data/cats';
 import { ENEMIES, type EnemyDef, type EnemyKind } from '../src/data/enemies';
 import type { WeaponKind } from '../src/data/weapons';
@@ -62,6 +62,11 @@ const EVO: Record<Arche, { pas: string; name: string; desc: string }> = {
 };
 const AR = (c: CatDef): Arche => (c.weapon.fx === 'claws' ? 'strike' : ARCHE[c.weapon.kind]);
 const evoReady = (p: Pal) => !p.evo && p.lv >= S.maxLv && (pas[EVO[AR(p.cat)].pas] ?? 0) > 0;
+/** 진화한 스킬만의 소리와 그림 */
+const EVO_SND: Record<Arche, string> = { proj: 'throw', orbit: 'shield', pulse: 'thud', field: 'splash', beam: 'laser', chain: 'zap', lob: 'thud', boom: 'wheel', cone: 'splash', summon: 'meow-hi', strike: 'scratch' };
+const EVO_ALT: Record<Arche, string> = { proj: 'fx-flash', orbit: 'fx-whirl', pulse: 'fx-quake', field: 'fx-poison', beam: 'fx-laser', chain: 'fx-zap', lob: 'fx-meteor', boom: 'fx-wheel', cone: 'fx-splash', summon: 'fx-cub', strike: 'fx-claw' };
+const evoArt = (ar: Arche) => newArt(`evo-${ar}`, EVO_ALT[ar]);
+const evoSrc = (ar: Arche) => A(NEW_ART.has(`evo-${ar}`) ? `surv/evo-${ar}.webp` : `fx/${EVO_ALT[ar].slice(3)}.webp`);
 const skillName = (p: Pal) => (p.evo ? `${EVO[AR(p.cat)].name} ` : '') + p.cat.skillName;
 /** 속성: 스킬 트리(Lv.5)나 속성 아이템으로 붙는다 */
 type Elem = 'fire' | 'poison' | 'ice' | 'zap';
@@ -120,7 +125,7 @@ const isEndless = () => stage.id === 'endless';
 const tE = () => (isEndless() ? t * 1.5 : t + stage.diff * 25);
 /** 10분 생존 후반: 3분부터 적의 공격이 가파르게 아파진다 (서 있으면 반드시 진다) */
 const LATE = { from: 180, per: 500, hp: 600, heatAtk: 0.04, cc: 1 };
-const late = (k: number) => (isEndless() ? Math.max(0, t - LATE.from) / k : 0);
+const late = (k: number) => (isEndless() ? Math.max(0, t - LATE.from) / k + (overT ? (t - S.winAt) / 120 : 0) : 0);
 /** 스테이지 난이도 배율: 첫 방은 쉽게, 뒤로 갈수록 세게 */
 const sk = () => (isEndless() ? 1 : 1 + stage.diff * 0.11) * DIFF[runDiff].k;
 /** 뒤 방일수록 적이 더 아프고 빠르다 */
@@ -152,7 +157,7 @@ const FX_IMG: Record<string, string> = {
 const fxImg = (c: CatDef) => getWorld(`fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`);
 
 // ── 상태 ──
-interface Mob extends Enemy { burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; ccT?: number; ccN?: number; dotAcc?: number; final?: boolean; patT?: number; tele?: { a: number; t: number }; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number>; fearT?: number; weakT?: number; markT?: number; shredT?: number; zzz?: boolean; bubT?: number; bubD?: number; bubBy?: Pal }
+interface Mob extends Enemy { clean?: boolean; dotBy?: string; burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; ccT?: number; ccN?: number; dotAcc?: number; final?: boolean; patT?: number; tele?: { a: number; t: number }; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number>; fearT?: number; weakT?: number; markT?: number; shredT?: number; zzz?: boolean; bubT?: number; bubD?: number; bubBy?: Pal }
 interface Hazard { x: number; y: number; r: number; t: number; delay: number; dmg?: number }
 interface EShot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; img: string; size: number; web?: boolean; rot: number }
 interface Lane { x: number; y: number; a: number; w: number; t: number }
@@ -189,7 +194,13 @@ const mod = { ...MOD0 };
 let nextChamp = 50, stopT = 0, lastStop = 0, flashT = 0, nextQuest = 55, nextPath = Infinity, pathMode = false, synKeys = '';
 let quest: { kind: 'kill' | 'nohit' | 'combo'; goal: number; base: number; life: number; max: number } | null = null;
 const isDaily = () => stage.id === 'daily';
-let state: 'lobby' | 'play' | 'pick' | 'pause' | 'over' | 'chest' | 'revive' = 'lobby';
+let state: 'lobby' | 'play' | 'pick' | 'pause' | 'over' | 'chest' | 'revive' | 'more' = 'lobby';
+/** 10분을 버틴 뒤 계속하는 연장전 */
+let overT = false, quitRun = false, overTimer = 0;
+/** 고양이별로 준 피해 (결과 화면 막대). by 없이 들어가는 피해(할퀴기·화상)는 creditId 로 주인을 알려 준다 */
+let dealt: Record<string, number> = {}, creditId = '';
+/** 보스를 잡는 순간 느려지는 연출 (남은 실제 시간) */
+let slowMo = 0, evoSnd = 0, critSnd = 0, earlyN = 0;
 /** 광고 보고 부활: 판마다 한 번 (포털에서만) */
 let adRev = false, reviveAt = 0, reviving = false;
 let t = 0, kills = 0, level = 1, xp = 0, uid = 1;
@@ -222,7 +233,7 @@ const META_UP: Record<string, { name: string; icon: string; desc: string; max: n
   revive: { name: '아홉 목숨', icon: '💖', desc: '쓰러지면 한 번 다시 일어나요', max: 1, cost: 250 },
 };
 type Prog = { key: string; s: Record<string, number>; got: string[] };
-type Meta = { coins: number; up: Record<string, number>; st: Record<string, number>; seen?: boolean; cats?: string[]; dex?: Record<string, number>; dexTotal?: number; day?: Prog; week?: Prog; daily?: { key: string; best: number; n: number }; lead?: string; diff?: number; runs?: number; train?: Record<string, number>; snack?: Record<string, boolean> };
+type Meta = { coins: number; up: Record<string, number>; st: Record<string, number>; seen?: boolean; cats?: string[]; dex?: Record<string, number>; dexTotal?: number; day?: Prog; week?: Prog; daily?: { key: string; best: number; n: number }; lead?: string; diff?: number; runs?: number; train?: Record<string, number>; snack?: Record<string, boolean>; life?: Record<string, number>; ach?: Record<string, number>; evo?: Record<string, number> };
 function loadMeta(): Meta { try { const m = JSON.parse(store.getItem('nyang-surv-meta') ?? '') as Meta; if (m && typeof m.coins === 'number') return { ...m, up: m.up ?? {}, st: m.st ?? {} }; } catch { /* 처음 */ } return { coins: 0, up: {}, st: {} }; }
 const meta = loadMeta();
 const saveMeta = () => { try { store.setItem('nyang-surv-meta', JSON.stringify(meta)); } catch { /* 저장 불가 */ } };
@@ -244,6 +255,8 @@ const TH = { hp: 0.7, atk: 0.7, n: 0.25, coin: 0.3 };
 const threat = (st: Stage = stage) => Math.min(1, (mu('power') + mu('hp') + mu('speed') + mu('xp')) / 20) * (st.id === 'endless' ? 0.6 : [1.3, 0.8, 0.6, 0.4, 0.2][st.diff] ?? 0);
 /** 압박: 적이 내 곁에 못 오는 시간이 길어지면 차오르고(적이 단단하고 빨라짐), 맞거나 체력이 낮으면 바로 풀린다 */
 const HEAT = { on: 1, up: 1 / 14, hurt: 0.2, hp: 1.6, spd: 0.4, n: 0.3, near: 120, cap: 6 };
+/** 방 장치 켜기 · 초반 쥐 떼가 나오는 마지막 방(뒤쪽 방은 이미 빡빡해서 뺀다). 시험 때 바꿔 볼 수 있다 (ot=1: 시뮬레이션도 연장전까지) */
+const NEWB = { gim: 1, early: 2, ot: 0 };
 let heat = 0, calmT = 0;
 /** 압박이 찰수록 적이 덜 밀려난다 (밀쳐내기만으로 아무도 못 다가오는 걸 막는다) */
 const heavy = () => 1 / (1 + 0.4 * heat);
@@ -284,7 +297,8 @@ const P = {
   regen: () => 0.6 * (pas.regen ?? 0),
 };
 function teamKind(k: string): boolean { for (const p of team) if (p.cat.weapon.kind === k) return true; return false; }
-const xpNeed = (lv: number) => Math.round(3 + lv * 3.4 + Math.pow(lv, 2.05));
+/** 첫 카드 두 장은 빨리 나오게 */
+const xpNeed = (lv: number) => (lv === 1 ? 4 : lv === 2 ? 10 : Math.round(3 + lv * 3.4 + Math.pow(lv, 2.05)));
 
 // ── 서바이버 전용 그림 (public/art/world/surv, front-b) ──
 const SIMG = new Map<string, HTMLImageElement>();
@@ -329,7 +343,7 @@ window.addEventListener('keydown', (e) => {
   if (state === 'chest' && (e.key === ' ' || e.key === 'Enter')) closeChest();
   if (state === 'revive' && e.key === 'Enter') void adRevive();
   if (state === 'revive' && e.key === 'Escape') giveUp();
-  if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && (state === 'play' || state === 'pause')) state = state === 'play' ? 'pause' : 'play';
+  if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { if (state === 'play') { pauseGame(); return; } if (state === 'pause') { resumeGame(); return; } }
   if (state === 'play' && (e.key === ' ' || e.key === 'Shift')) { e.preventDefault(); doDash(); }
   if (state === 'play' && ['q', 'e'].includes(e.key.toLowerCase())) doUlt();
 });
@@ -347,10 +361,9 @@ canvas.addEventListener('pointerdown', (e) => {
     const i = cardAt(p.x, p.y); if (i >= 0) pickCard(i); return;
   }
   if (state === 'chest') { closeChest(); return; }
-  if (state === 'pause') { state = 'play'; return; }
   if (state === 'revive') { const r = reviveRects(); if (inRect(r.yes, p.x, p.y)) void adRevive(); else if (inRect(r.no, p.x, p.y)) giveUp(); return; }
   if (state !== 'play') return;
-  if (p.x > VW - 56 && p.y < 56) { state = 'pause'; return; }
+  if (p.x > VW - 56 && p.y < 56) { pauseGame(); return; }
   const ab = actBtns();
   if (Math.hypot(p.x - ab.dash.x, p.y - ab.dash.y) < ab.dash.r + 6) { doDash(); return; }
   if (Math.hypot(p.x - ab.ult.x, p.y - ab.ult.y) < ab.ult.r + 6) { doUlt(); return; }
@@ -360,7 +373,7 @@ canvas.addEventListener('pointermove', (e) => { if (stick && stick.id === e.poin
 const endStick = (e: PointerEvent) => { if (stick && stick.id === e.pointerId) stick = null; };
 canvas.addEventListener('pointerup', endStick);
 canvas.addEventListener('pointercancel', endStick);
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') state = 'pause'; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
 function moveDir(): { x: number; y: number } {
   if (simOn && t >= simStill) return { x: 0, y: 0 };
@@ -381,6 +394,7 @@ function moveDir(): { x: number; y: number } {
       const qx = Math.max(b.x, Math.min(px, b.x + b.w)), qy = Math.max(b.y, Math.min(py, b.y + b.h)), dx = px - qx, dy = py - qy, d = Math.hypot(dx, dy) || 1;
       if (d < 60) { ax += (dx / d) * 3; ay += (dy / d) * 3; }
     }
+    if (!LAZY) for (const g of gims) { if (g.k === 'dark') { ax -= ((px - g.x) / (Math.hypot(px - g.x, py - g.y) || 1)) * 2; ay -= ((py - g.y) / (Math.hypot(px - g.x, py - g.y) || 1)) * 2; continue; } const dx = px - g.x, dy = py - g.y, d = Math.hypot(dx, dy) || 1; if (g.k !== 'wave' && d < 100) { ax += (dx / d) * 7; ay += (dy / d) * 7; } }
     if (!LAZY && terAt(px, py) === 'slow') ay += 2;
     let g: Gem | null = null, gd = 1e9;
     for (const o of gems) { const d = Math.hypot(o.x - px, o.y - py); if (d < gd) { gd = d; g = o; } }
@@ -548,6 +562,152 @@ function drawBoxes(cx: number, cy: number): void {
   }
 }
 
+// ── 방마다 다른 규칙: 거실 로봇청소기 · 부엌 불판 · 욕실 파도 · 정원 회오리 · 다락방 정전 ──
+type GimKind = 'vac' | 'burn' | 'wave' | 'wind' | 'dark';
+interface Gim { k: GimKind; x: number; y: number; a: number; t: number; life: number; cd: number; hit: Set<number>; seed: number }
+const GIM: Record<GimKind, { name: string; icon: string; desc: string }> = {
+  vac: { name: '로봇청소기', icon: '🤖', desc: '빨간 길을 피해요! 쥐도 치이고, 보석을 모아 줘요' },
+  burn: { name: '뜨거운 불판', icon: '🔥', desc: '달아오른 불판에서 나와요. 쥐를 끌어들이면 구워져요' },
+  wave: { name: '목욕물 파도', icon: '🌊', desc: '파도가 모두를 한쪽으로 밀어요. 쥐 떼 쪽으로 밀리지 않게!' },
+  wind: { name: '꽃잎 회오리', icon: '🌪️', desc: '돌아다니는 회오리를 피해요. 쥐는 날아가요' },
+  dark: { name: '정전', icon: '🌑', desc: '고양이 등불을 주우면 불이 켜지고 쥐들이 깜짝 놀라요' },
+};
+const ROOM_GIM: Record<string, GimKind> = { living: 'vac', kitchen: 'burn', bathroom: 'wave', garden: 'wind', attic: 'dark' };
+/** 새로 받은 그림 이름 (evo-*, gim-*). 받기 전에는 비슷한 그림으로 대신한다. 없는 파일은 부르지 않는다 */
+const NEW_ART = new Set<string>([]);
+const newArt = (n: string, alt: string) => (NEW_ART.has(n) ? surv(n) : getWorld(alt));
+let gims: Gim[] = [], nextGim = 40, lastGim = '', gimRoom = '';
+const gimSeen = new Set<string>();
+const vacSp = 340;
+function spawnGim(k: GimKind): void {
+  const R = Math.hypot(VW, VH) / 2, g = (x: number, y: number, a: number, t: number, life: number): void => { gims.push({ k, x, y, a, t, life, cd: 0, hit: new Set(), seed: Math.random() * 10 }); };
+  if (k === 'vac') {
+    const n = t > 240 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, ox = i ? (Math.random() - 0.5) * 260 : 0, oy = i ? (Math.random() - 0.5) * 260 : 0;
+      g(px + ox - Math.cos(a) * (R + 80), py + oy - Math.sin(a) * (R + 80), a, -1.6, (2 * R + 160) / vacSp);
+      lanes.push({ x: px + ox, y: py + oy, a, w: 92, t: 0 });
+    }
+    sound.play('vacuum');
+  } else if (k === 'burn') {
+    const at: { x: number; y: number }[] = [], n = 5 + Math.floor(t / 120);
+    for (let i = 0; i < 60 && at.length < n; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * R * 0.8, x = px + Math.cos(a) * d, y = py + Math.sin(a) * d; if (at.every((o) => Math.hypot(o.x - x, o.y - y) > 150)) at.push({ x, y }); }
+    for (const o of at) g(o.x, o.y, 0, -1.6, 4);
+    sound.play('wheel');
+  } else if (k === 'wave') {
+    const d = Math.random() < 0.5 ? 1 : -1;
+    g(px - d * (VW / 2 + 130), py, d, -1.4, (VW + 420) / 320);
+    sound.play('splash');
+  } else if (k === 'wind') {
+    const n = 2 + Math.floor(t / 200);
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2; g(px + Math.cos(a) * 330, py + Math.sin(a) * 330, a, -0.8, 11); }
+    sound.play('throw');
+  } else {
+    const a = Math.random() * Math.PI * 2;
+    g(px + Math.cos(a) * 230, py + Math.sin(a) * 230, 0, 0, 12);
+    sound.play('discover');
+  }
+  banner = gimSeen.has(k) ? { text: `${GIM[k].icon} ${GIM[k].name}!`, t: 1.8 } : { text: `${GIM[k].icon} ${GIM[k].name}: ${GIM[k].desc}`, t: 3.6 };
+  gimSeen.add(k);
+}
+function gimHurt(k: number): void { dmgSrc = 'gim'; hurtPlayer(hpMax * k); dmgSrc = 'melee'; }
+function tickGim(dt: number): void {
+  if (benchOn || !NEWB.gim) return;
+  if (t >= nextGim && clearT <= 0) {
+    nextGim = t + 24 + Math.random() * 10;
+    const list = (Object.keys(GIM) as GimKind[]).filter((x) => x !== lastGim);
+    const k = isEndless() ? list[Math.floor(Math.random() * list.length)] : ROOM_GIM[gimRoom];
+    // 보스전에 어두워지면 예고가 안 보여서 불공평하다
+    if (k && !(k === 'dark' && mobs.some((m) => m.boss && !m.dead))) { lastGim = k; spawnGim(k); }
+  }
+  const pw = 45 + tE() * 0.7;
+  for (const g of gims) {
+    g.t += dt; g.cd -= dt;
+    if (g.t < 0) continue;
+    if (g.k === 'vac') {
+      g.x += Math.cos(g.a) * vacSp * dt; g.y += Math.sin(g.a) * vacSp * dt;
+      for (const m of mobs) if (!m.dead && !g.hit.has(m.uid) && Math.hypot(m.x - g.x, m.y - g.y) < 46 + m.def.size * 0.4) { g.hit.add(m.uid); hurtMob(m, pw * 1.6, null, 46, g.x, g.y); }
+      for (const o of gems) if (o.kind === 'xp' && !o.pull && Math.hypot(o.x - g.x, o.y - g.y) < 70) o.pull = true;
+      if (g.cd <= 0 && Math.hypot(px - g.x, py - g.y) < 50) { g.cd = 1; gimHurt(0.12); }
+    } else if (g.k === 'burn') {
+      if (g.cd <= 0) {
+        g.cd = 0.5;
+        for (const m of inRange(g.x, g.y, 62)) hurtMob(m, pw * 0.5, null, 0, px, py, '#ffa24a');
+        if (((px - g.x) / 60) ** 2 + ((py - g.y) / 40) ** 2 < 1) gimHurt(0.05);
+      }
+    } else if (g.k === 'wave') {
+      g.x += g.a * 320 * dt;
+      const inW = (x: number) => { const d = (g.x - x) * g.a; return d > -20 && d < 110; };
+      for (const m of mobs) if (!m.dead && !m.boss && inW(m.x)) { m.x += g.a * 230 * dt; if (!g.hit.has(m.uid)) { g.hit.add(m.uid); hurtMob(m, pw * 0.7, null, 0); m.slowT = Math.max(m.slowT, 1.2); m.slowAmt = Math.max(m.slowAmt, 0.3); } }
+      if (dashT <= 0 && inW(px)) px += g.a * 230 * dt;
+    } else if (g.k === 'wind') {
+      const a = Math.atan2(py - g.y, px - g.x) + Math.sin(g.t * 1.3 + g.seed) * 1.4;
+      g.x += Math.cos(a) * 95 * dt; g.y += Math.sin(a) * 95 * dt;
+      for (const m of mobs) { if (m.dead || m.boss) continue; const dx = g.x - m.x, dy = g.y - m.y, d = Math.hypot(dx, dy); if (d < 120 && d > 8) { const k = Math.min(d, 90 * dt); m.x += (dx / d) * k; m.y += (dy / d) * k; } }
+      if (g.cd <= 0) {
+        g.cd = 0.7;
+        for (const m of inRange(g.x, g.y, 46)) hurtMob(m, pw * 0.7, null, 60, g.x, g.y);
+        if (Math.hypot(px - g.x, py - g.y) < 42) { const b = Math.atan2(py - g.y, px - g.x); px += Math.cos(b) * 46; py += Math.sin(b) * 46; gimHurt(0.07); }
+      }
+    } else if (Math.hypot(px - g.x, py - g.y) < 46) {
+      // 등불을 주웠다: 불이 켜지고 화면의 쥐가 깜짝 놀라 멈춘다
+      g.life = 0; flashT = 0.25; sound.play('gacha');
+      for (const m of mobs) if (!m.boss && onScreen(m)) stun(m, 1.6, false, true);
+      floats.push({ x: px, y: py - 90, text: '💡 불이 켜졌어요!', t: 0, color: '#ffe14a', size: 20 });
+      pop('fx-reward', 0, -30, 150, 0.7, 0.4, true);
+    }
+  }
+  gims = gims.filter((g) => g.t < g.life);
+}
+/** 바닥에 깔리는 것: 불판 */
+function drawGimFloor(now: number): void {
+  for (const g of gims) if (g.k === 'burn') {
+    const hot = g.t >= 0, own = NEW_ART.has('gim-burner');
+    const im = own ? surv(hot ? 'gim-burner-on' : 'gim-burner') : getWorld('fx-warn');
+    ctx.globalAlpha = hot ? Math.min(1, (g.life - g.t) * 3) : 0.55 + 0.4 * Math.sin(now * 14);
+    if (im) { const w = 132, h = (w * im.naturalHeight) / im.naturalWidth; ctx.drawImage(im, g.x - w / 2, g.y + 34 - h, w, h); }
+    const fl = hot && !own ? getWorld('fx-heat') : null;
+    if (fl) { const w = 104 * (1 + 0.05 * Math.sin(now * 17 + g.seed)), h = ((w * fl.naturalHeight) / fl.naturalWidth) * (1.1 + 0.14 * Math.sin(now * 11 + g.seed)); ctx.drawImage(fl, g.x - w / 2, g.y + 18 - h, w, h); }
+    ctx.globalAlpha = 1;
+  }
+}
+/** 서 있는 것: 청소기·회오리 (고양이·적과 앞뒤를 맞춘다) */
+function gimActors(now: number): { y: number; f: () => void }[] {
+  return gims.filter((g) => (g.k === 'vac' && g.t >= 0) || g.k === 'wind').map((g) => ({ y: g.y, f: () => {
+    const vac = g.k === 'vac', im = vac ? getWorld('vacuum') : newArt('gim-tornado', 'fx-gust');
+    if (!im) return;
+    const w = vac ? 104 : 112, h = (w * im.naturalHeight) / im.naturalWidth;
+    ctx.save(); ctx.translate(g.x, g.y + 24);
+    ctx.globalAlpha = vac ? 1 : g.t < 0 ? 0.4 : Math.min(1, (g.life - g.t) * 2);
+    if (vac) ctx.rotate(Math.sin(now * 20) * 0.04); else ctx.transform(1 + 0.08 * Math.sin(now * 12), 0, 0.12 * Math.sin(now * 6 + g.seed), 1, 0, 0);
+    ctx.drawImage(im, -w / 2, -h, w, h);
+    ctx.restore();
+  } }));
+}
+/** 파도: 물보라 그림을 줄지어 세운다 */
+function drawWave(cy: number, now: number): void {
+  for (const g of gims) if (g.k === 'wave' && g.t >= 0) {
+    const own = NEW_ART.has('gim-wave'), im = own ? surv('gim-wave') : getWorld('fx-splash');
+    const lg = ctx.createLinearGradient(g.x - g.a * 130, 0, g.x, 0); lg.addColorStop(0, 'rgba(110,195,255,0)'); lg.addColorStop(1, 'rgba(110,195,255,0.6)');
+    ctx.fillStyle = lg; ctx.fillRect(Math.min(g.x, g.x - g.a * 130), cy, 130, VH);
+    if (im) for (let y = Math.floor(cy / 74) * 74 - 74; y < cy + VH + 120; y += 74) {
+      const w = 118, h = (w * im.naturalHeight) / im.naturalWidth, x = g.x + Math.sin(now * 7 + y) * 9;
+      ctx.save(); ctx.translate(x, y); if (own && g.a < 0) ctx.scale(-1, 1); if (!own) ctx.rotate(y); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
+    }
+  }
+}
+/** 정전: 내 주위만 보인다. 등불은 어둠 위에서 빛난다 */
+function drawDark(cx: number, cy: number, now: number): void {
+  const g = gims.find((x) => x.k === 'dark'); if (!g) return;
+  const k = Math.min(1, g.t * 2, (g.life - g.t) * 2);
+  const rg = ctx.createRadialGradient(VW / 2, VH / 2, 90, VW / 2, VH / 2, 300); rg.addColorStop(0, 'rgba(10,6,30,0)'); rg.addColorStop(1, `rgba(10,6,30,${0.84 * k})`);
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, VW, VH);
+  const x = Math.max(34, Math.min(VW - 34, g.x - cx)), y = Math.max(130, Math.min(VH - 60, g.y - cy)), im = newArt('gim-lamp', 'decor-lamp');
+  const gl = ctx.createRadialGradient(x, y, 4, x, y, 74 + 8 * Math.sin(now * 5)); gl.addColorStop(0, 'rgba(255,226,120,0.85)'); gl.addColorStop(1, 'rgba(255,226,120,0)');
+  ctx.fillStyle = gl; ctx.fillRect(x - 90, y - 90, 180, 180);
+  if (im) { const w = 44, h = (w * im.naturalHeight) / im.naturalWidth; ctx.drawImage(im, x - w / 2, y - h / 2, w, h); }
+}
+
 // ── 밸런스 시뮬레이션 (?bench=1): 화면 없이 게임 루프를 그대로 빠르게 돌려 고양이별 피해를 잰다 ──
 let simStill = Infinity, simOn = false, benchOn = false, benchMode: 'crowd' | 'boss' = 'crowd';
 let benchDmg: Record<string, number> = {};
@@ -591,7 +751,7 @@ function simRun(lead: string, si: number, diff: number, up: number, seed: number
     meta.up = {}; for (const [k, u] of Object.entries(META_UP)) meta.up[k] = Math.round(u.max * up);
     stageSel = si; diffSel = diff; start(lead); runDiff = diff; simStill = o.still ?? Infinity; mod.xp *= o.xp ?? 1;
     const val = (c: Card) => (c.kind === 'tree' ? (o.el && c.id.endsWith(`|${o.el}`) ? 9 : 5) : c.kind === 'new' ? (o.want ? (o.want.includes(c.id) ? 20 : 0) : team.length < 4 ? 9 : 4) : c.kind === 'up' ? 6 + (team.find((p) => p.cat.id === c.id)?.lv ?? 0) * 0.3 : c.id === 'power' || c.id === 'haste' ? 7 : 5);
-    for (let i = 0; i < 60 * 1500 && !result && t < stage.len + 150; i++) {
+    for (let i = 0; i < 60 * 1500 && !result && t < stage.len + (NEWB.ot ? 1500 : 150); i++) {
       const h0 = hp;
       if (o.ult && ult >= ULT_NEED && state === 'play') doUlt();
       if (state === 'play') update(1 / 60);
@@ -609,7 +769,7 @@ function simRun(lead: string, si: number, diff: number, up: number, seed: number
   const fb = mobs.find((m) => m.final && !m.dead);
   return { r: result, over: Math.round(t - stage.len), boss: fb ? [Math.round(fb.hp), Math.round(fb.maxHp), Math.round(Math.hypot(fb.x - px, fb.y - py))] : null, nan: mobs.some((m) => !(m.hp === m.hp) || !(m.x === m.x)) || !(hp === hp) || !(px === px), t: Math.round(t), lo: Math.round(lo * 100), lost: Math.round((lost / hpMax) * 100), lv: level, l1, kills, rev: revives, near: Array.from(nearN, (x) => Math.round((x ?? 0) / 36)).join(','), heat: Array.from(heatN, (x) => Math.round((x ?? 0) * 10) / 10).join(','), per: per.map((x) => Math.round(x * 100)).join(',') };
 }
-if (new URLSearchParams(location.search).get('bench')) Object.assign(window, { __sim: simRun, __TH: TH, __HEAT: HEAT, __LATE: LATE });
+if (new URLSearchParams(location.search).get('bench')) Object.assign(window, { __sim: simRun, __TH: TH, __HEAT: HEAT, __LATE: LATE, __NEWB: NEWB });
 if (new URLSearchParams(location.search).get('bench')) (window as unknown as { __bench: typeof benchRun; __cats: string[] }).__bench = benchRun, (window as unknown as { __cats: string[] }).__cats = CATS.map((c) => c.id), (window as unknown as { __setBal: (b: Record<string, number>) => void }).__setBal = (b) => { BAL = b; };
 
 // ── 시작 ──
@@ -634,6 +794,7 @@ function start(id: string, st?: Stage): void {
   nextPath = isEndless() ? 180 : Math.round(stage.len * 0.5);
   dashT = 0; dashCd = 0; ult = 0; combo = 0; comboT = 0; comboBest = 0;
   for (const k of Object.keys(runStat)) delete runStat[k];
+  overT = false; quitRun = false; dealt = {}; creditId = ''; slowMo = 0; evoSnd = 0; critSnd = 0; earlyN = 0; gims = []; nextGim = 40; lastGim = ''; gimSeen.clear(); gimRoom = st ? dailyInfo().room.id : stage.id; closeMenu(); window.clearTimeout(overTimer); if (!simOn && !benchOn) feat0 = featKeys();
   t = 0; clawCd = 0.4; heat = 0; calmT = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0; terReset(); lastFire = null;
   pas = {};
   hpMax = Math.round((S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp')) * mod.hpMax); hp = hpMax;
@@ -704,12 +865,19 @@ function edgePoint(extra = 40): { x: number; y: number } {
   return { x: px + Math.cos(a) * r, y: py + Math.sin(a) * r };
 }
 
+const EARLY = [0.5, 7, 14, 22];
 function spawner(dt: number): void {
   if (benchOn && benchMode === 'boss') return;
   const alive = mobs.length;
   rushT = Math.max(0, rushT - dt);
   spawnAcc += Math.min(S.spawnMax, S.spawnBase + tE() * S.spawnGrow) * sk() * mod.spawn * (finalOut ? 0.5 : 1) * (1 + TH.n * threat()) * (1 + HEAT.n * Math.min(2, heat)) * (rushT > 0 ? 2.6 : 1) * dt;
   const kinds = pool();
+  // 첫 30초: 약한 쥐 떼가 한쪽에서 몰려온다 → 심심하지 않고 첫 카드가 빨리 나온다
+  if (!benchOn && stage.diff <= NEWB.early && earlyN < EARLY.length && t >= EARLY[earlyN]) {
+    const a = Math.random() * Math.PI * 2, R = Math.hypot(VW, VH) / 2 + 10, k = kinds[Math.floor(Math.random() * Math.min(4, kinds.length))];
+    for (let i = 0; i < 7 + earlyN * 2; i++) { const b = a + (i - 3) * 0.09; spawnMob(isRanged(ENEMIES[k]) ? 'mouse' : k, px + Math.cos(b) * (R + (i % 3) * 26), py + Math.sin(b) * (R + (i % 3) * 26), 0.6); }
+    earlyN++;
+  }
   while (spawnAcc >= 1) {
     spawnAcc -= 1;
     if (alive >= S.maxMobs) continue;
@@ -748,12 +916,14 @@ function spawner(dt: number): void {
   }
   // 마지막 1분: 총공격
   if (isEndless() && !lastRush && t >= S.winAt - 60) { lastRush = true; rushT = 60; banner = { text: '🔥 마지막 1분! 쥐 군단이 총공격해요', t: 3 }; sound.play('boss'); }
+  // 연장전: 1분마다 보스
+  if (overT && bossIdx >= bossAt.length) bossAt = [...bossAt, t + 50];
   // 보스
   if (bossIdx < bossAt.length && t >= bossAt[bossIdx]) {
     const k = BOSSES[Math.min(BOSSES.length - 1, bossIdx)];
     const p = edgePoint();
     const b = spawnMob(k, p.x, p.y, 0.28 * (1 + bossIdx * 0.6) / hpMul(tE()) * hpMul(bossAt[bossIdx] + stage.diff * 30));
-    b.boss = true;
+    b.boss = true; b.clean = true;
     bossIdx++;
     banner = { text: `👑 보스 ${b.def.name} 등장!`, t: 2.8 };
     sound.play('boss');
@@ -764,7 +934,7 @@ function spawner(dt: number): void {
     finalOut = true;
     const p = edgePoint();
     const b = spawnMob(stage.boss, p.x, p.y, 0.7 * (1 + stage.diff * 0.15));
-    b.boss = true; b.final = true;
+    b.boss = true; b.final = true; b.clean = true;
     banner = { text: `👑 ${stage.name}의 주인 ${b.def.name} 등장! 쓰러뜨리면 되찾아요`, t: 3.4 };
     sound.play('boss');
   }
@@ -841,6 +1011,7 @@ function crisis(ev: string, kinds: EnemyKind[]): void {
 function elsOf(p: Pal): Elem[] { const a: Elem[] = []; if (p.el) a.push(p.el); if (buffT > 0 && buffEl && buffEl !== p.el) a.push(buffEl); return a; }
 function applyEl(m: Mob, dmg: number, p: Pal): void {
   for (const e of elsOf(p)) {
+    if (e === 'fire' || e === 'poison') m.dotBy = (p.src ?? p).cat.id;
     if (e === 'fire') { m.burnT = 3; m.burnD = Math.max(m.burnD ?? 0, dmg * (synEl('fire') ? 0.65 : 0.4)); }
     else if (e === 'poison') { m.psnT = 5; m.psnD = Math.min(dmg * 1.5, (m.psnD ?? 0) + dmg * (synEl('poison') ? 0.27 : 0.18)); m.slowT = Math.max(m.slowT, 1); m.slowAmt = Math.max(m.slowAmt, synEl('poison') ? 0.35 : 0.2); }
     else if (e === 'ice') {
@@ -869,9 +1040,11 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
   const d = dmg * P.dmg() * mod.dmg * (1 - ((m.shredT ?? 0) > 0 ? 0 : m.def.armor ?? 0) * 0.5) * terDmg(m) * ((m.markT ?? 0) > 0 ? 1.35 : 1) * (m.zzz && !dot ? 1.5 : 1) * (m.final ? tired() : 1);
   if (!dot) m.zzz = false;
   if (benchOn && by) { const k = (by.src ?? by).cat.id; benchDmg[k] = (benchDmg[k] ?? 0) + Math.min(d, Math.max(0, m.hp)); }
+  const cid = by ? (by.src ?? by).cat.id : creditId;
+  if (cid) dealt[cid] = (dealt[cid] ?? 0) + Math.min(d, Math.max(0, m.hp));
   m.hp -= d;
   m.hitFlash = 0.1;
-  if (d > 120) { pop('fx-crit', m.x, m.y - m.def.size * 0.5, 56, 0.3, 0.4); if (stopT <= 0 && t - lastStop > 0.4) { stopT = 0.03; lastStop = t; } }
+  if (d > 120) { if (by && critSnd <= 0) { critSnd = 0.12; sound.play('crit'); } pop('fx-crit', m.x, m.y - m.def.size * 0.5, 56, 0.3, 0.4); if (stopT <= 0 && t - lastStop > 0.4) { stopT = 0.03; lastStop = t; } }
   else if (Math.random() < 0.12) pop('fx-hit', m.x, m.y - m.def.size * 0.5, 26, 0.22, 0.3);
   if (knock && !m.boss) { const a = Math.atan2(m.y - fromY, m.x - fromX); const kb = knock * heavy(); m.x += Math.cos(a) * kb; m.y += Math.sin(a) * kb; }
   if (floats.length < 50 && (d > 40 || Math.random() < 0.35)) floats.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y - m.def.size, text: `${Math.round(d)}`, t: 0, color: dot || (d > 120 ? '#ffd84d' : '#fff'), size: d > 120 ? 20 : 12 });
@@ -890,7 +1063,7 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
     if (!dex[m.def.id] && !m.def.boss) { floats.push({ x: m.x, y: m.y - 40, text: `📖 새 몬스터! ${m.def.name}`, t: 0, color: '#9fe8ff', size: 15 }); }
     dex[m.def.id] = (dex[m.def.id] ?? 0) + 1;
     meta.dexTotal = (meta.dexTotal ?? 0) + 1;
-    if (m.boss) { runStat.bosses = (runStat.bosses ?? 0) + 1; stopT = m.final ? 0.3 : 0.18; flashT = 0.25; shake = Math.max(shake, 12); }
+    if (m.boss) { runStat.bosses = (runStat.bosses ?? 0) + 1; stopT = m.final ? 0.3 : 0.18; flashT = 0.25; shake = Math.max(shake, 12); slowMo = m.final ? 1.5 : 0.8; if (!simOn && !benchOn && m.clean) { const l = (meta.life ??= {}); l.clean = (l.clean ?? 0) + 1; floats.push({ x: px, y: py - 100, text: '🛡️ 안 맞고 처치!', t: 0, color: '#9fe8ff', size: 20 }); } }
     else if (m.champ) { stopT = 0.09; shake = Math.max(shake, 6); sound.play('boom'); }
     sound.play('kill');
     if (m.boss) { pop('fx-reward', m.x, m.y, 220, 1, 0.5); pop('fx-shock', m.x, m.y, 260, 0.6, 0.8); }
@@ -980,7 +1153,7 @@ function updateMobs(dt: number): void {
       if (m.dotAcc >= 0.5) {
         m.dotAcc -= 0.5;
         const d = (bt > 0 ? m.burnD ?? 0 : 0) + (pt > 0 ? m.psnD ?? 0 : 0);
-        if (d > 0) hurtMob(m, d * 0.5, null, 0, px, py, bt > 0 ? '#ffa24a' : '#9be36b');
+        if (d > 0) { creditId = m.dotBy ?? ''; hurtMob(m, d * 0.5, null, 0, px, py, bt > 0 ? '#ffa24a' : '#9be36b'); creditId = ''; }
         if (m.dead) continue;
       }
       if (!bt) m.burnD = 0;
@@ -1053,7 +1226,7 @@ function updateMobs(dt: number): void {
       if (m.touch <= 0) {
         m.touch = Math.max(0.6, m.def.atkInterval * 0.7);
         // 보스·정예 한 대는 최대 체력의 18%까지만 (서바이버류 기준: 실수 한 번에 끝나지 않게)
-        hurtPlayer((m.boss || m.champ ? Math.min(hpMax * 0.18, Math.max(3, m.atk * 0.6)) : Math.min(hpMax * 0.14, Math.max(3, m.atk * 0.6 * (1 + LATE.heatAtk * heat)))) * ((m.weakT ?? 0) > 0 ? 0.7 : 1));
+        hurtPlayer((m.boss || m.champ ? Math.min(hpMax * 0.18, Math.max(3, m.atk * 0.6)) : Math.min(hpMax * (0.14 + (overT ? Math.min(0.2, (t - S.winAt) / 60 * 0.03) : 0)), Math.max(3, m.atk * 0.6 * (1 + LATE.heatAtk * heat)))) * ((m.weakT ?? 0) > 0 ? 0.7 : 1));
       }
     }
   }
@@ -1074,6 +1247,7 @@ function hurtPlayer(d: number): void {
   dmgLog[dmgSrc] = (dmgLog[dmgSrc] ?? 0) + d;
   if (combo >= 20) floats.push({ x: px, y: py - 70, text: `콤보 끊김 (${combo})`, t: 0, color: '#ff8a8a', size: 14 });
   combo = 0;
+  for (const m of mobs) if (m.boss) m.clean = false;
   if (quest && quest.kind === 'nohit') questEnd(false);
   if (d >= 15) stopT = Math.max(stopT, 0.05);
   hp -= d; heat = Math.max(0, heat - HEAT.hurt);
@@ -1471,7 +1645,7 @@ function updatePals(dt: number): void {
     }
     p.cd -= dt;
     if (p.cd <= 0) {
-      if (fire(p)) { p.cd = s.every; p.swing = 1; if (p.cat.weapon.kind !== 'mimic') lastFire = p; }
+      if (fire(p)) { if (p.evo && evoSnd <= 0) { evoSnd = 0.55; const ar = AR(p.cat), im = evoArt(ar); sound.play(EVO_SND[ar]); if (im) pops.push({ img: im, name: '', x: p.x, y: p.y - 58, t: 0, life: 0.45, size: 54, grow: 0.35, rise: 22 }); } p.cd = s.every; p.swing = 1; if (p.cat.weapon.kind !== 'mimic') lastFire = p; }
       else p.cd = 0.15;
     }
   }
@@ -1488,11 +1662,13 @@ function leaderClaw(dt: number): void {
   if (!tg) { clawCd = 0.08; return; }
   clawCd = CLAW.every * P.cd();
   const a = Math.atan2(tg.y - py, tg.x - px), dmg = CLAW.dmg * (1 + CLAW.perLv * (level - 1));
+  creditId = team[0].cat.id;
   for (const m of inRange(px, py, CLAW.range)) {
     const da = Math.atan2(m.y - py, m.x - px) - a;
     if (m !== tg && Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) > CLAW.arc) continue;
     hurtMob(m, dmg, null, m.champ ? 6 : CLAW.knock);
   }
+  creditId = '';
   team[0].swing = 1;
   const img = getWorld('fx-claw');
   if (img) pops.push({ img, name: '', x: px + Math.cos(a) * 46, y: py + Math.sin(a) * 46 - 12, t: 0, life: 0.24, size: 84, grow: 0.3 });
@@ -1812,6 +1988,7 @@ function openChest(): void {
   const evo = team.find(evoReady);
   if (evo) {
     evo.evo = true;
+    if (!simOn && !benchOn) { const ar = AR(evo.cat), e = (meta.evo ??= {}); if (!e[ar]) floats.push({ x: px, y: py - 110, text: '📖 새 진화 발견!', t: 0, color: '#ffd84d', size: 18 }); e[ar] = (e[ar] ?? 0) + 1; }
     items.push({ icon: '✨', face: evo.cat.id, text: `진화! ${skillName(evo)}`, color: '#ffd84d' });
   } else {
     const r = Math.random(), n = r < 0.06 ? 5 : r < 0.3 ? 3 : 1;
@@ -1961,28 +2138,30 @@ function update(dt: number): void {
   hp = Math.min(hpMax, hp + P.regen() * dt);
   tickHeat(dt);
   spawner(dt);
+  tickGim(dt);
   updateMobs(dt);
   separate();
   terMobs(dt);
   updatePals(dt);
   updateShots(dt);
   updateGems(dt);
-  banner.t -= dt;
+  banner.t -= dt; evoSnd -= dt; critSnd -= dt;
   buffT = Math.max(0, buffT - dt);
   if (clearT > 0) { clearT -= dt; if (clearT <= 0) finish('win'); }
-  if (isEndless() && t >= S.winAt && state === 'play') finish('win');
+  if (isEndless() && t >= S.winAt && !overT && state === 'play') { if (simOn && NEWB.ot) overT = true; else if (simOn || AUTO) finish('win'); else askMore(); }
 }
 
 function finish(r: 'win' | 'lose'): void {
   if (result) return;
+  if (overT) r = 'win';
   result = r;
   state = 'over';
   if (simOn) return;
-  cgRunEnd();
-  sound.play(r === 'win' ? 'win' : 'lose');
+  cgRunEnd(); if (r === 'win') cgHappy();
+  if (!quitRun) sound.play(r === 'win' ? 'win' : 'lose');
   sound.music(null);
-  const best = JSON.parse(store.getItem('nyang-surv-best') ?? '{"t":0,"k":0}') as { t: number; k: number };
-  const nb = t > best.t;
+  const best = JSON.parse(store.getItem('nyang-surv-best') ?? '{"t":0,"k":0}') as { t: number; k: number; s?: number };
+  const score = runScore(), nb = score > (best.s ?? 0);
   let stars = 0, first = false, bonus = 0, gift = '';
   const crit = [r === 'win', hp / hpMax >= 0.5, kills >= goalKills(stage)];
   if (r === 'win' && !isEndless() && !isDaily()) {
@@ -2002,15 +2181,78 @@ function finish(r: 'win' | 'lose'): void {
   }
   meta.runs = (meta.runs ?? 0) + 1;
   addStats({ runs: 1, kills, chests: runStat.chests ?? 0, items: runStat.items ?? 0, bosses: runStat.bosses ?? 0, clears: r === 'win' && !isEndless() ? 1 : 0, combo: comboBest });
-  const earned = Math.round((kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 : 0)) * DIFF[runDiff].coin * mod.coin * (1 + TH.coin * threat()) + dbonus);
-  meta.coins += earned; saveMeta();
-  if (isEndless() && nb) store.setItem('nyang-surv-best', JSON.stringify({ t: Math.round(t), k: kills }));
-  lastRes = { r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level, gift, combo: comboBest, diff: runDiff, dscore, dbest, dnew,
+  const earned = Math.round((kills / 14 + (t / 60) * 8 + runCoins + bonus + (r === 'win' && isEndless() ? 150 + Math.floor(Math.max(0, t - S.winAt) / 60) * 40 : 0)) * DIFF[runDiff].coin * mod.coin * (1 + TH.coin * threat()) + dbonus);
+  meta.coins += earned;
+  const life = (meta.life ??= {});
+  life.combo = Math.max(life.combo ?? 0, comboBest); life.chests = (life.chests ?? 0) + (runStat.chests ?? 0); life.bosses = (life.bosses ?? 0) + (runStat.bosses ?? 0);
+  if (isEndless()) { life.endT = Math.max(life.endT ?? 0, Math.floor(t)); life.endS = Math.max(life.endS ?? 0, score); }
+  const feats = featKeys().filter((k) => !feat0.includes(k)).map((k) => k.split('|')[0]);
+  saveMeta();
+  if (isEndless() && nb) store.setItem('nyang-surv-best', JSON.stringify({ t: Math.max(best.t, Math.round(t)), k: Math.max(best.k ?? 0, kills), s: score }));
+  lastRes = { score, bestS: Math.max(best.s ?? 0, score), quit: quitRun, over: overT ? t - S.winAt : 0, feats: [...new Set(feats)], dealt: dealtList(), r, stars, crit, first, earned, nb: isEndless() && nb, st: stage, team: team.map((p) => `${p.evo ? '✨' : ''}${p.el ? EL[p.el].icon : ''}${p.cat.name} Lv.${p.lv}`).join(' · '), time: t, kills, level, gift, combo: comboBest, diff: runDiff, dscore, dbest, dnew,
     left: isEndless() ? 0 : Math.max(0, Math.ceil(stage.len - t)), bossPct: (() => { const fb = mobs.find((m) => m.final && !m.dead); return fb ? Math.max(1, Math.round((fb.hp / fb.maxHp) * 100)) : 0; })() };
   const ending = r === 'win' && first && stage.id === 'attic';
   if (r === 'win' && !isEndless()) { const i = allStages().indexOf(stage); if (i >= 0 && i + 1 < allStages().length) stageSel = i + 1; }
   page = 'home';
-  setTimeout(() => { showLobby(); if (ending && !AUTO) playStory(ENDING, () => renderLobby()); }, 1200);
+  overTimer = window.setTimeout(() => { showLobby(); if (ending && !AUTO) playStory(ENDING, () => renderLobby()); }, quitRun ? 60 : 1200);
+}
+const runScore = () => Math.round(kills + t * 2 + (runStat.bosses ?? 0) * 150 + comboBest);
+interface Dealt { id: string; lv: number; evo: boolean; el?: Elem; d: number }
+function dealtList(): Dealt[] { return team.map((p) => ({ id: p.cat.id, lv: p.lv, evo: !!p.evo, el: p.el, d: dealt[p.cat.id] ?? 0 })).sort((a, b) => b.d - a.d); }
+/** 고양이별 피해 막대 */
+function dealtHtml(list: Dealt[]): string {
+  const sum = list.reduce((a, x) => a + x.d, 0) || 1, top = Math.max(1, list[0]?.d ?? 1);
+  return `<div class="dmg">${list.map((x, i) => `<div class="db${i === 0 && list.length > 1 ? ' mvp' : ''}"><img src="${faceSrc(x.id)}"><div><span>${x.evo ? '✨' : ''}${x.el ? EL[x.el].icon : ''}${CAT_BY_ID[x.id].name} Lv.${x.lv}</span><i style="width:${Math.max(2, (x.d / top) * 100).toFixed(0)}%"></i></div><em>${Math.round((x.d / sum) * 100)}%</em></div>`).join('')}</div>`;
+}
+
+// ── 일시정지 · 연장전 메뉴 (캔버스 위에 겹치는 창) ──
+let menuEl: HTMLDivElement | null = null;
+function closeMenu(): void { menuEl?.remove(); menuEl = null; }
+function openMenu(html: string, act: (a: string, b: HTMLElement) => void): void {
+  closeMenu();
+  const el = document.createElement('div');
+  el.id = 'sv-menu'; el.className = 'modal'; el.innerHTML = html;
+  el.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-m]'); if (b) { sound.play('click'); act(b.dataset.m!, b); } });
+  document.body.appendChild(el); menuEl = el;
+}
+function pauseGame(): void {
+  if (state !== 'play') return;
+  state = 'pause'; stick = null; keys.clear();
+  renderPause();
+}
+function resumeGame(): void { if (state !== 'pause') return; closeMenu(); state = 'play'; }
+function renderPause(): void {
+  const recipe = (p: Pal) => { const ev = EVO[AR(p.cat)]; return p.evo ? `✨ ${ev.name}` : `✨ ${ev.name}: Lv.${Math.min(p.lv, S.maxLv)}/${S.maxLv} + ${(pas[ev.pas] ?? 0) > 0 ? '✅' : '⬜'}${PASSIVES[ev.pas].name}`; };
+  const sum = team.reduce((a, p) => a + (dealt[p.cat.id] ?? 0), 0) || 1;
+  const ps = Object.keys(PASSIVES).filter((k) => pas[k]);
+  openMenu(`<div class="card pz"><h2>일시정지</h2>
+    <p class="pzs">${isEndless() ? `${clock(t)} · 점수 ${runScore().toLocaleString()}` : `${stage.name} · ${clock(t)}`} · 🐭 ${kills}</p>
+    <button class="big" data-m="go">▶ 계속하기</button>
+    <div class="pzt">${team.map((p) => `<div class="pc"><img src="${faceSrc(p.cat.id)}"><div><b>${p.el ? EL[p.el].icon : ''}${skillName(p)} <small>Lv.${p.lv}</small></b><span>${recipe(p)}</span></div><em>${Math.round(((dealt[p.cat.id] ?? 0) / sum) * 100)}%</em></div>`).join('')}</div>
+    ${ps.length ? `<div class="pzp">${ps.map((k) => `<span>${PASSIVES[k].icon} ${pas[k]}/${PASSIVES[k].max}</span>`).join('')}</div>` : ''}
+    <div class="row"><button class="sub" data-m="sfx">${sound.sfxOn ? '🔊' : '🔇'} 효과음</button><button class="sub" data-m="bgm">${sound.musicOn ? '🎵' : '🔇'} 음악</button></div>
+    <div class="row"><button class="sub" data-m="re">🔁 다시 시작</button><button class="sub" data-m="quit">🏠 그만두기</button></div>
+  </div>`, (a, b) => {
+    if (a === 'go') resumeGame();
+    else if (a === 'sfx') { sound.setSfx(!sound.sfxOn); renderPause(); }
+    else if (a === 'bgm') { const on = !sound.musicOn; sound.setMusic(on); if (on) sound.music('battle'); renderPause(); }
+    else if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = '정말요? 한 번 더!'; }
+    else { quitRun = true; closeMenu(); finish('lose'); if (a === 're') { window.clearTimeout(overTimer); lastRes = null; if (stage.id === 'daily') start(team[0].cat.id, stage); else { stageSel = Math.max(0, allStages().indexOf(stage)); diffSel = runDiff; start(leader); } } }
+  });
+}
+/** 10분 생존 성공: 여기서 끝낼지, 점수를 더 쌓으러 연장전을 갈지 고른다 */
+function askMore(): void {
+  state = 'more'; stick = null; keys.clear(); cgHappy(); sound.play('win');
+  const best = (JSON.parse(store.getItem('nyang-surv-best') ?? '{}') as { s?: number }).s ?? 0, sc = runScore();
+  openMenu(`<div class="card"><h2>🏆 10분 생존 성공!</h2>
+    <div class="dsc"><small>지금 점수</small><b>${sc.toLocaleString()}</b><em>${sc > best ? '🎉 최고 기록!' : `최고 기록 ${best.toLocaleString()}`}</em></div>
+    <p>연장전은 갈수록 가파르게 어려워져요. 쓰러져도 성공은 그대로예요!</p>
+    <button class="big" data-m="more">🔥 연장전 도전!</button>
+    <div class="row"><button class="sub" data-m="end">여기서 끝내기</button></div></div>`, (a) => {
+    closeMenu(); state = 'play';
+    if (a === 'more') { overT = true; hp = Math.min(hpMax, hp + hpMax * 0.5); shieldT = 2; banner = { text: '🔥 연장전! 1분마다 보스가 나와요', t: 3 }; }
+    else finish('win');
+  });
 }
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -2068,6 +2310,15 @@ function txt(s: string, x: number, y: number, size: number, col: string, stroke 
   ctx.lineWidth = Math.max(2, size / 5); ctx.strokeStyle = stroke; ctx.strokeText(s, x, y);
   ctx.fillStyle = col; ctx.fillText(s, x, y);
 }
+/** 글자 길이에 맞춘 안내 상자 (영어처럼 긴 말도 상자 밖으로 나가지 않게 글자를 줄인다) */
+function note(s: string, y: number, h: number, size: number, col = 'rgba(30,15,40,0.82)'): void {
+  const lim = VW - 24;
+  let z = size, tw = 0;
+  for (; z > 10; z--) { ctx.font = `${z}px Jua, sans-serif`; tw = ctx.measureText(s).width; if (tw + 36 <= lim) break; }
+  const w = Math.min(lim, tw + 36);
+  rr(VW / 2 - w / 2, y - h / 2, w, h, 14); ctx.fillStyle = col; ctx.fill();
+  txt(s, VW / 2, y, z, '#fff');
+}
 function rr(x: number, y: number, w: number, h: number, r: number): void { ctx.beginPath(); ctx.roundRect(x, y, Math.max(0, w), h, r); }
 
 function draw(now: number): void {
@@ -2092,6 +2343,7 @@ function draw(now: number): void {
     if (img) { const w = 64, hh = (w * img.naturalHeight) / img.naturalWidth; ctx.globalAlpha = 0.9; ctx.drawImage(img, x - w / 2, y - hh, w, hh); ctx.globalAlpha = 1; }
   }
   drawBoxes(cx, cy);
+  drawGimFloor(now);
   // 장판
   for (const pl of pools) {
     const fi = fxImg(pl.owner.cat);
@@ -2220,6 +2472,7 @@ function draw(now: number): void {
     } });
   }
   team.forEach((p, i) => actors.push({ y: p.y + 0.1, f: () => drawCat(p, i === 0, now) }));
+  actors.push(...gimActors(now));
   actors.sort((a, b) => a.y - b.y);
   for (const a of actors) a.f();
   // 도는 무기
@@ -2268,6 +2521,7 @@ function draw(now: number): void {
     else { const fx = surv('fx-shock'); if (fx) { const s = r.r * 2.4; ctx.drawImage(fx, r.x - s / 2, r.y - s / 2, s, s); } }
     ctx.globalAlpha = 1;
   }
+  drawWave(cy, now);
   for (const e of eshots) {
     const im = getWorld(e.img);
     ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.web ? 0 : e.rot);
@@ -2294,6 +2548,7 @@ function draw(now: number): void {
   rr(px - 30, py + 18, 60 * (hp / hpMax), 7, 3); ctx.fillStyle = hp / hpMax > 0.35 ? '#5fd36b' : '#ff5a4a'; ctx.fill();
   ctx.restore();
 
+  drawDark(cx, cy, now);
   if (rushT > 0) { const g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.4, VW / 2, VH / 2, Math.max(VW, VH) * 0.75); g.addColorStop(0, 'rgba(255,80,0,0)'); g.addColorStop(1, `rgba(255,80,0,${0.18 + 0.1 * Math.sin(now * 8)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); }
   // 아프면 가장자리가 붉게
   if (hurtT > 0) { const g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(255,0,0,${hurtT * 1.2})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); }
@@ -2363,7 +2618,8 @@ function drawHud(now: number): void {
   ctx.fillStyle = 'rgba(20,10,30,0.7)'; ctx.fillRect(0, 0, VW, 14);
   ctx.fillStyle = '#6fd2ff'; ctx.fillRect(0, 0, VW * Math.min(1, xp / xpNeed(level)), 14);
   txt(`Lv.${level}`, VW - 64, 7, 12, '#fff');
-  if (isEndless()) txt(clock(Math.max(0, S.winAt - t)), VW / 2, 36, 26, t >= S.winAt - 60 ? '#ffd84d' : '#fff');
+  if (isEndless() && overT) txt(`+${clock(t - S.winAt)}`, VW / 2, 36, 26, '#ff8a5a');
+  else if (isEndless()) txt(clock(Math.max(0, S.winAt - t)), VW / 2, 36, 26, t >= S.winAt - 60 ? '#ffd84d' : '#fff');
   else if (t < stage.len) txt(clock(stage.len - t), VW / 2, 36, 26, stage.len - t < 30 ? '#ffd84d' : '#fff');
   else txt('👑 보스전!', VW / 2, 36, 24, '#ff8a8a');
   txt(`${isEndless() ? '10분 생존' : stage.name} · 🐭 ${kills}`, VW / 2, 62, 14, '#ffe0c0');
@@ -2421,22 +2677,19 @@ function drawHud(now: number): void {
     ctx.globalAlpha = 1;
   }
   if ((meta.runs ?? 0) < 2 && t < 14 && state === 'play') {
-    const w = Math.min(VW - 30, 440), y = VH - 150;
     ctx.globalAlpha = Math.min(1, (14 - t) / 2);
-    rr(VW / 2 - w / 2, y, w, 56, 14); ctx.fillStyle = 'rgba(20,10,30,0.78)'; ctx.fill();
-    txt(t < 7 ? '👆 화면을 끌거나 WASD로 움직여요 · 공격은 저절로!' : '⚡ 대시로 피하고 · 게이지가 차면 🐾 필살기!', VW / 2, y + 28, 15, '#fff');
+    note(t < 7 ? '👆 화면을 끌거나 WASD로 움직여요 · 공격은 저절로!' : '⚡ 대시로 피하고 · 게이지가 차면 🐾 필살기!', VH - 172, 50, 15, 'rgba(20,10,30,0.78)');
     ctx.globalAlpha = 1;
   }
   // 일시정지 버튼
   rr(VW - 48, 22, 36, 30, 8); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(); txt('Ⅱ', VW - 30, 37, 16, '#fff');
-  if (banner.t > 0) { ctx.globalAlpha = Math.min(1, banner.t * 2); const w = Math.min(VW - 30, 420); rr(VW / 2 - w / 2, VH * 0.22 - 20, w, 40, 14); ctx.fillStyle = 'rgba(30,15,40,0.82)'; ctx.fill(); txt(banner.text, VW / 2, VH * 0.22, 17, '#fff'); ctx.globalAlpha = 1; }
+  if (banner.t > 0) { ctx.globalAlpha = Math.min(1, banner.t * 2); note(banner.text, VH * 0.22, 40, 17); ctx.globalAlpha = 1; }
   // 조이스틱
   if (stick && state === 'play') {
     ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(stick.bx, stick.by, 48, 0, Math.PI * 2); ctx.fill();
     const dx = stick.x - stick.bx, dy = stick.y - stick.by, d = Math.hypot(dx, dy), k = d > 48 ? 48 / d : 1;
     ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.arc(stick.bx + dx * k, stick.by + dy * k, 22, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   }
-  if (state === 'pause') { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, VW, VH); txt('일시정지', VW / 2, VH / 2 - 20, 34, '#fff'); txt('화면을 누르면 계속해요', VW / 2, VH / 2 + 24, 16, '#ddd'); }
   if (state === 'pick') drawCards(now);
   if (state === 'chest') drawChest(now);
   if (state === 'revive') drawRevive(now);
@@ -2544,7 +2797,7 @@ function frame(now: number): void {
   if (state === 'revive' && !reviving && performance.now() - reviveAt > 10000) giveUp();
   if (state === 'lobby') return;
   flashT = Math.max(0, flashT - dt);
-  if (state === 'play') { if (stopT > 0) stopT -= dt; else for (let i = 0; i < speedMul; i++) { if (state === 'play') update(dt); } }
+  if (state === 'play') { if (stopT > 0) stopT -= dt; else { const k = slowMo > 0 ? 0.3 : 1; slowMo = Math.max(0, slowMo - dt); for (let i = 0; i < speedMul; i++) { if (state === 'play') update(dt * k); } } }
   if (AUTO && state === 'pick' && performance.now() - cardsAt > 300) pickCard(Math.floor(Math.random() * cards.length));
   if (state === 'chest' && chest) { chest.t += dt; if (AUTO && chest.t > 2) closeChest(); }
   try { draw(now / 1000); } catch (err) { console.error(err); }
@@ -2576,7 +2829,7 @@ const ENDING = [
 const BOSS_ART: Record<string, string> = { roachgen: 'roachgen', ratking: 'ratking', spiderqueen: 'spiderqueen', toadking: 'toadking', crowboss: 'crowboss', ratemperor: 'ratemperor' };
 let stageSel = 0;
 let page = 'home';
-let lastRes: null | { r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number; gift: string; combo: number; diff: number; dscore: number; dbest: number; dnew: boolean; dbl?: boolean; left: number; bossPct: number } = null;
+let lastRes: null | { score: number; bestS: number; quit: boolean; over: number; feats: string[]; dealt: Dealt[]; r: 'win' | 'lose'; stars: number; crit: boolean[]; first: boolean; earned: number; nb: boolean; st: Stage; team: string; time: number; kills: number; level: number; gift: string; combo: number; diff: number; dscore: number; dbest: number; dnew: boolean; dbl?: boolean; left: number; bossPct: number } = null;
 const anyClear = (id: string) => [0, 1, 2].some((d) => (meta.st[stKey(id, d)] ?? 0) > 0);
 /** 첫 방(현관)을 아직 못 되찾은 새 이용자: 홈 메뉴를 줄여서 '출동'만 눈에 띄게 (판을 거듭하며 하나씩 열림) */
 const novice = () => !AUTO && !anyClear('entrance');
@@ -2616,8 +2869,9 @@ function goNow(): void {
   if (!st) return;
   sound.play('click');
   if (AUTO || anyClear(st.id) || st.id === 'endless') { start(leader); return; }
-  playStory([{ img: st.img, text: `<b>${stageLabel(st)}</b><br>${st.intro}<br><span class="goal">🎯 ${st.len / 60}분 버티면 방의 주인 <b>${ENEMIES[st.boss].name}</b> 등장! 쓰러뜨리면 탈환</span>` }], () => start(leader));
+  playStory([{ img: st.img, text: `<b>${stageLabel(st)}</b><br>${st.intro}<br><span class="goal">🎯 ${st.len / 60}분 버티면 방의 주인 <b>${ENEMIES[st.boss].name}</b> 등장! 쓰러뜨리면 탈환</span>${ROOM_GIM[st.id] ? `<br><span class="goal">${gimLine(st)}: ${GIM[ROOM_GIM[st.id]].desc}</span>` : ''}` }], () => start(leader));
 }
+const gimLine = (st: Stage) => { const g = ROOM_GIM[st.id]; return g ? `${GIM[g].icon} ${GIM[g].name}` : st.id === 'endless' ? '🎲 모든 방의 장치가 번갈아 나와요' : ''; };
 const stageLabel = (st: Stage) => (st.id === 'endless' ? '♾️ 무한 모드' : `${STAGES.indexOf(st) + 1}. ${st.name}`);
 
 // ── 진행도: 미션·도감 ──
@@ -2653,6 +2907,47 @@ function addStats(s: Record<string, number>): void {
   }
 }
 const claimable = () => (['day', 'week'] as const).reduce((a, kind) => { const p = prog(kind); return a + (kind === 'day' ? DAILY : WEEKLY).filter((m) => (p.s[m.stat] ?? 0) >= m.goal && !p.got.includes(m.id)).length; }, 0);
+
+// ── 업적: 오래 두고 채우는 목표. 단계마다 코인 ──
+interface Feat { id: string; icon: string; name: string; text: (n: number) => string; val: () => number; goals: number[]; coin: number[] }
+const life = (k: string) => meta.life?.[k] ?? 0;
+const FEATS: Feat[] = [
+  { id: 'rooms', icon: 'ui-home', name: '집 되찾기', text: (n) => `방 ${n}개 되찾기`, val: () => STAGES.filter((s) => anyClear(s.id)).length, goals: [1, 3, 6], coin: [50, 150, 400] },
+  { id: 'hard', icon: 'ui-challenge', name: '매운맛', text: (n) => `어려움으로 방 ${n}개 되찾기`, val: () => STAGES.filter((s) => (meta.st[stKey(s.id, 2)] ?? 0) > 0).length, goals: [1, 3, 6], coin: [150, 300, 700] },
+  { id: 'stars', icon: 'ui-feat', name: '별 수집가', text: (n) => `별 ${n}개 모으기`, val: () => totalStars(), goals: [6, 18, 36], coin: [80, 250, 600] },
+  { id: 'clean', icon: 'ui-mvp', name: '스치지도 못했다냥', text: (n) => `보스를 한 대도 안 맞고 ${n}번 잡기`, val: () => life('clean'), goals: [1, 5, 20], coin: [100, 250, 600] },
+  { id: 'combo', icon: 'ui-ff', name: '멈출 수 없어', text: (n) => `한 판에 콤보 ${n} 달성`, val: () => life('combo'), goals: [100, 300, 800], coin: [60, 150, 400] },
+  { id: 'evo', icon: 'ui-smart', name: '진화 연구가', text: (n) => `서로 다른 진화 ${n}가지 발견`, val: () => Object.keys(meta.evo ?? {}).length, goals: [1, 5, 11], coin: [80, 300, 800] },
+  { id: 'end', icon: 'ui-time', name: '끝까지 버틴다', text: (n) => `무한 모드에서 ${n}분 버티기`, val: () => Math.floor(life('endT') / 60), goals: [5, 10, 13], coin: [100, 300, 800] },
+  { id: 'kill', icon: 'ui-stats', name: '쥐잡이 명인', text: (n) => `쥐 ${n.toLocaleString()}마리 잡기`, val: () => meta.dexTotal ?? 0, goals: [1000, 10000, 50000], coin: [50, 200, 800] },
+  { id: 'cats', icon: 'tab-cats', name: '대가족', text: (n) => `고양이 ${n}마리 모으기`, val: () => CATS.filter((c) => owned(c.id)).length, goals: [12, 24, CATS.length], coin: [80, 250, 1000] },
+  { id: 'dex', icon: 'ui-intel', name: '몬스터 박사', text: (n) => `몬스터 ${n}종 발견`, val: () => Object.keys(meta.dex ?? {}).length, goals: [10, 25, 40], coin: [50, 150, 400] },
+  { id: 'chest', icon: 'chest', name: '보물 사냥꾼', text: (n) => `보물 상자 ${n}개 열기`, val: () => life('chests'), goals: [10, 60, 250], coin: [50, 200, 600] },
+];
+let feat0: string[] = [];
+/** 지금까지 이룬 단계 목록 ('id|단계') */
+function featKeys(): string[] { return FEATS.flatMap((f) => { const v = f.val(); return f.goals.flatMap((g, i) => (v >= g ? [`${f.id}|${i}`] : [])); }); }
+const featGot = (f: Feat) => meta.ach?.[f.id] ?? 0;
+const featReady = (f: Feat) => featGot(f) < f.goals.length && f.val() >= f.goals[featGot(f)];
+const featClaim = () => FEATS.filter(featReady).length;
+function featToast(ids: string[]): string {
+  return ids.length ? `<p class="unlock">🏅 업적 달성! ${FEATS.filter((f) => ids.includes(f.id)).map((f) => `<b>${f.name}</b>`).join(' · ')}</p>` : '';
+}
+function featsHtml(): string {
+  return `<div class="ptitle">🏅 업적 <small>${FEATS.reduce((a, f) => a + featGot(f), 0)} / ${FEATS.reduce((a, f) => a + f.goals.length, 0)}</small></div>
+  <div class="msec">${FEATS.map((f) => {
+    const got = featGot(f), all = got >= f.goals.length, i = Math.min(got, f.goals.length - 1), goal = f.goals[i], v = Math.min(goal, f.val()), ok = featReady(f);
+    return `<div class="ms${all ? ' got' : ok ? ' done' : ''}"><div class="mi"><img src="${A(`icons/${f.icon}.webp`)}"></div><div class="mt"><b>${f.name} <small class="tier">${'★'.repeat(got)}${'☆'.repeat(f.goals.length - got)}</small></b><small class="fx">${f.text(goal)}</small><div class="bar"><i style="width:${(v / goal) * 100}%"></i><span>${v.toLocaleString()} / ${goal.toLocaleString()}</span></div></div><button data-feat="${f.id}" ${ok ? '' : 'disabled'}>${all ? '✔ 완료' : `<img src="${A('icons/coin.webp')}">${f.coin[i]}`}</button></div>`;
+  }).join('')}</div>`;
+}
+/** 진화 도감: 어떤 스킬과 능력이 만나면 진화하는지. 아직 못 본 진화도 만드는 법은 알려 준다 */
+function evoHtml(): string {
+  const seen = meta.evo ?? {}, ks = Object.keys(EVO) as Arche[];
+  return `${dexTabs('evo')}<div class="ptitle">✨ 진화 도감 <small>${ks.filter((k) => seen[k]).length} / ${ks.length}</small></div>
+  <p class="evhow">스킬을 Lv.8까지 키우고 짝 능력을 가진 채 보물 상자를 열면 진화해요!</p>
+  <div class="evs">${ks.map((k) => { const e = EVO[k], n = seen[k] ?? 0, cs = CATS.filter((c) => AR(c) === k); return `<div class="ev${n ? '' : ' unk'}"><img class="ea" src="${evoSrc(k)}"><div><b>${n ? e.name : '???'}</b>${n ? `<span>${e.desc}</span>` : `<span>${ARCHE_DESC[k]}</span>`}<small>${SYN_NAME[k]} 스킬 Lv.8 + ${PASSIVES[e.pas].icon} ${PASSIVES[e.pas].name}</small><div class="ec">${cs.slice(0, 7).map((c) => `<img class="${owned(c.id) ? '' : 'no'}" src="${faceSrc(c.id)}" title="${c.name}">`).join('')}${cs.length > 7 ? `<i>+${cs.length - 7}</i>` : ''}</div></div></div>`; }).join('')}</div>`;
+}
+const dexTabs = (on: 'dex' | 'evo') => `<div class="dtabs"><button data-page="dex" class="${on === 'dex' ? 'on' : ''}">📖 몬스터</button><button data-page="evo" class="${on === 'evo' ? 'on' : ''}">✨ 진화</button></div>`;
 
 // ── 고양이 해금 ──
 const CAT_COST: Record<string, number> = { N: 0, R: 200, SR: 500, SSR: 1000 };
@@ -2738,7 +3033,7 @@ function setPage(p: string): void {
   page = p;
   const el = $('#h-page');
   el.className = `pg pg-${p}`;
-  el.innerHTML = p === 'home' ? homeHtml() : p === 'cats' ? catsHtml() : p === 'shop' ? shopHtml() : p === 'map' ? mapHtml() : p === 'missions' ? missionsHtml() : p === 'dex' ? dexHtml() : p === 'daily' ? dailyHtml() : '';
+  el.innerHTML = p === 'home' ? homeHtml() : p === 'cats' ? catsHtml() : p === 'shop' ? shopHtml() : p === 'map' ? mapHtml() : p === 'missions' ? missionsHtml() : p === 'dex' ? dexHtml() : p === 'evo' ? evoHtml() : p === 'feats' ? featsHtml() : p === 'daily' ? dailyHtml() : '';
   el.scrollTop = 0;
   updateTop();
 }
@@ -2753,13 +3048,14 @@ function homeHtml(): string {
   const st = list[stageSel], c = CAT_BY_ID[leader], end = st.id === 'endless';
   const d = diffSel;
   const stars = meta.st[stKey(st.id, d)] ?? 0;
-  const best = JSON.parse(store.getItem('nyang-surv-best') ?? '{"t":0}') as { t: number };
+  const best = JSON.parse(store.getItem('nyang-surv-best') ?? '{"t":0}') as { t: number; s?: number };
   const nv = novice();
   return `
   <div class="side l"${nv ? ' hidden' : ''}>
     <button data-page="missions"><img src="${A('icons/ui-daily.webp')}"><span>미션</span>${claimable() ? `<i class="dot">${claimable()}</i>` : ''}</button>
     <button data-page="dex"><img src="${A('icons/ui-intel.webp')}"><span>도감</span></button>
     <button data-page="daily"><img src="${A('icons/ui-challenge.webp')}"><span>도전</span>${meta.daily?.key === dayKey() ? '' : '<i class="dot">!</i>'}</button>
+    <button data-page="feats"><img src="${A('icons/ui-feat.webp')}"><span>업적</span>${featClaim() ? `<i class="dot">${featClaim()}</i>` : ''}</button>
   </div>
   <div class="side r">
     <button data-act="story"><img src="${A('icons/ui-invite.webp')}"><span>이야기</span></button>
@@ -2771,7 +3067,7 @@ function homeHtml(): string {
     <div class="cbody" data-page="map">
       <div class="cnum">${end ? 'ENDLESS' : `CHAPTER ${stageSel + 1}`}</div>
       <div class="cname">${end ? '♾️ 무한 모드' : st.name}</div>
-      <div class="cstars">${end ? (best.t ? `최고 ${clock(best.t)}` : '10분 버티기') : starStr(stars).split('').map((s) => `<i class="${s === '★' ? 'on' : ''}">★</i>`).join('')}</div>
+      <div class="cstars">${end ? (best.s ? `최고 ${best.s.toLocaleString()}점` : best.t ? `최고 ${clock(best.t)}` : '10분 버티기') : starStr(stars).split('').map((s) => `<i class="${s === '★' ? 'on' : ''}">★</i>`).join('')}</div>
     </div>
     <button class="arr" data-d="1"${nv ? ' hidden' : ''}>›</button>
   </div>
@@ -2829,7 +3125,7 @@ function mapHtml(): string {
   <div class="mapwrap"><img src="${A('bg/map.jpg')}"></div>
   ${allStages().map((st, i) => { const lock = st.id !== 'endless' && !unlocked(i); return `<button class="room${lock ? ' lock' : ''}${i === stageSel ? ' on' : ''}" data-st="${i}">
     <img class="rb" src="${A(`bg/${st.bg}.jpg`)}"><img class="rboss" src="${A(`props/boss-${BOSS_ART[st.boss] ?? 'ratking'}.webp`)}">
-    <div><b>${lock ? '🔒 ' : ''}${stageLabel(st)}</b><span>${lock ? '앞 방을 되찾으면 열려요' : st.id === 'endless' ? '10분 버티기' : DIFF.map((x, d) => `<em style="color:${x.color}">${x.name} ${starStr(meta.st[stKey(st.id, d)] ?? 0)}</em>`).join(' ')}</span><small>${st.intro}</small></div></button>`; }).join('')}
+    <div><b>${lock ? '🔒 ' : ''}${stageLabel(st)}</b><span>${lock ? '앞 방을 되찾으면 열려요' : st.id === 'endless' ? '10분 버티기' : DIFF.map((x, d) => `<em style="color:${x.color}">${x.name} ${starStr(meta.st[stKey(st.id, d)] ?? 0)}</em>`).join(' ')}</span>${gimLine(st) ? `<span class="gl">${gimLine(st)}</span>` : ''}<small>${st.intro}</small></div></button>`; }).join('')}
   ${anyClear('attic') ? '' : '<p class="hint">♾️ 다락방까지 되찾으면 무한 모드가 열려요</p>'}`;
 }
 function missionsHtml(): string {
@@ -2839,12 +3135,13 @@ function missionsHtml(): string {
   return `<div class="ptitle">📋 미션</div>
   <div class="msec"><div class="mh"><img src="${A('icons/ui-daily.webp')}"><b>오늘의 미션</b><small>초기화까지 ${hh}시간 ${mm}분</small></div>${sec('day', DAILY)}</div>
   <div class="msec"><div class="mh"><img src="${A('icons/ui-weekly.webp')}"><b>이번 주 미션</b><small>매주 월요일 초기화</small></div>${sec('week', WEEKLY)}</div>
+  <button class="room" data-page="feats"><img class="rb ct" src="${A('icons/ui-feat.webp')}"><div><b>🏅 업적</b><span>${featClaim() ? `받을 보상 ${featClaim()}개!` : '오래 두고 채우는 목표예요'}</span></div></button>
   <button class="room" data-page="dex"><img class="rb" src="${A('icons/ui-intel.webp')}"><div><b>📖 몬스터 도감</b><span>${Object.keys(meta.dex ?? {}).length} / ${DEX.length}종 발견</span></div></button>`;
 }
 const DEX = (Object.values(ENEMIES) as EnemyDef[]).filter((d) => d.id !== 'thief');
 function dexHtml(): string {
   const dex = meta.dex ?? {};
-  return `<div class="ptitle">📖 몬스터 도감 <small>${Object.keys(dex).length} / ${DEX.length}종</small></div>
+  return `${dexTabs('dex')}<div class="ptitle">📖 몬스터 도감 <small>${Object.keys(dex).length} / ${DEX.length}종</small></div>
   <div class="dex">${DEX.map((d) => { const n = dex[d.id] ?? 0; return `<div class="dx${n ? '' : ' unk'}${d.boss ? ' dxboss' : ''}"><img src="${A(`enemies/${d.id}.webp`)}" onerror="this.style.visibility='hidden'"><b>${n ? d.name : '???'}</b><span>${n ? `${n.toLocaleString()}마리` : '미발견'}</span></div>`; }).join('')}</div>`;
 }
 /** 지금 코인으로 살 수 있는 강화 하나 (진 직후 '강화하고 다시 도전' 버튼용): 버티기에 바로 도움 되는 순서로 */
@@ -2859,7 +3156,7 @@ function resultHtml(): string {
   const r = lastRes!;
   if (r.st.id === 'daily') return dailyResultHtml(r);
   const win = r.r === 'win', endless = r.st.id === 'endless';
-  const title = win ? (endless ? '🏆 10분 생존 성공!' : `🏆 ${r.st.name} 탈환!`) : '😿 쓰러졌어요…';
+  const title = r.quit && !win ? '🏳️ 판을 끝냈어요' : win ? (endless ? '🏆 10분 생존 성공!' : `🏆 ${r.st.name} 탈환!`) : '😿 쓰러졌어요…';
   const labels = ['방의 주인 물리치기', '체력 절반 이상 남기기', `쥐 ${goalKills(r.st)}마리 잡기`];
   const nextSt = allStages()[stageSel];
   const next = win && !endless && nextSt && nextSt !== r.st;
@@ -2867,9 +3164,9 @@ function resultHtml(): string {
   return `<div class="modal"><div class="card">
     <h2>${title}</h2>
     <div class="rdiff" style="color:${DIFF[r.diff].color}">${DIFF[r.diff].name}</div>
-    ${endless ? '' : `<div class="stars">${[0, 1, 2].map((i) => `<span class="${win && r.crit[i] ? 'on' : ''}">★</span>`).join('')}</div>
+    ${endless ? `<div class="dsc"><small>점수</small><b>${r.score.toLocaleString()}</b><em>${r.nb ? '🎉 최고 기록!' : `최고 기록 ${r.bestS.toLocaleString()}`}${r.over ? ` · 🔥 연장전 +${clock(r.over)}` : ''}</em></div>` : `<div class="stars">${[0, 1, 2].map((i) => `<span class="${win && r.crit[i] ? 'on' : ''}">★</span>`).join('')}</div>
     <ul class="crit">${labels.map((l, i) => `<li class="${r.crit[i] ? 'ok' : ''}">${r.crit[i] ? '✅' : '⬜'} ${l}</li>`).join('')}</ul>`}
-    <p>${clock(r.time)} · 잡은 쥐 ${r.kills} · 레벨 ${r.level} · 최고 콤보 ${r.combo}${r.nb ? ' · <b class="gold">최고 기록!</b>' : ''}</p>
+    <p>${clock(r.time)} · 잡은 쥐 ${r.kills} · 레벨 ${r.level} · 최고 콤보 ${r.combo}</p>
     <p class="earn">🪙 생선 코인 +${r.earned}${r.first ? ' <small>(첫 탈환 보너스!)</small>' : ''}${r.dbl ? ' <small>(2배!)</small>' : ''}</p>
     ${onPortal && r.earned > 0 && !r.dbl ? `<button class="adx" data-act="dbl">📺 광고 보고 코인 2배 <b>+${r.earned}</b></button>` : ''}
     ${win && r.first && r.st.id === 'entrance' ? '<p class="unlock">🔓 미션 · 도감 · 오늘의 도전 · 지도 · 난이도가 열렸어요!</p>' : ''}
@@ -2877,7 +3174,8 @@ function resultHtml(): string {
     ${!win && !endless ? `<p class="near">${r.bossPct ? `👑 방의 주인 체력 ${r.bossPct}%만 남았어요!` : `⏱ 방의 주인까지 ${clock(r.left)} 남았어요!`}</p>` : ''}
     ${!win && !endless && !anyClear(r.st.id) ? `<p class="goal">${`🎯 ${r.st.name}을 되찾으면 새 고양이 합류 + 코인 보너스!`}</p>` : ''}
     ${win && next ? `<p class="goal">${`🎯 다음 방: ${nextSt.name} · 방의 주인 ${ENEMIES[nextSt.boss].name}`}${!anyClear(nextSt.id) ? ' · 되찾으면 새 고양이!' : ''}</p>` : ''}
-    <p class="team">${r.team}</p>
+    ${dealtHtml(r.dealt)}
+    ${featToast(r.feats)}
     ${!win && cheapUp() ? (() => { const k = cheapUp()!, u = META_UP[k]; return `<button class="upgo" data-act="upgo" data-k="${k}">${`${u.icon} ${u.name} 강화 (${u.desc}) 하고 바로 다시 도전`} <em>🪙${u.cost * (mu(k) + 1)}</em></button>`; })() : ''}
     <div class="row">${next ? `<button class="big" data-act="next">다음 방으로 ▶</button>` : `<button class="big" data-act="again">🔁 다시 도전</button>`}<button class="sub" data-act="ok">홈으로</button></div>
   </div></div>`;
@@ -2901,7 +3199,8 @@ function dailyResultHtml(r: NonNullable<typeof lastRes>): string {
     <div class="dsc"><small>점수</small><b>${r.dscore.toLocaleString()}</b>${r.dnew ? '<em>🎉 오늘 최고 기록!</em>' : `<em>오늘 최고 ${r.dbest.toLocaleString()}</em>`}</div>
     <p>${clock(r.time)} · 잡은 쥐 ${r.kills} · 레벨 ${r.level} · 최고 콤보 ${r.combo}</p>
     <p class="earn">🪙 생선 코인 +${r.earned}</p>
-    <p class="team">${r.team}</p>
+    ${dealtHtml(r.dealt)}
+    ${featToast(r.feats)}
     <div class="row"><button class="big" data-act="daily">🔁 다시 도전</button><button class="sub" data-act="ok">홈으로</button></div>
   </div></div>`;
 }
@@ -2917,6 +3216,7 @@ const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀�
   🔗 <b>시너지</b>: 같은 스킬 종류 2~3마리, 같은 속성 2마리면 추가 효과<br>
   ❗ <b>빨간 줄·원</b>: 보스·정예가 곧 돌진하거나 내리찍어요! 대시로 피해요<br>
   ${TER_HAVE.size ? `🧱 <b>지형</b>: 📦상자는 적을 막고, 💧웅덩이는 느려지고, ✨반질 바닥은 빨라져요. 🌿캣닢 밭은 고양이 편, 🗑️쓰레기 더미는 적 편! 돌진하는 보스를 상자에 부딪히게 해 봐요<br>` : ''}
+  🏠 <b>방마다 다른 장치</b>: 거실 로봇청소기 · 부엌 불판 · 욕실 파도 · 정원 회오리 · 다락방 정전. 쥐도 당하니 잘 써먹어요!<br>
   🎯 <b>돌발 미션</b>: 성공하면 보물 상자 · 판 중간 🛤️ 갈림길에서 길을 골라요<br>
   📅 <b>오늘의 도전</b>: 매일 바뀌는 규칙·고양이로 최고 점수에 도전<br>
   👑 <b>방의 주인</b>: 시간을 버티면 등장, 쓰러뜨리면 탈환. ⭐ 별 3개 · 어려움 난이도에 도전!
@@ -2982,6 +3282,11 @@ function onClick(e: MouseEvent): void {
     if (p.got.includes(id) || (p.s[m.stat] ?? 0) < m.goal) return;
     p.got.push(id); meta.coins += m.coin; saveMeta(); sound.play('gacha');
     const sc = $('#h-page').scrollTop; setPage('missions'); $('#h-page').scrollTop = sc; return;
+  }
+  if (d.feat) {
+    const f = FEATS.find((x) => x.id === d.feat); if (!f || !featReady(f)) return;
+    const i = featGot(f); meta.coins += f.coin[i]; meta.ach = { ...meta.ach, [f.id]: i + 1 }; saveMeta(); sound.play('gacha');
+    const sc = $('#h-page').scrollTop; setPage('feats'); $('#h-page').scrollTop = sc; return;
   }
   const act = d.act;
   if (act === 'lead') { leader = catView; meta.lead = leader; saveMeta(); sound.play('meow'); $('#c-detail').innerHTML = catDetail(catView); shell!.querySelectorAll<HTMLElement>('.cgrid .cc').forEach((b) => b.classList.toggle('lead', b.dataset.cat === leader)); updateTop(); return; }
@@ -3059,5 +3364,7 @@ void (async () => {
   ult: () => { ult = ULT_NEED; },
   die: () => { shieldT = 0; dashT = 0; hurtPlayer(1e9); },
   get state() { return state; },
+  gim: (k: GimKind) => { nextGim = t + 60; spawnGim(k); },
+  time: (n: number) => { t = n; },
   tp: (x: number, y: number) => { px = x; py = y; },
 };
