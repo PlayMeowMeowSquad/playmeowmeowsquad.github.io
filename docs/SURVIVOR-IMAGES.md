@@ -1,6 +1,10 @@
 # 냥냥 서바이버 · 필요한 이미지
 
-남은 그림: **각성한 고양이 40마리** (8마리씩 5장). 프롬프트는 하나이고, 참고 그림만 `docs/awaken-ref/1.jpg` ~ `5.jpg`로 바꿔 넣는다.
+남은 그림은 두 가지: A 각성한 고양이, B 스킬 이펙트 시트.
+
+## A. 각성한 고양이
+
+**각성한 고양이 40마리** (8마리씩 5장). 프롬프트는 하나이고, 참고 그림만 `docs/awaken-ref/1.jpg` ~ `5.jpg`로 바꿔 넣는다.
 받은 그림은 채팅에 올려 주면 잘라서 넣는다. 그림이 없는 고양이는 지금처럼 빛 테두리와 기운으로 각성한다.
 **1번 장(처음부터 쓰는 고양이)이 가장 급하다.**
 
@@ -22,6 +26,19 @@ Style: thick clean black line art, cel shading with soft highlights, vivid satur
 | 3 | 블루 `russianblue`, 폴드 `scottish`, 먼치 `munchkin`, 페르 `persian`, 노르 `norwegian`, 구름 `ragdoll`, 마우 `mau`, 늑대 `lykoi` | ☐ |
 | 4 | 몽실 `selkirk`, 골디 `britgold`, 불꽃 `himalayan`, 콩알 `singapura`, 치즈태비 `cheesetabby`, 턱시도 `tuxedo`, 삼색이 `samsaek`, 젖소 `cow` | ☐ |
 | 5 | 은비 `americanshort`, 아비 `abyssinian`, 초코 `havana`, 복순 `bobtail`, 요정 `devon`, 은실 `burmilla`, 동글 `manx`, 사자 `lioncut` | ☐ |
+
+## B. 스킬 이펙트 시트 (참고 그림: `docs/ref-cheese.png`)
+
+지금은 가진 그림을 고쳐서 쓰고 있다. 받으면 도는 무기·깃털·장판·충격이 더 또렷해진다.
+
+```
+Create ONE image: a GAME ASSET SHEET, landscape 3:2, highest resolution. The attached cat is a style reference only, do not draw the cat itself.
+A strict 4 columns x 3 rows grid of 12 separate items on a plain pure white background. Every item is centered in its own cell with a wide empty margin and does not touch or cross into another cell. No grid lines, no text, no labels, no numbers, no ground shadows.
+Row 1: (1) SCRATCHER SHIELD: a round cork cat scratching pad as a sturdy hero shield with a wooden rim and an embossed paw, front view. (2) MAGIC CUSHION: a plump pink-purple square cushion with gold tassels and a paw emblem, slightly tilted, a few sparkles. (3) FEATHER LURE: a cat teaser wand lure with three bright blue and white feathers and a small golden bell. (4) TOY MOUSE: a gray wind-up toy mouse running to the right, no motion lines.
+Row 2: (5) HEAT MAT: a cozy electric blanket lying on the floor, orange with a glowing paw pattern, seen from a high top-down angle, wavy irregular edges. (6) WIND SLASH: one elegant curved crescent slash of white and light blue wind, tapering at both ends. (7) IMPACT: a compact yellow-white comic hit spark with a few flying bits. (8) CRITICAL IMPACT: a sharper, stronger hit spark in gold and red, with tiny stars.
+Row 3: (9) GIANT PAW: a big cat arm coming straight down from above, white paw with pink pads, orange tabby fur, the top of the arm fading out, no debris. (10) CRACKED GROUND: a round crater of cracked floor pieces seen from a high top-down angle, empty in the middle. (11) RAT FOOTPRINT: one single red rat footprint with claws, seen from directly above, toes pointing up. (12) DUST TRAIL: a low cloud of running dust, moving to the left.
+Style: thick clean black line art, cel shading with soft highlights, vivid saturated colors, cute but mischievous game-character design, exactly the same style as the attached reference. No watermark, no signature.
+```
 
 받은 뒤 할 일(개발 메모): `public/art/world/surv/awk-<id>.webp`로 잘라 넣고 `survivor/main.ts`의 `AWK_ART`에 id를 더한다.
 
