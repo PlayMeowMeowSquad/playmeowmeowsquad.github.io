@@ -205,7 +205,10 @@
       .home2 .ptitle { position: sticky; top: 0; z-index: 2; font-size: 24px; padding: 6px 2px 8px; background: linear-gradient(#24132e 80%, transparent); color: #ffd24a; }
       .home2 .ptitle small { font-size: 13px; color: #fff; opacity: .7; margin-left: 6px; }
       .home2 .cdetail { display: flex; gap: 10px; background: linear-gradient(135deg, rgba(255,246,234,.97), rgba(255,226,190,.97)); color: #3a2230; border-radius: 18px; padding: 10px; border: 3px solid #ffb84a; min-height: 190px; }
-      .home2 .cdetail .full { width: 38%; max-height: 190px; object-fit: contain; align-self: center; animation: bob 2.2s ease-in-out infinite; }
+      .home2 .cdetail .look { width: 38%; flex: none; align-self: center; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+      .home2 .cdetail .full { width: 100%; height: 165px; object-fit: contain; animation: bob 2.2s ease-in-out infinite; }
+      .home2 .cdetail .look .a1, .home2 .cdetail .look.awk .a0 { display: none; } .home2 .cdetail .look.awk .a1 { display: inline; } .home2 .cdetail .look.awk .full.a1 { display: block; filter: drop-shadow(0 0 7px #ffc93c); }
+      .home2 .cdetail .look button { border: 0; border-radius: 10px; background: #7a4ad0; color: #fff; font-size: 13px; padding: 5px 10px; box-shadow: 0 2px 0 #46258a; white-space: nowrap; }
       .home2 .cdetail .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
       .home2 .cdetail .nm b { font-weight: normal; font-size: 22px; }
       .home2 .cdetail .nm small { display: block; font-size: 12px; opacity: .6; }
@@ -231,7 +234,7 @@
       .home2 .pg-cats .cgrid { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; align-content: start; padding: 4px 3px 12px; margin-top: 8px; }
       @media (max-height: 760px) {
         .home2 .pg-cats .cdetail { min-height: 0; padding: 8px; }
-        .home2 .pg-cats .cdetail .full { max-height: 140px; }
+        .home2 .pg-cats .cdetail .full { height: 118px; }
         .home2 .pg-cats .cdetail p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .home2 .pg-cats .cdetail .tree { font-size: 11px; line-height: 1.35; }
         .home2 .pg-cats .cdetail .act { font-size: 15px; padding: 6px; }
