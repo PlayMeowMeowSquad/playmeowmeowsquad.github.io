@@ -72,7 +72,10 @@ const AWK: Record<Arche, { aura: string; col: string }> = {
   lob: { aura: 'awaken-fire', col: '#ff6a2b' }, boom: { aura: 'awaken-bolt', col: '#5cc8ff' }, cone: { aura: 'awaken-rainbow', col: '#6fe0ff' },
   summon: { aura: 'awaken-heart', col: '#ff8ac8' }, strike: { aura: 'awaken-fire', col: '#ff5a3c' },
 };
-const awkCat = (id: string) => (AWK_ART.has(id) ? surv(`awk-${id}`) : null);
+const awkCat = (id: string) => surv(`awk-${id}`);
+/** 각성한 고양이의 걷는 그림 (받은 것만) */
+const AWK_STEP = new Set<string>([]);
+const awkStep = (id: string) => (AWK_STEP.has(id) ? surv(`awkb-${id}`) : null);
 /** 그림 모양 그대로 한 색으로 채운 그림자. 한 번 만들어 두고 다시 쓴다 */
 const tints = new Map<string, HTMLCanvasElement>();
 function tintCat(img: HTMLImageElement, col: string, crisp = false): HTMLCanvasElement {
@@ -180,11 +183,11 @@ const FX_IMG: Record<string, string> = {
   notes: 'notes', bigpaw: 'bigpaw', laser: 'laser', churu: 'jelly', zap: 'zap', pounce: 'pounce', mousetoy: 'mouse', cushion: 'ring', water: 'splash',
   hairball: 'hairball', shadow: 'shadow', file: 'file', swatter: 'swat', howl: 'quake', whirl: 'whirl', coin: 'coin', sheep: 'sheep', jack: 'jack',
   dryer: 'gust', sand: 'sand', blanket: 'heat', chomp: 'chomp', kibble: 'kibble', pawstamp: 'stamp', bubble: 'bubble', tail: 'tail', whistle: 'notes',
-  cup: 'splash', bowl: 'bowl', mane: 'mane', scratchpost: 'post',
+  cup: 'splash', bowl: 'bowl', mane: 'mane',
 };
-/** 둘레를 도는 물건: 스크래처 기둥 · 푹신한 쿠션 */
+/** 둘레를 도는 물건: 스크래처 방패 · 마법 쿠션 */
 const ORB_COL: Record<string, string> = { scratchpost: '#fff3d6', cushion: '#ff9fdc' };
-const orbImg = (c: CatDef) => (c.weapon.fx === 'scratchpost' ? surv('orb-post') : c.weapon.fx === 'cushion' ? surv('orb-cushion') : fxImg(c));
+const orbImg = (c: CatDef) => (c.weapon.fx === 'scratchpost' ? surv('fx2-shield') : c.weapon.fx === 'cushion' ? surv('fx2-cushion') : fxImg(c));
 /** 오른쪽을 보고 그려진 그림은 덜 돌린다 (나머지는 위를 보고 그려짐) */
 const SHOT_ROT: Record<string, number> = { bigpaw: 0.25, jelly: 0.25, bell: 0.4, mouse: 0, pounce: 0.2 };
 const fxImg = (c: CatDef) => getWorld(`fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`);
@@ -340,8 +343,8 @@ function sImg(path: string): HTMLImageElement | null {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = `art/world/${path}.webp?v=${ART_V}`; SIMG.set(path, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
-const SURV = ['gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest-open', 'bomb', 'bell', 'crown', 'floor-wood', 'floor-entrance', 'floor-kitchen', 'floor-bathroom', 'floor-garden', 'floor-attic',
-  'fx-levelup', 'fx-heal', 'fx-hit', 'fx-crit', 'fx-magnet', 'fx-shock', 'fx-poof', 'fx-reward'];
+const SURV = ['fx2-shield', 'fx2-cushion', 'fx2-lure', 'fx2-mouse', 'fx2-mat', 'fx2-wind', 'fx2-hit', 'fx2-crit', 'fx2-paw', 'fx2-crater', 'fx2-print', 'fx2-dust', 'gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest-open', 'bomb', 'bell', 'crown', 'floor-wood', 'floor-entrance', 'floor-kitchen', 'floor-bathroom', 'floor-garden', 'floor-attic',
+  'fx-levelup', 'fx-heal', 'fx-magnet', 'fx-shock', 'fx-poof', 'fx-reward'];
 for (const n of SURV) sImg(`surv/${n}`);
 const surv = (n: string) => sImg(`surv/${n}`);
 /** 폭발: 번쩍 → 불덩이 → 튀는 돌 → 피어오르는 연기 → 그을음. fire=false면 물건이 떨어져 깨지는 모습 */
@@ -354,9 +357,12 @@ function explode(x: number, y: number, r: number, wait = 0, fire = true): void {
 }
 const BOOM_LIFE = 1.15;
 function drawScorch(): void {
-  const im = getWorld('fx-splash'); if (!im) return;
-  for (const b of booms) if (b.t > 0.05) { const w = b.r * 1.9, h = w * 0.6; ctx.globalAlpha = (b.fire ? 0.5 : 0.28) * Math.min(1, (BOOM_LIFE - b.t) * 2.5); ctx.drawImage(tintCat(im, '#2b1712'), b.x - w / 2, b.y - h / 2, w, h); }
-  ctx.globalAlpha = 1;
+  const im = surv('fx2-crater'); if (!im) return;
+  const put = (x: number, y: number, w: number, o: number) => { const h = (w * im.naturalHeight) / im.naturalWidth; ctx.globalAlpha = o; ctx.drawImage(im, x - w / 2, y - h / 2, w, h); };
+  ctx.save(); ctx.globalCompositeOperation = 'multiply'; // 바닥 색에 스며들게
+  for (const b of booms) if (b.t > 0.05) put(b.x, b.y, b.r * 1.7, 0.9 * Math.min(1, (BOOM_LIFE - b.t) * 2.5));
+  for (const q of stomps) if (q.t > STOMP) put(q.x, q.y + 14, 150, Math.min(1, (0.72 - q.t) * 5));
+  ctx.restore();
 }
 function drawBooms(): void {
   const put = (im: HTMLImageElement | HTMLCanvasElement | null, x: number, y: number, z: number, rot: number, al: number): void => {
@@ -660,7 +666,6 @@ const ROOM_GIM: Record<string, GimKind> = { living: 'vac', kitchen: 'burn', bath
 /** 새로 받은 그림 이름 (evo-*, gim-*). 받기 전에는 비슷한 그림으로 대신한다. 없는 파일은 부르지 않는다 */
 const NEW_ART = new Set<string>(['evo-proj', 'evo-orbit', 'evo-pulse', 'evo-field', 'evo-beam', 'evo-chain', 'evo-lob', 'evo-boom', 'evo-cone', 'evo-summon', 'evo-strike', 'gim-burner', 'gim-burner-on', 'gim-wave', 'gim-lamp', 'gim-tornado']);
 /** 각성 전용 그림(surv/awk-<고양이>.webp)이 있는 고양이. 없으면 평소 그림에 빛 테두리와 기운을 두른다 */
-const AWK_ART = new Set<string>([]);
 const newArt = (n: string, alt: string) => (NEW_ART.has(n) ? surv(n) : getWorld(alt));
 let gims: Gim[] = [], nextGim = 40, lastGim = '', gimRoom = '';
 const gimSeen = new Set<string>();
@@ -859,7 +864,7 @@ if (new URLSearchParams(location.search).get('bench')) Object.assign(window, { _
 if (new URLSearchParams(location.search).get('bench')) (window as unknown as { __bench: typeof benchRun; __cats: string[] }).__bench = benchRun, (window as unknown as { __cats: string[] }).__cats = CATS.map((c) => c.id), (window as unknown as { __setBal: (b: Record<string, number>) => void }).__setBal = (b) => { BAL = b; };
 
 // ── 시작 ──
-function newPal(c: CatDef): Pal { sImg(`front-b/${c.id}`); return { cat: c, lv: 1, cd: 0.5 + Math.random() * 0.5, x: px, y: py + 30, face: 1, swing: 0, ang: Math.random() * 6, kills: 0 }; }
+function newPal(c: CatDef): Pal { sImg(`front-b/${c.id}`); awkCat(c.id); return { cat: c, lv: 1, cd: 0.5 + Math.random() * 0.5, x: px, y: py + 30, face: 1, swing: 0, ang: Math.random() * 6, kills: 0 }; }
 /** 전투 그림(적·이펙트 등)을 다 받았나. 홈 화면은 이걸 기다리지 않고 먼저 뜬다 (첫 로딩을 가볍게) */
 let artOK = false, artReady: Promise<void> = Promise.resolve();
 let waitStart = false;
@@ -1130,8 +1135,8 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
   if (cid) dealt[cid] = (dealt[cid] ?? 0) + Math.min(d, Math.max(0, m.hp));
   m.hp -= d;
   m.hitFlash = 0.1;
-  if (d > 120) { if (by && critSnd <= 0) { critSnd = 0.12; sound.play('crit'); } if (critFx <= 0 || m.boss) { critFx = 0.09; pop('fx-crit', m.x, m.y - m.def.size * 0.5, 40, 0.22, 0.35); } if (stopT <= 0 && t - lastStop > 0.4) { stopT = 0.03; lastStop = t; } }
-  else if (Math.random() < 0.12) pop('fx-hit', m.x, m.y - m.def.size * 0.5, 26, 0.22, 0.3);
+  if (d > 120) { if (by && critSnd <= 0) { critSnd = 0.12; sound.play('crit'); } if (critFx <= 0 || m.boss) { critFx = 0.09; pop('fx2-crit', m.x, m.y - m.def.size * 0.5, 44, 0.22, 0.35); } if (stopT <= 0 && t - lastStop > 0.4) { stopT = 0.03; lastStop = t; } }
+  else if (Math.random() < 0.12) pop('fx2-hit', m.x, m.y - m.def.size * 0.5, 26, 0.22, 0.3);
   if (knock && !m.boss) { const a = Math.atan2(m.y - fromY, m.x - fromX); const kb = knock * heavy(); m.x += Math.cos(a) * kb; m.y += Math.sin(a) * kb; }
   if (floats.length < 50 && (d > 40 || Math.random() < 0.35)) floats.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y - m.def.size, text: `${Math.round(d)}`, t: 0, color: dot || (d > 120 ? '#ffd84d' : '#fff'), size: d > 120 ? 20 : 12 });
   if (!dot) sound.play('hit');
@@ -1275,11 +1280,11 @@ function updateMobs(dt: number): void {
     }
     if (m.rushv) {
       m.x += m.rushv.vx * dt; m.y += m.rushv.vy * dt; m.vx = m.rushv.vx;
-      if (!simOn && (m.boss || m.champ) && Math.floor(m.rushv.life * 16) !== Math.floor((m.rushv.life - dt) * 16)) pops.push({ img: getWorld('fx-poof'), name: '', x: m.x, y: m.y + 6, t: 0, life: 0.45, size: m.def.size * 1.3, grow: 0.5 });
+      if (!simOn && (m.boss || m.champ) && Math.floor(m.rushv.life * 16) !== Math.floor((m.rushv.life - dt) * 16)) pops.push({ img: surv('fx2-dust'), name: '', x: m.x, y: m.y + 6, t: 0, life: 0.45, size: m.def.size * 1.3, grow: 0.5 });
       if (terPush(m.x, m.y, Math.min(46, m.def.size * 0.45)).hit) {
         // 상자에 쾅: 돌진 끝. 보스·정예는 잠깐 기절
         m.rushv = undefined;
-        if (m.boss || m.champ) { m.stunT = 1.6; m.hitFlash = 0.2; shake = Math.max(shake, 6); sound.play('boom'); floats.push({ x: m.x, y: m.y - m.def.size - 20, text: '💫 기절!', t: 0, color: '#ffd84d', size: 22 }); pop('fx-hit', m.x, m.y - 20, 90, 0.35, 0.4); }
+        if (m.boss || m.champ) { m.stunT = 1.6; m.hitFlash = 0.2; shake = Math.max(shake, 6); sound.play('boom'); floats.push({ x: m.x, y: m.y - m.def.size - 20, text: '💫 기절!', t: 0, color: '#ffd84d', size: 22 }); pop('fx2-hit', m.x, m.y - 20, 90, 0.35, 0.4); }
         continue;
       }
       m.rushv.life -= dt;
@@ -1814,7 +1819,7 @@ function updateShots(dt: number): void {
         for (const m of inRange(pl.x, pl.y, pl.r)) { hurtMob(m, pl.dmg, pl.owner, 24, pl.x, pl.y); if (!m.boss) stun(m, 0.7); }
         const fi = fxImg(pl.owner.cat);
         pops.push({ img: fi, name: '', x: pl.x, y: pl.y - 10, t: 0, life: 0.45, size: pl.r * 1.6, grow: 0.5 });
-        pop('fx-hit', pl.x, pl.y - 14, pl.r * 1.3, 0.3, 0.4);
+        pop('fx2-hit', pl.x, pl.y - 14, pl.r * 1.3, 0.3, 0.4);
         sound.play('boom');
       }
       continue;
@@ -1846,12 +1851,12 @@ function updateShots(dt: number): void {
   shake = Math.max(0, shake - dt * 30);
   for (const e of eshots) {
     e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt; e.rot += dt * 8;
-    if (terBox(e.x, e.y)) { e.life = 0; pop('fx-hit', e.x, e.y, 30, 0.2, 0.3); continue; }
+    if (terBox(e.x, e.y)) { e.life = 0; pop('fx2-hit', e.x, e.y, 30, 0.2, 0.3); continue; }
     if (Math.hypot(px - e.x, py - (e.y + 10)) < 14 + e.size * 0.25) {
       e.life = 0;
       if (e.web) { webT = 2.2; banner = { text: '🕸️ 거미줄에 걸렸어요! 잠깐 느려져요', t: 1.4 }; }
       dmgSrc = 'shot'; hurtPlayer(e.dmg); dmgSrc = 'melee';
-      pop('fx-hit', px, py - 20, 40, 0.25, 0.3);
+      pop('fx2-hit', px, py - 20, 40, 0.25, 0.3);
     }
   }
   eshots = eshots.filter((e) => e.life > 0);
@@ -1865,7 +1870,7 @@ function updateShots(dt: number): void {
     if (d.t >= 0.55 && d.t - dt < 0.55) {
       for (const m of inRange(d.x2, d.y2, d.r)) hurtMob(m, d.dmg, d.owner, 30, d.x2, d.y2);
       if (d.fall) rings.push({ x: d.x2, y: d.y2, r: 0, max: d.r, t: 0, color: d.owner.cat.weapon.color, img: fxImg(d.owner.cat) }); else explode(d.x2, d.y2, Math.min(95, d.r * 0.95));
-      if (d.fall) pop('fx-hit', d.x2, d.y2 - 10, 70, 0.3, 0.4);
+      if (d.fall) pop('fx2-hit', d.x2, d.y2 - 10, 70, 0.3, 0.4);
       sound.play('boom');
     }
   }
@@ -1980,18 +1985,18 @@ function tickUlt(dt: number): void {
     q.t += dt;
     if (!q.hit && q.t >= STOMP) {
       q.hit = true; shake = Math.max(shake, 7); sound.play('thud');
-      pops.push({ img: getWorld('fx-dirt'), name: '', x: q.x, y: q.y - 24, t: 0, life: 0.42, size: 104, grow: 0.35 });
+      pops.push({ img: getWorld('fx-dirt'), name: '', x: q.x, y: q.y + 6, t: 0, life: 0.34, size: 74, grow: 0.6 });
     }
   }
   stomps = stomps.filter((q) => q.t < 0.72);
 }
 /** 내리찍는 앞발: 위에서 뚝 떨어져 납작해졌다가 다시 올라간다 */
 function drawStomps(): void {
-  const im = surv('stomp'); if (!im) return;
+  const im = surv('fx2-paw'); if (!im) return;
   for (const q of stomps) {
     if (q.t < 0) continue;
     const fall = Math.min(1, q.t / STOMP), up = Math.max(0, (q.t - 0.5) / 0.22), sq = q.t > STOMP ? Math.max(0, 1 - (q.t - STOMP) / 0.12) : 0;
-    const w = 148 * (1 + 0.16 * sq), h = 150 * (1 - 0.2 * sq);
+    const w = 104 * (1 + 0.16 * sq), h = 177 * (1 - 0.16 * sq);
     ctx.save(); ctx.translate(q.x, q.y + 22 - 300 * (1 - fall * fall) - 90 * up * up); ctx.scale(q.f, 1);
     ctx.globalAlpha = Math.min(1, fall * 2) * (1 - up); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
   }
@@ -2405,7 +2410,7 @@ const hash = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.
 function drawCat(p: Pal, big: boolean, now: number): void {
   const H = (big ? 78 : 58) * (p.evo ? 1.25 : 1), awk = p.evo ? AWK[AR(p.cat)] : null;
   const step = moving && Math.floor(walkT * 7 + (big ? 0 : p.ang)) % 2 === 1;
-  const img = (p.evo ? awkCat(p.cat.id) : null) ?? (step ? sImg(`front-b/${p.cat.id}`) : null) ?? getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full');
+  const img = (p.evo ? (step ? awkStep(p.cat.id) : null) ?? awkCat(p.cat.id) : null) ?? (step ? sImg(`front-b/${p.cat.id}`) : null) ?? getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full');
   const bob = moving ? Math.abs(Math.sin(walkT * 7 * Math.PI)) * 2.5 : Math.sin(now * 2) * 1.2;
   ctx.save();
   ctx.translate(p.x, p.y);
@@ -2416,8 +2421,14 @@ function drawCat(p: Pal, big: boolean, now: number): void {
   }
   const k = 1 + p.swing * 0.12;
   ctx.scale(p.face * k, k);
+  // 각성한 고양이의 걸음: 발끝을 축으로 좌우로 기우뚱, 디딜 때마다 살짝 눌렸다 튄다
+  if (awk && moving && !(step && awkStep(p.cat.id))) { const wp = walkT * 7 * Math.PI + (big ? 0 : p.ang), up = Math.abs(Math.sin(wp)); ctx.translate(0, 14); ctx.rotate(Math.sin(wp) * 0.1); ctx.scale(1.04 - 0.06 * up, 0.95 + 0.08 * up); ctx.translate(0, -14 - up * 3); }
   if (big && hurtT > 0 && Math.floor(hurtT * 30) % 2) ctx.globalAlpha = 0.45;
-  if (big && dashT > 0) ctx.globalAlpha = 0.6;
+  if (big && dashT > 0) {
+    const wi = surv('fx2-wind');
+    if (wi) { const z = 120, h = (z * wi.naturalHeight) / wi.naturalWidth; ctx.save(); ctx.translate(0, -H * 0.4); ctx.rotate(Math.atan2(dashDy, Math.abs(dashDx)) * 0.8); ctx.globalAlpha = Math.min(1, dashT * 9); ctx.drawImage(wi, -z * 0.78, -h * 0.55, z, h); ctx.restore(); }
+    ctx.globalAlpha = 0.8;
+  }
   const dome = big && shieldT > 0 ? getWorld('fx-dome') : null;
   if (img) {
     const w = (H * img.naturalWidth) / img.naturalHeight;
@@ -2427,7 +2438,7 @@ function drawCat(p: Pal, big: boolean, now: number): void {
     const f = getArt(p.cat.id, 'face');
     if (f) drawFaceArtCircle(ctx, p.cat.id, f, 0, -H / 2, H * 0.4);
   }
-  if (dome) { const dw = H * (1.5 + 0.05 * Math.sin(now * 10)), dh = dw * 0.92; ctx.globalAlpha = 0.6 + 0.15 * Math.sin(now * 10); ctx.drawImage(dome, -dw / 2, 20 - dh, dw, dh); }
+  if (dome) { const dw = H * (1.5 + 0.05 * Math.sin(now * 10)), dh = dw * 0.92; ctx.globalAlpha = 0.4 + 0.1 * Math.sin(now * 10); ctx.drawImage(dome, -dw / 2, 20 - dh, dw, dh); }
   ctx.restore();
   if (!big) { txt(`${p.lv}`, p.x + 16, p.y - H + 8, 11, '#fff', 'rgba(0,0,0,0.6)'); }
 }
@@ -2512,12 +2523,12 @@ function draw(now: number): void {
     if (warn && k < 0.75) { const z = 34 + 6 * hot; ctx.drawImage(warn, h.x - z / 2, h.y - hh * 0.43 - z, z, z); }
   }
   // 돌진 예고: 칠한 길 대신, 달려올 쪽으로 붉은 발자국이 차례로 찍힌다
-  const foot = surv('print'), puff = getWorld('fx-poof'), al = getWorld('fx-alert');
+  const foot = surv('fx2-print'), puff = getWorld('fx-poof'), dust = surv('fx2-dust'), al = getWorld('fx-alert');
   const step = (x: number, y: number, a: number, z: number, o: number): void => {
     if (!foot || o <= 0) return;
     const h = (z * foot.naturalHeight) / foot.naturalWidth;
     ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2); ctx.globalAlpha = o;
-    ctx.drawImage(tintCat(foot, '#fff'), -z / 2 - 2, -h / 2 - 2, z + 4, h + 4); ctx.drawImage(tintCat(foot, '#e0342b'), -z / 2, -h / 2, z, h); ctx.restore();
+    ctx.drawImage(tintCat(foot, '#fff'), -z / 2 - 2, -h / 2 - 2, z + 4, h + 4); ctx.drawImage(foot, -z / 2, -h / 2, z, h); ctx.restore();
   };
   for (const m of mobs) if (m.tele && !m.dead) {
     const k = 1 - m.tele.t / 0.9, ca = Math.cos(m.tele.a), sa = Math.sin(m.tele.a), z = Math.max(34, Math.min(62, m.def.size * 0.85)), gap = z * 0.95, n = Math.floor(520 / gap), side = m.def.size * 0.36 + 6;
@@ -2528,7 +2539,7 @@ function draw(now: number): void {
       step(m.x + ca * d - sa * side * sg, m.y + sa * d + ca * side * sg, m.tele.a, pz, Math.min(0.85, born));
     }
     // 힘을 모으며 발을 구를 때 뒤로 이는 먼지
-    if (puff) for (let i = 0; i < 3; i++) { const q = (now * 2.2 + i / 3) % 1, w = m.def.size * (0.5 + 0.6 * q), d = m.def.size * (0.5 + q * 0.9); ctx.globalAlpha = 0.8 * (1 - q); ctx.drawImage(puff, m.x - ca * d - w / 2 + (i - 1) * 9, m.y - sa * d - w / 2 + 8, w, w); }
+    if (dust) for (let i = 0; i < 3; i++) { const q = (now * 2.2 + i / 3) % 1, w = m.def.size * (0.6 + 0.6 * q), h = (w * dust.naturalHeight) / dust.naturalWidth, d = m.def.size * (0.5 + q * 0.8); ctx.save(); ctx.translate(m.x - ca * d, m.y - sa * d + 10 + (i - 1) * 7); ctx.scale(ca < 0 ? -1 : 1, 1); ctx.globalAlpha = 0.9 * (1 - q); ctx.drawImage(dust, -w / 2, -h / 2, w, h); ctx.restore(); }
     ctx.globalAlpha = 1;
     if (al) { const w = 40 + 8 * Math.sin(now * 22); ctx.drawImage(al, m.x - w / 2, m.y - m.def.size - 40 - w / 2, w, w); }
   }
@@ -2618,6 +2629,15 @@ function draw(now: number): void {
     const wf = s.owner.cat.weapon.fx, img = s.kind === 'kit' ? getWorld('fx-cub') : wf === 'paw' ? surv('pawshot') : fxImg(s.owner.cat);
     const size = s.kind === 'kit' ? 40 : s.kind === 'shard' || s.kind === 'pellet' ? 18 : s.kind === 'boom' ? 34 : wf === 'paw' || wf === 'churu' ? 40 : 26;
     if (s.kind === 'wheel') { drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y - s.r * 0.6, s.r * 2.6, s.t * 12 * (s.vx >= 0 ? 1 : -1)); continue; }
+    if (s.kind === 'boom' && wf === 'mousetoy') {
+      const mo = surv('fx2-mouse'); if (!mo) continue;
+      const z = 52 * Math.min(1.6, Math.max(1, s.r / 18)), h = (z * mo.naturalHeight) / mo.naturalWidth, v = Math.hypot(s.vx, s.vy) || 1, fl = s.vx < 0 ? -1 : 1, tr = tintCat(mo, '#ffffff', true);
+      for (let q = 5; q >= 0; q--) {
+        ctx.save(); ctx.translate(s.x - (s.vx / v) * q * 9, s.y - (s.vy / v) * q * 9 - Math.abs(Math.sin(s.t * 16)) * 5); ctx.scale(fl, 1); ctx.rotate(Math.atan2(s.vy, Math.abs(s.vx)) * 0.7);
+        ctx.globalAlpha = q ? 0.3 * (1 - q / 6) : 1; ctx.drawImage(q ? tr : mo, -z / 2, -h / 2, z, h); ctx.restore();
+      }
+      ctx.globalAlpha = 1; continue;
+    }
     drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y, size * (s.r / 14 > 1 ? Math.min(1.6, s.r / 14) : 1), s.kind === 'boom' ? s.t * 14 : s.kind === 'kit' ? 0 : Math.atan2(s.vy, s.vx) + (SHOT_ROT[FX_IMG[wf] ?? ''] ?? Math.PI / 2));
   }
   for (const d of drops) {
@@ -2705,7 +2725,7 @@ function drawField(pl: Pool, fi: HTMLImageElement | null, a: number, born: numbe
   const R = pl.r * (0.35 + 0.65 * (1 - Math.pow(1 - born, 3))), fx = FX_IMG[pl.owner.cat.weapon.fx] ?? '', bw = fi.naturalWidth / Math.max(fi.naturalWidth, fi.naturalHeight), bh = fi.naturalHeight / Math.max(fi.naturalWidth, fi.naturalHeight);
   if (LIQUID.has(fx)) {
     const w = R * 2.3 * (1 + 0.03 * Math.sin(now * 4 + pl.seed)), h = w * 0.62;
-    ctx.globalAlpha = 0.9 * a; ctx.drawImage((fx === 'heat' && surv('hotmat')) || fi, pl.x - w / 2, pl.y - h / 2, w, h); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.9 * a; ctx.drawImage((fx === 'heat' && surv('fx2-mat')) || fi, pl.x - w / 2, pl.y - h / 2, w, h); ctx.globalAlpha = 1;
     return;
   }
   if (fx === 'feather') {
@@ -2717,6 +2737,9 @@ function drawField(pl: Pool, fi: HTMLImageElement | null, a: number, born: numbe
       ctx.save(); ctx.translate(pl.x + Math.cos(g) * rad, pl.y + Math.sin(g) * rad * 0.62 + Math.sin(now * 3.4 + i * 1.9) * 5); ctx.rotate(g * (inn ? 0 : 1) + Math.sin(now * 2.6 + i) * 0.35);
       ctx.globalAlpha = 0.95 * a; ctx.drawImage(f, -z / 2, -h / 2, z, h); ctx.restore();
     }
+    // 가운데서 낚싯대가 까딱까딱
+    const lu = surv('fx2-lure');
+    if (lu && !pools.some((o) => o !== pl && o.owner === pl.owner && o.life > pl.life)) { const z = Math.min(86, R * 0.95), h = (z * lu.naturalHeight) / lu.naturalWidth; ctx.save(); ctx.translate(pl.x - z * 0.32, pl.y + h * 0.3); ctx.rotate(Math.sin(now * 5 + pl.seed) * 0.22); ctx.globalAlpha = a; ctx.drawImage(lu, -z * 0.08, -h * 0.92, z, h); ctx.restore(); }
     ctx.globalAlpha = 1;
     return;
   }
@@ -3303,7 +3326,7 @@ const SURV_INTRO: Record<string, string> = {
 function catDetail(id: string): string {
   catView = id;
   const c = CAT_BY_ID[id], ar = AR(c), o = owned(id), cost = CAT_COST[c.rarity];
-  return `<img class="full" src="${A(`front/${c.id}.webp`)}">
+  return `<div class="look" onclick="this.classList.toggle('awk')"><img class="full a0" src="${A(`front/${c.id}.webp`)}"><img class="full a1" src="${A(`surv/awk-${c.id}.webp`)}"><button type="button"><span class="a0">✨ 각성 모습</span><span class="a1">🐱 평소 모습</span></button></div>
   <div class="info">
     <div class="nm"><i style="background:${RARITY_COLOR[c.rarity]}">${c.rarity}</i><b>${c.name}</b><small>${c.breed ?? ''}</small></div>
     <div class="sk">${c.weapon.icon} <b>${c.skillName}</b> · ${skillDesc(c)}</div>
