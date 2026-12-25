@@ -73,16 +73,39 @@ const AWK: Record<Arche, { aura: string; col: string }> = {
   summon: { aura: 'awaken-heart', col: '#ff8ac8' }, strike: { aura: 'awaken-fire', col: '#ff5a3c' },
 };
 const awkCat = (id: string) => surv(`awk-${id}`);
-/** 각성한 고양이의 걷는 그림 (받은 것만) */
-const AWK_STEP = new Set<string>([]);
-const awkStep = (id: string) => (AWK_STEP.has(id) ? surv(`awkb-${id}`) : null);
+/** 각성한 고양이의 두 다리 사이 위치 (그림 너비를 1로 봤을 때) */
+const LEG_X: Record<string, number> = { cheese: 0.55, godeungeo: 0.51, huindungi: 0.6, chaos: 0.5, curl: 0.46, whitemackerel: 0.45, mustache: 0.53, snowshoe: 0.53, mainecoon: 0.58, siamese: 0.42, bengal: 0.62, sphynx: 0.43, bombay: 0.56, turkishvan: 0.49, pixiebob: 0.51, toyger: 0.55, russianblue: 0.41, scottish: 0.43, munchkin: 0.6, persian: 0.61, norwegian: 0.49, ragdoll: 0.57, mau: 0.41, lykoi: 0.6, selkirk: 0.55, britgold: 0.44, himalayan: 0.56, singapura: 0.46, cheesetabby: 0.46, tuxedo: 0.47, samsaek: 0.48, cow: 0.5, americanshort: 0.44, abyssinian: 0.43, havana: 0.5, bobtail: 0.55, devon: 0.52, burmilla: 0.51, manx: 0.49, lioncut: 0.51 };
+const steps = new Map<string, HTMLCanvasElement>();
+/** 걷는 그림: 서 있는 그림에서 한쪽 다리만 부드럽게 당겨 올린다 (side 0 = 화면 왼쪽 다리). 한 번 만들어 두고 다시 쓴다 */
+function awkStep(id: string, side: 0 | 1): HTMLCanvasElement | null {
+  const key = `${id}|${side}`, old = steps.get(key); if (old) return old;
+  const img = awkCat(id), xs = LEG_X[id]; if (!img || xs === undefined) return null;
+  const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; c.id = `step-${key}`;
+  const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+  const top = Math.floor(H * 0.55), n = H - top, a = g.getImageData(0, top, W, n), o = g.createImageData(W, n), S1 = a.data, O = o.data;
+  const sm = (v: number): number => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
+  for (let x = 0; x < W; x++) {
+    const h0 = sm((x / W - xs + 0.06) / 0.12), lift = 0.075 * H * (side ? h0 : 1 - h0);
+    for (let y = 0; y < n; y++) {
+      let v = y; for (let i = 0; i < 6; i++) v = y + lift * sm(((v + top) / H - 0.66) / 0.24);
+      const y0 = Math.floor(v), f = v - y0, i0 = (y0 * W + x) * 4, i1 = i0 + W * 4, a0 = y0 < n ? S1[i0 + 3] * (1 - f) : 0, a1 = y0 + 1 < n ? S1[i1 + 3] * f : 0, al = a0 + a1, q = (y * W + x) * 4;
+      if (al <= 0) continue;
+      for (let k = 0; k < 3; k++) O[q + k] = ((a0 ? S1[i0 + k] * a0 : 0) + (a1 ? S1[i1 + k] * a1 : 0)) / al;
+      O[q + 3] = al;
+    }
+  }
+  g.putImageData(o, 0, top); steps.set(key, c);
+  return c;
+}
 /** 그림 모양 그대로 한 색으로 채운 그림자. 한 번 만들어 두고 다시 쓴다 */
 const tints = new Map<string, HTMLCanvasElement>();
-function tintCat(img: HTMLImageElement, col: string, crisp = false): HTMLCanvasElement {
-  const key = `${img.src}|${col}|${crisp}`, old = tints.get(key);
+const picW = (im: HTMLImageElement | HTMLCanvasElement): number => (im instanceof HTMLImageElement ? im.naturalWidth : im.width);
+const picH = (im: HTMLImageElement | HTMLCanvasElement): number => (im instanceof HTMLImageElement ? im.naturalHeight : im.height);
+function tintCat(img: HTMLImageElement | HTMLCanvasElement, col: string, crisp = false): HTMLCanvasElement {
+  const key = `${img instanceof HTMLImageElement ? img.src : img.id}|${col}|${crisp}`, old = tints.get(key);
   if (old) return old;
   const c = document.createElement('canvas'), h = 200;
-  c.height = h; c.width = Math.max(1, Math.round((h * img.naturalWidth) / img.naturalHeight));
+  c.height = h; c.width = Math.max(1, Math.round((h * picW(img)) / picH(img)));
   const g = c.getContext('2d')!;
   g.drawImage(img, 0, 0, c.width, h);
   // 그림 둘레의 옅은 빛은 지우고 몸 윤곽만 남긴다
@@ -92,7 +115,7 @@ function tintCat(img: HTMLImageElement, col: string, crisp = false): HTMLCanvasE
   return c;
 }
 /** 빛 테두리: 색 그림자를 여덟 방향으로 조금씩 밀어 뒤에 깐다 */
-function glowCat(img: HTMLImageElement, col: string, x: number, y: number, w: number, h: number, r: number): void {
+function glowCat(img: HTMLImageElement | HTMLCanvasElement, col: string, x: number, y: number, w: number, h: number, r: number): void {
   const c = tintCat(img, col);
   for (let i = 0; i < 8; i++) ctx.drawImage(c, x + Math.cos((i * Math.PI) / 4) * r, y + Math.sin((i * Math.PI) / 4) * r, w, h);
 }
@@ -2410,7 +2433,8 @@ const hash = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.
 function drawCat(p: Pal, big: boolean, now: number): void {
   const H = (big ? 78 : 58) * (p.evo ? 1.25 : 1), awk = p.evo ? AWK[AR(p.cat)] : null;
   const step = moving && Math.floor(walkT * 7 + (big ? 0 : p.ang)) % 2 === 1;
-  const img = (p.evo ? (step ? awkStep(p.cat.id) : null) ?? awkCat(p.cat.id) : null) ?? (step ? sImg(`front-b/${p.cat.id}`) : null) ?? getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full');
+  const gait = Math.sin(walkT * 7 * Math.PI + (big ? 0 : p.ang)); // 양수면 화면 왼쪽 다리를 든다
+  const img = (p.evo ? (moving && Math.abs(gait) > 0.35 ? awkStep(p.cat.id, gait > 0 ? 0 : 1) : null) ?? awkCat(p.cat.id) : null) ?? (step ? sImg(`front-b/${p.cat.id}`) : null) ?? getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full');
   const bob = moving ? Math.abs(Math.sin(walkT * 7 * Math.PI)) * 2.5 : Math.sin(now * 2) * 1.2;
   ctx.save();
   ctx.translate(p.x, p.y);
@@ -2422,7 +2446,7 @@ function drawCat(p: Pal, big: boolean, now: number): void {
   const k = 1 + p.swing * 0.12;
   ctx.scale(p.face * k, k);
   // 각성한 고양이의 걸음: 발끝을 축으로 좌우로 기우뚱, 디딜 때마다 살짝 눌렸다 튄다
-  if (awk && moving && !(step && awkStep(p.cat.id))) { const wp = walkT * 7 * Math.PI + (big ? 0 : p.ang), up = Math.abs(Math.sin(wp)); ctx.translate(0, 14); ctx.rotate(Math.sin(wp) * 0.1); ctx.scale(1.04 - 0.06 * up, 0.95 + 0.08 * up); ctx.translate(0, -14 - up * 3); }
+  if (awk && moving) { const up = Math.abs(gait); ctx.translate(0, 14); ctx.rotate(gait * 0.07); ctx.scale(1.02 - 0.03 * up, 0.97 + 0.04 * up); ctx.translate(0, -14 - up * 2); }
   if (big && hurtT > 0 && Math.floor(hurtT * 30) % 2) ctx.globalAlpha = 0.45;
   if (big && dashT > 0) {
     const wi = surv('fx2-wind');
@@ -2431,7 +2455,7 @@ function drawCat(p: Pal, big: boolean, now: number): void {
   }
   const dome = big && shieldT > 0 ? getWorld('fx-dome') : null;
   if (img) {
-    const w = (H * img.naturalWidth) / img.naturalHeight;
+    const w = (H * picW(img)) / picH(img);
     if (awk) glowCat(img, awk.col, -w / 2, 14 - H - bob, w, H, 2.4 + 0.8 * Math.sin(now * 6));
     ctx.drawImage(img, -w / 2, 14 - H - bob, w, H);
   } else {
@@ -2610,7 +2634,7 @@ function draw(now: number): void {
   // 도는 무기
   for (const p of team) {
     if (AR(p.cat) !== 'orbit') continue;
-    const s = stat(p), n = orbitN(p), r = 66 * s.area, img = orbImg(p.cat), z = 54 * Math.min(1.5, s.area);
+    const s = stat(p), n = orbitN(p), r = 66 * s.area, img = orbImg(p.cat), z = 48 * Math.min(1.2, s.area);
     if (!img) continue;
     const k = z / Math.max(img.naturalWidth, img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k, tr = tintCat(img, p.evo ? '#ffd84d' : ORB_COL[p.cat.weapon.fx] ?? '#ffffff', true);
     for (let i = 0; i < n; i++) {
@@ -2948,6 +2972,7 @@ function drawAwaken(p: Pal, k: number, cx: number, cy: number, now: number): voi
     const c = tintCat(base, '#fff'); ctx.globalAlpha = q * q; put(c, c.width, c.height, h, dx); ctx.globalAlpha = 1;
     return;
   }
+  awkStep(p.cat.id, 0); awkStep(p.cat.id, 1); // 걷는 그림은 장면이 나오는 동안 미리 만든다
   const d = k - AWK_AT, img = awkCat(p.cat.id) ?? base, h = 178 * (1 + 0.22 * Math.max(0, 1 - d * 4)) * (1 + 0.015 * Math.sin(now * 4)), w = (h * img.naturalWidth) / img.naturalHeight;
   const art = evoArt(ar), au = getWorld(a.aura);
   if (art) { const s = 250 * Math.min(1, 0.4 + d * 3), r = s / Math.max(art.naturalWidth, art.naturalHeight); ctx.globalAlpha = 0.5; ctx.drawImage(art, cx - (art.naturalWidth * r) / 2, cy - 6 - (art.naturalHeight * r) / 2, art.naturalWidth * r, art.naturalHeight * r); ctx.globalAlpha = 1; }
