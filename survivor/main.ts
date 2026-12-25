@@ -180,8 +180,11 @@ const FX_IMG: Record<string, string> = {
   notes: 'notes', bigpaw: 'bigpaw', laser: 'laser', churu: 'jelly', zap: 'zap', pounce: 'pounce', mousetoy: 'mouse', cushion: 'ring', water: 'splash',
   hairball: 'hairball', shadow: 'shadow', file: 'file', swatter: 'swat', howl: 'quake', whirl: 'whirl', coin: 'coin', sheep: 'sheep', jack: 'jack',
   dryer: 'gust', sand: 'sand', blanket: 'heat', chomp: 'chomp', kibble: 'kibble', pawstamp: 'stamp', bubble: 'bubble', tail: 'tail', whistle: 'notes',
-  cup: 'splash', bowl: 'bowl', mane: 'mane',
+  cup: 'splash', bowl: 'bowl', mane: 'mane', scratchpost: 'post',
 };
+/** 둘레를 도는 물건: 스크래처 기둥 · 푹신한 쿠션 */
+const ORB_COL: Record<string, string> = { scratchpost: '#fff3d6', cushion: '#ff9fdc' };
+const orbImg = (c: CatDef) => (c.weapon.fx === 'scratchpost' ? surv('orb-post') : c.weapon.fx === 'cushion' ? surv('orb-cushion') : fxImg(c));
 /** 오른쪽을 보고 그려진 그림은 덜 돌린다 (나머지는 위를 보고 그려짐) */
 const SHOT_ROT: Record<string, number> = { bigpaw: 0.25, jelly: 0.25, bell: 0.4, mouse: 0, pounce: 0.2 };
 const fxImg = (c: CatDef) => getWorld(`fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`);
@@ -230,7 +233,7 @@ let overT = false, quitRun = false, overTimer = 0;
 /** 고양이별로 준 피해 (결과 화면 막대). by 없이 들어가는 피해(할퀴기·화상)는 creditId 로 주인을 알려 준다 */
 let dealt: Record<string, number> = {}, creditId = '';
 /** 보스를 잡는 순간 느려지는 연출 (남은 실제 시간) */
-let slowMo = 0, evoSnd = 0, critSnd = 0, earlyN = 0;
+let slowMo = 0, evoSnd = 0, critSnd = 0, critFx = 0, earlyN = 0;
 /** 광고 보고 부활: 판마다 한 번 (포털에서만) */
 let adRev = false, reviveAt = 0, reviving = false;
 let t = 0, kills = 0, level = 1, xp = 0, uid = 1;
@@ -1127,7 +1130,7 @@ function hurtMob(m: Mob, dmg: number, by: Pal | null, knock = 0, fromX = px, fro
   if (cid) dealt[cid] = (dealt[cid] ?? 0) + Math.min(d, Math.max(0, m.hp));
   m.hp -= d;
   m.hitFlash = 0.1;
-  if (d > 120) { if (by && critSnd <= 0) { critSnd = 0.12; sound.play('crit'); } pop('fx-crit', m.x, m.y - m.def.size * 0.5, 56, 0.3, 0.4); if (stopT <= 0 && t - lastStop > 0.4) { stopT = 0.03; lastStop = t; } }
+  if (d > 120) { if (by && critSnd <= 0) { critSnd = 0.12; sound.play('crit'); } if (critFx <= 0 || m.boss) { critFx = 0.09; pop('fx-crit', m.x, m.y - m.def.size * 0.5, 40, 0.22, 0.35); } if (stopT <= 0 && t - lastStop > 0.4) { stopT = 0.03; lastStop = t; } }
   else if (Math.random() < 0.12) pop('fx-hit', m.x, m.y - m.def.size * 0.5, 26, 0.22, 0.3);
   if (knock && !m.boss) { const a = Math.atan2(m.y - fromY, m.x - fromX); const kb = knock * heavy(); m.x += Math.cos(a) * kb; m.y += Math.sin(a) * kb; }
   if (floats.length < 50 && (d > 40 || Math.random() < 0.35)) floats.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y - m.def.size, text: `${Math.round(d)}`, t: 0, color: dot || (d > 120 ? '#ffd84d' : '#fff'), size: d > 120 ? 20 : 12 });
@@ -2264,7 +2267,7 @@ function update(dt: number): void {
   updatePals(dt);
   updateShots(dt);
   updateGems(dt);
-  banner.t -= dt; evoSnd -= dt; critSnd -= dt;
+  banner.t -= dt; evoSnd -= dt; critSnd -= dt; critFx -= dt;
   buffT = Math.max(0, buffT - dt);
   if (clearT > 0) { clearT -= dt; if (clearT <= 0) finish('win'); }
   if (isEndless() && t >= S.winAt && !overT && state === 'play') { if (simOn && NEWB.ot) overT = true; else if (simOn || AUTO) finish('win'); else askMore(); }
@@ -2596,11 +2599,19 @@ function draw(now: number): void {
   // 도는 무기
   for (const p of team) {
     if (AR(p.cat) !== 'orbit') continue;
-    const s = stat(p), n = orbitN(p), r = 66 * s.area, img = fxImg(p.cat);
+    const s = stat(p), n = orbitN(p), r = 66 * s.area, img = orbImg(p.cat), z = 54 * Math.min(1.5, s.area);
+    if (!img) continue;
+    const k = z / Math.max(img.naturalWidth, img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k, tr = tintCat(img, p.evo ? '#ffd84d' : ORB_COL[p.cat.weapon.fx] ?? '#ffffff', true);
     for (let i = 0; i < n; i++) {
-      const a = p.ang + (i / n) * Math.PI * 2, ox = px + Math.cos(a) * r, oy = py + Math.sin(a) * r;
-      drawFx(img, p.cat.weapon.icon, p.cat.weapon.color, ox, oy, 30 * s.area, a * 2);
+      const a = p.ang + (i / n) * Math.PI * 2;
+      // 지나온 길에 옅어지는 잔상을 남긴다 (물건은 세운 채로 살짝만 기운다)
+      for (let q = 6; q >= 0; q--) {
+        const b = a - q * 0.085, g = 1 - q * 0.09;
+        ctx.save(); ctx.translate(px + Math.cos(b) * r, py + Math.sin(b) * r); ctx.rotate(-Math.sin(b) * 0.3 + Math.sin(now * 9 + i * 2) * 0.06);
+        ctx.globalAlpha = q ? 0.42 * (1 - q / 7) : 1; ctx.drawImage(q ? tr : img, (-w * g) / 2, (-h * g) / 2, w * g, h * g); ctx.restore();
+      }
     }
+    ctx.globalAlpha = 1;
   }
   // 날아가는 것
   for (const s of shots) {
