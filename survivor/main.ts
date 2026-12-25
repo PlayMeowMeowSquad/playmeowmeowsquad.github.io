@@ -65,6 +65,34 @@ const evoReady = (p: Pal) => !p.evo && p.lv >= S.maxLv && (pas[EVO[AR(p.cat)].pa
 /** 진화한 스킬만의 소리와 그림 */
 const EVO_SND: Record<Arche, string> = { proj: 'throw', orbit: 'shield', pulse: 'thud', field: 'splash', beam: 'laser', chain: 'zap', lob: 'thud', boom: 'wheel', cone: 'splash', summon: 'meow-hi', strike: 'scratch' };
 const EVO_ALT: Record<Arche, string> = { proj: 'fx-flash', orbit: 'fx-whirl', pulse: 'fx-quake', field: 'fx-poison', beam: 'fx-laser', chain: 'fx-zap', lob: 'fx-meteor', boom: 'fx-wheel', cone: 'fx-splash', summon: 'fx-cub', strike: 'fx-claw' };
+/** 진화한 고양이가 두르는 기운과 빛 색 */
+const AWK: Record<Arche, { aura: string; col: string }> = {
+  proj: { aura: 'awaken-paw', col: '#ffc93c' }, orbit: { aura: 'awaken-fire', col: '#ff8a2b' }, pulse: { aura: 'awaken-fire', col: '#ff8a2b' },
+  field: { aura: 'aura-purple', col: '#b06bff' }, beam: { aura: 'awaken-rainbow', col: '#ff9df0' }, chain: { aura: 'awaken-bolt', col: '#5cc8ff' },
+  lob: { aura: 'awaken-fire', col: '#ff6a2b' }, boom: { aura: 'awaken-bolt', col: '#5cc8ff' }, cone: { aura: 'awaken-rainbow', col: '#6fe0ff' },
+  summon: { aura: 'awaken-heart', col: '#ff8ac8' }, strike: { aura: 'awaken-fire', col: '#ff5a3c' },
+};
+const awkCat = (id: string) => (AWK_ART.has(id) ? surv(`awk-${id}`) : null);
+/** 그림 모양 그대로 한 색으로 채운 그림자. 한 번 만들어 두고 다시 쓴다 */
+const tints = new Map<string, HTMLCanvasElement>();
+function tintCat(img: HTMLImageElement, col: string, crisp = false): HTMLCanvasElement {
+  const key = `${img.src}|${col}|${crisp}`, old = tints.get(key);
+  if (old) return old;
+  const c = document.createElement('canvas'), h = 200;
+  c.height = h; c.width = Math.max(1, Math.round((h * img.naturalWidth) / img.naturalHeight));
+  const g = c.getContext('2d')!;
+  g.drawImage(img, 0, 0, c.width, h);
+  // 그림 둘레의 옅은 빛은 지우고 몸 윤곽만 남긴다
+  if (crisp) { const d = g.getImageData(0, 0, c.width, h); for (let i = 3; i < d.data.length; i += 4) d.data[i] = Math.max(0, Math.min(255, (d.data[i] - 175) * 4)); g.putImageData(d, 0, 0); }
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, h);
+  tints.set(key, c);
+  return c;
+}
+/** 빛 테두리: 색 그림자를 여덟 방향으로 조금씩 밀어 뒤에 깐다 */
+function glowCat(img: HTMLImageElement, col: string, x: number, y: number, w: number, h: number, r: number): void {
+  const c = tintCat(img, col);
+  for (let i = 0; i < 8; i++) ctx.drawImage(c, x + Math.cos((i * Math.PI) / 4) * r, y + Math.sin((i * Math.PI) / 4) * r, w, h);
+}
 const evoArt = (ar: Arche) => newArt(`evo-${ar}`, EVO_ALT[ar]);
 const evoSrc = (ar: Arche) => A(NEW_ART.has(`evo-${ar}`) ? `surv/evo-${ar}.webp` : `fx/${EVO_ALT[ar].slice(3)}.webp`);
 const skillName = (p: Pal) => (p.evo ? `${EVO[AR(p.cat)].name} ` : '') + p.cat.skillName;
@@ -151,16 +179,18 @@ const FX_IMG: Record<string, string> = {
   paw: 'bigpaw', yarn: 'hairball', scratch: 'claw', wheel: 'wheel', bell: 'bell', groom: 'heal', feather: 'feather', butt: 'crash', claws: 'claw',
   notes: 'notes', bigpaw: 'bigpaw', laser: 'laser', churu: 'jelly', zap: 'zap', pounce: 'pounce', mousetoy: 'mouse', cushion: 'ring', water: 'splash',
   hairball: 'hairball', shadow: 'shadow', file: 'file', swatter: 'swat', howl: 'quake', whirl: 'whirl', coin: 'coin', sheep: 'sheep', jack: 'jack',
-  dryer: 'gust', sand: 'sand', blanket: 'moon', chomp: 'chomp', kibble: 'kibble', pawstamp: 'stamp', bubble: 'bubble', tail: 'tail', whistle: 'notes',
+  dryer: 'gust', sand: 'sand', blanket: 'heat', chomp: 'chomp', kibble: 'kibble', pawstamp: 'stamp', bubble: 'bubble', tail: 'tail', whistle: 'notes',
   cup: 'splash', bowl: 'bowl', mane: 'mane',
 };
+/** 오른쪽을 보고 그려진 그림은 덜 돌린다 (나머지는 위를 보고 그려짐) */
+const SHOT_ROT: Record<string, number> = { bigpaw: 0.25, jelly: 0.25, bell: 0.4, mouse: 0, pounce: 0.2 };
 const fxImg = (c: CatDef) => getWorld(`fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`);
 
 // ── 상태 ──
 interface Mob extends Enemy { clean?: boolean; dotBy?: string; burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; ccT?: number; ccN?: number; dotAcc?: number; final?: boolean; patT?: number; tele?: { a: number; t: number }; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number>; fearT?: number; weakT?: number; markT?: number; shredT?: number; zzz?: boolean; bubT?: number; bubD?: number; bubBy?: Pal }
 interface Hazard { x: number; y: number; r: number; t: number; delay: number; dmg?: number }
 interface EShot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; img: string; size: number; web?: boolean; rot: number }
-interface Lane { x: number; y: number; a: number; w: number; t: number }
+interface Lane { x: number; y: number; a: number; w: number; t: number; vac?: boolean }
 interface Pal { br?: 'a' | 'b'; el?: Elem; evo?: boolean; cat: CatDef; lv: number; cd: number; x: number; y: number; face: number; swing: number; ang: number; kills: number; fireN?: number; src?: Pal }
 interface Shot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; pierce: number; hit: Set<number>; owner: Pal; r: number; kind: 'shot' | 'boom' | 'kit' | 'shard' | 'pellet' | 'wheel'; t: number; ox?: number; oy?: number; split?: boolean; knock: number }
 interface Pool { x: number; y: number; r: number; life: number; tick: number; dmg: number; owner: Pal; slow: number; trap?: boolean; seed: number; max: number; vortex?: boolean; burst?: number }
@@ -311,6 +341,57 @@ const SURV = ['gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest
   'fx-levelup', 'fx-heal', 'fx-hit', 'fx-crit', 'fx-magnet', 'fx-shock', 'fx-poof', 'fx-reward'];
 for (const n of SURV) sImg(`surv/${n}`);
 const surv = (n: string) => sImg(`surv/${n}`);
+/** 폭발: 번쩍 → 불덩이 → 튀는 돌 → 피어오르는 연기 → 그을음. fire=false면 물건이 떨어져 깨지는 모습 */
+interface Boom { x: number; y: number; r: number; t: number; seed: number; fire: boolean }
+let booms: Boom[] = [];
+function explode(x: number, y: number, r: number, wait = 0, fire = true): void {
+  if (simOn) return;
+  if (booms.length > 22) booms.shift();
+  booms.push({ x, y, r, t: -wait, seed: Math.random() * 100, fire });
+}
+const BOOM_LIFE = 1.15;
+function drawScorch(): void {
+  const im = getWorld('fx-splash'); if (!im) return;
+  for (const b of booms) if (b.t > 0.05) { const w = b.r * 1.9, h = w * 0.6; ctx.globalAlpha = (b.fire ? 0.5 : 0.28) * Math.min(1, (BOOM_LIFE - b.t) * 2.5); ctx.drawImage(tintCat(im, '#2b1712'), b.x - w / 2, b.y - h / 2, w, h); }
+  ctx.globalAlpha = 1;
+}
+function drawBooms(): void {
+  const put = (im: HTMLImageElement | HTMLCanvasElement | null, x: number, y: number, z: number, rot: number, al: number): void => {
+    if (!im || al <= 0) return;
+    const iw = im instanceof HTMLImageElement ? im.naturalWidth : im.width, ih = im instanceof HTMLImageElement ? im.naturalHeight : im.height, k = z / Math.max(iw, ih);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = Math.min(1, al); ctx.drawImage(im, (-iw * k) / 2, (-ih * k) / 2, iw * k, ih * k); ctx.restore();
+  };
+  const ease = (v: number): number => 1 - Math.pow(1 - Math.max(0, Math.min(1, v)), 3);
+  const smoke = getWorld('fx-smoke'), poof = getWorld('fx-poof'), rock = surv('rock'), ball = getWorld('fx-boom'), blast = getWorld('fx-blast'), flash = getWorld('fx-flash'), crash = getWorld('fx-crash');
+  for (const b of booms) {
+    if (b.t < 0) continue;
+    const { x, y, r, t: q, seed } = b, rnd = (i: number): number => hash(i, Math.floor(seed * 13));
+    // 연기: 뒤에서 피어올라 위로 흩어진다
+    for (let i = 0; i < 5; i++) {
+      const u = (q - 0.1 - i * 0.03) / 0.85; if (u <= 0 || u >= 1) continue;
+      const a = (i / 5) * Math.PI * 2 + seed;
+      put(b.fire ? smoke : poof, x + Math.cos(a) * r * (0.3 + 0.5 * ease(u)), y + Math.sin(a) * r * 0.35 - r * (0.15 + 0.85 * u), r * (0.55 + 0.75 * ease(u)), (rnd(i) - 0.5) * 1.6 * u, 0.85 * (1 - u) * Math.min(1, u * 6));
+    }
+    if (b.fire) {
+      // 작은 불덩이들이 옆에서 연달아 터진다
+      for (let i = 0; i < 4; i++) { const u = (q - 0.04 - i * 0.045) / 0.3; if (u <= 0 || u >= 1) continue; const a = i * 1.7 + seed; put(ball, x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.42 - r * 0.1, r * (0.45 + 0.65 * ease(u)), a, u < 0.55 ? 1 : (1 - u) / 0.45); }
+      const u = q / 0.36; if (u < 1) put(blast, x, y - r * 0.12, r * (0.8 + 1.35 * ease(u * 1.5)), (rnd(9) - 0.5) * 0.5, u < 0.5 ? 1 : (1 - u) / 0.5);
+      if (q < 0.1) put(tintFlash(flash), x, y, r * (1.6 + q * 9), seed, 1 - q / 0.1);
+    } else { const u = q / 0.55; if (u < 1) put(crash, x, y - r * 0.15, r * (1.2 + 0.45 * ease(u * 2)), 0, u < 0.6 ? 1 : (1 - u) / 0.4); }
+    // 튀는 돌: 포물선
+    for (let i = 0; i < 8; i++) { const u = q / (0.5 + rnd(i) * 0.25); if (u >= 1) continue; const a = (i / 8) * Math.PI * 2 + rnd(i + 20), d = r * (0.7 + rnd(i + 40) * 0.8) * u; put(rock, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.55 - Math.sin(u * Math.PI) * r * (0.6 + rnd(i + 60) * 0.7), r * (0.12 + 0.13 * rnd(i + 80)), a + q * 14, u > 0.8 ? (1 - u) * 5 : 1); }
+  }
+  ctx.globalAlpha = 1;
+}
+const tintFlash = (im: HTMLImageElement | null): HTMLCanvasElement | null => (im ? tintCat(im, '#fffdf0') : null);
+/** 화면 곳곳에서 바깥으로 번지며 터진다 (그림 한 장을 화면만 하게 늘리지 않는다) */
+function burst(names: string[], rings: number): void {
+  if (simOn) return;
+  for (let r = 1; r <= rings; r++) for (let i = 0; i < 4 + r * 2; i++) {
+    const a = (i / (4 + r * 2)) * Math.PI * 2 + r * 0.4, d = r * 105;
+    pops.push({ img: getWorld(names[(i + r) % names.length]), name: '', x: px + Math.cos(a) * d, y: py + Math.sin(a) * d * 0.8, t: -r * 0.07, life: 0.4, size: 74 + Math.random() * 34, grow: 0.45 });
+  }
+}
 function pop(name: string, x: number, y: number, size: number, life = 0.45, grow = 0.3, follow = false, rise = 0): void {
   if (pops.length > 60) pops.shift();
   pops.push({ name, x, y, t: 0, life, size, grow, follow, rise });
@@ -566,7 +647,7 @@ function drawBoxes(cx: number, cy: number): void {
 type GimKind = 'vac' | 'burn' | 'wave' | 'wind' | 'dark';
 interface Gim { k: GimKind; x: number; y: number; a: number; t: number; life: number; cd: number; hit: Set<number>; seed: number }
 const GIM: Record<GimKind, { name: string; icon: string; desc: string }> = {
-  vac: { name: '로봇청소기', icon: '🤖', desc: '빨간 길을 피해요! 쥐도 치이고, 보석을 모아 줘요' },
+  vac: { name: '로봇청소기', icon: '🤖', desc: '먼지 이는 길을 피해요! 쥐도 치이고, 보석을 모아 줘요' },
   burn: { name: '뜨거운 불판', icon: '🔥', desc: '달아오른 불판에서 나와요. 쥐를 끌어들이면 구워져요' },
   wave: { name: '목욕물 파도', icon: '🌊', desc: '파도가 모두를 한쪽으로 밀어요. 쥐 떼 쪽으로 밀리지 않게!' },
   wind: { name: '꽃잎 회오리', icon: '🌪️', desc: '돌아다니는 회오리를 피해요. 쥐는 날아가요' },
@@ -574,7 +655,9 @@ const GIM: Record<GimKind, { name: string; icon: string; desc: string }> = {
 };
 const ROOM_GIM: Record<string, GimKind> = { living: 'vac', kitchen: 'burn', bathroom: 'wave', garden: 'wind', attic: 'dark' };
 /** 새로 받은 그림 이름 (evo-*, gim-*). 받기 전에는 비슷한 그림으로 대신한다. 없는 파일은 부르지 않는다 */
-const NEW_ART = new Set<string>([]);
+const NEW_ART = new Set<string>(['evo-proj', 'evo-orbit', 'evo-pulse', 'evo-field', 'evo-beam', 'evo-chain', 'evo-lob', 'evo-boom', 'evo-cone', 'evo-summon', 'evo-strike', 'gim-burner', 'gim-burner-on', 'gim-wave', 'gim-lamp', 'gim-tornado']);
+/** 각성 전용 그림(surv/awk-<고양이>.webp)이 있는 고양이. 없으면 평소 그림에 빛 테두리와 기운을 두른다 */
+const AWK_ART = new Set<string>([]);
 const newArt = (n: string, alt: string) => (NEW_ART.has(n) ? surv(n) : getWorld(alt));
 let gims: Gim[] = [], nextGim = 40, lastGim = '', gimRoom = '';
 const gimSeen = new Set<string>();
@@ -586,7 +669,7 @@ function spawnGim(k: GimKind): void {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, ox = i ? (Math.random() - 0.5) * 260 : 0, oy = i ? (Math.random() - 0.5) * 260 : 0;
       g(px + ox - Math.cos(a) * (R + 80), py + oy - Math.sin(a) * (R + 80), a, -1.6, (2 * R + 160) / vacSp);
-      lanes.push({ x: px + ox, y: py + oy, a, w: 92, t: 0 });
+      lanes.push({ x: px + ox, y: py + oy, a, w: 92, t: 0, vac: true });
     }
     sound.play('vacuum');
   } else if (k === 'burn') {
@@ -803,7 +886,7 @@ function start(id: string, st?: Stage): void {
   // 시험용: ?auto=1&team=a,b,c 로 동료를 미리 데려간다
   if (AUTO) for (const k of (new URLSearchParams(location.search).get('team') ?? '').split(',')) if (CAT_BY_ID[k] && k !== id) { const np = newPal(CAT_BY_ID[k]); np.lv = 5; team.push(np); }
   mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; gems = []; sparks = []; floats = []; pops = []; shieldT = 0;
-  cards = []; pendingLv = 0; spawnAcc = 0; nextRing = S.eventFirst; hazards = []; lanes = []; rushT = 0; lastEvent = ''; eshots = []; webT = 0; shake = 0; nextGold = S.goldEvery; bossIdx = 0; result = null;
+  cards = []; pendingLv = 0; spawnAcc = 0; nextRing = S.eventFirst; hazards = []; lanes = []; stomps = []; ultHit = 0; booms = []; rushT = 0; lastEvent = ''; eshots = []; webT = 0; shake = 0; nextGold = S.goldEvery; bossIdx = 0; result = null;
   nextGold = S.goldEvery * mod.gold;
   banner = { text: isEndless() ? `🐾 ${CAT_BY_ID[id].name} 출동! 10분을 버텨요` : `🐾 ${stage.name} 탈환 작전! ${stage.len / 60}분 버티면 방의 주인이 나와요`, t: 3.2 };
   if (st) banner = { text: `📅 오늘의 도전 · ${dailyInfo().rule.name}`, t: 3.2 };
@@ -975,7 +1058,7 @@ function crisis(ev: string, kinds: EnemyKind[]): void {
       const a = Math.random() * Math.PI * 2, d = i === 0 ? 0 : 60 + Math.random() * 240;
       hazards.push({ x: px + Math.cos(a) * d, y: py + Math.sin(a) * d, r: 70 + Math.random() * 30, t: 0, delay: 1.3 + i * 0.22 });
     }
-    banner = { text: '🚨 천장에서 물건이 떨어져요! 빨간 원을 피해요', t: 2.4 };
+    banner = { text: '🚨 천장에서 물건이 떨어져요! 그림자를 피해요', t: 2.4 };
     sound.play('boss');
   } else if (ev === 'charge') {
     // 돌격대: 빠른 쥐 떼가 한 줄로 화면을 가로지른다
@@ -1183,12 +1266,13 @@ function updateMobs(dt: number): void {
           // 내리찍기: 내 발밑과 주변에 빨간 원 → 잠시 뒤 쾅
           const n = m.final ? 5 : 3;
           for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, rd = i === 0 ? 0 : 70 + Math.random() * 90; hazards.push({ x: px + Math.cos(a) * rd, y: py + Math.sin(a) * rd, r: 62, t: 0, delay: 1.05 + i * 0.12, dmg: Math.min(hpMax * 0.2, Math.max(8, m.atk * 0.9)) }); }
-          banner = { text: `⚠️ ${m.def.name}의 내리찍기! 빨간 원을 피해요`, t: 1.2 };
+          banner = { text: `⚠️ ${m.def.name}의 내리찍기! 그림자를 피해요`, t: 1.2 };
         } else m.tele = { a: Math.atan2(dy, dx), t: 0.9 };
       }
     }
     if (m.rushv) {
       m.x += m.rushv.vx * dt; m.y += m.rushv.vy * dt; m.vx = m.rushv.vx;
+      if (!simOn && (m.boss || m.champ) && Math.floor(m.rushv.life * 16) !== Math.floor((m.rushv.life - dt) * 16)) pops.push({ img: getWorld('fx-poof'), name: '', x: m.x, y: m.y + 6, t: 0, life: 0.45, size: m.def.size * 1.3, grow: 0.5 });
       if (terPush(m.x, m.y, Math.min(46, m.def.size * 0.45)).hit) {
         // 상자에 쾅: 돌진 끝. 보스·정예는 잠깐 기절
         m.rushv = undefined;
@@ -1645,7 +1729,7 @@ function updatePals(dt: number): void {
     }
     p.cd -= dt;
     if (p.cd <= 0) {
-      if (fire(p)) { if (p.evo && evoSnd <= 0) { evoSnd = 0.55; const ar = AR(p.cat), im = evoArt(ar); sound.play(EVO_SND[ar]); if (im) pops.push({ img: im, name: '', x: p.x, y: p.y - 58, t: 0, life: 0.45, size: 54, grow: 0.35, rise: 22 }); } p.cd = s.every; p.swing = 1; if (p.cat.weapon.kind !== 'mimic') lastFire = p; }
+      if (fire(p)) { if (p.evo && evoSnd <= 0) { evoSnd = 0.55; const ar = AR(p.cat), im = evoArt(ar); sound.play(EVO_SND[ar]); if (im) pops.push({ img: im, name: '', x: p.x, y: p.y - (p === team[0] ? 112 : 88), t: 0, life: 0.45, size: 42, grow: 0.35, rise: 22 }); } p.cd = s.every; p.swing = 1; if (p.cat.weapon.kind !== 'mimic') lastFire = p; }
       else p.cd = 0.15;
     }
   }
@@ -1750,7 +1834,7 @@ function updateShots(dt: number): void {
       if (Math.hypot(px - h.x, py - h.y) < h.r) { dmgSrc = h.dmg ? 'bomb' : 'hazard'; hurtPlayer(h.dmg ?? hpMax * 0.16 * (1 + t / 900)); dmgSrc = 'melee'; }
       shake = Math.max(shake, h.dmg ? 4 : 8);
       for (const m of inRange(h.x, h.y, h.r)) if (!m.boss) hurtMob(m, 60 + t * 0.4, null, 30, h.x, h.y);
-      pop('fx-shock', h.x, h.y, h.r * 2.4, 0.45, 0.3);
+      explode(h.x, h.y, h.r * 1.05, 0, !!h.dmg);
       sound.play('boom');
     }
   }
@@ -1768,13 +1852,16 @@ function updateShots(dt: number): void {
     }
   }
   eshots = eshots.filter((e) => e.life > 0);
+  tickUlt(dt);
+  for (const b of booms) b.t += dt;
+  booms = booms.filter((b) => b.t < BOOM_LIFE);
   for (const l of lanes) l.t += dt;
   lanes = lanes.filter((l) => l.t < 1.6);
   for (const d of drops) {
     d.t += dt;
     if (d.t >= 0.55 && d.t - dt < 0.55) {
       for (const m of inRange(d.x2, d.y2, d.r)) hurtMob(m, d.dmg, d.owner, 30, d.x2, d.y2);
-      rings.push({ x: d.x2, y: d.y2, r: 0, max: d.r, t: 0, color: d.owner.cat.weapon.color, img: d.fall ? fxImg(d.owner.cat) : getWorld('fx-boom') });
+      if (d.fall) rings.push({ x: d.x2, y: d.y2, r: 0, max: d.r, t: 0, color: d.owner.cat.weapon.color, img: fxImg(d.owner.cat) }); else explode(d.x2, d.y2, Math.min(95, d.r * 0.95));
       if (d.fall) pop('fx-hit', d.x2, d.y2 - 10, 70, 0.3, 0.4);
       sound.play('boom');
     }
@@ -1835,7 +1922,7 @@ function elemItem(k: Elem): void {
     for (const m of inRange(px, py, 260)) { hurtMob(m, pw, null, 30, px, py, '#ffa24a'); m.burnT = 4; m.burnD = Math.max(m.burnD ?? 0, pw * 0.3); }
   } else if (k === 'ice') {
     for (const m of mobs) if (onScreen(m)) { if (m.boss) { m.slowT = 4; m.slowAmt = 0.5; } else stun(m, 2.5, true, true); }
-    pop('fx-shock', px, py, Math.max(VW, VH), 0.6, 0.3);
+    burst(['fx-splash', 'fx-bubble'], 4);
     pops.push({ img, name: '', x: px, y: py, t: 0, life: 0.7, size: 260, grow: 0.6 });
   } else if (k === 'poison') {
     for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 220; pops.push({ img, name: '', x: px + Math.cos(a) * r, y: py + Math.sin(a) * r, t: 0, life: 1, size: 50, grow: 0.4, rise: 20 }); }
@@ -1865,17 +1952,47 @@ function doDash(): void {
 }
 function doUlt(): void {
   if (state !== 'play' || ult < ULT_NEED) return;
-  ult = 0; stopT = 0.12; flashT = 0.3;
-  const paw = getWorld('fx-bigpaw');
-  for (let i = 0; i < 7; i++) pops.push({ img: paw, name: '', x: px + (Math.random() - 0.5) * VW * 0.8, y: py + (Math.random() - 0.5) * VH * 0.7, t: 0, life: 0.45 + i * 0.07, size: 150, grow: 0.3 });
-  const pw = (220 + tE() * 2.4) * (1 + level * 0.03);
-  for (const m of mobs) if (onScreen(m)) hurtMob(m, m.boss ? (m.maxHp * 0.07) / P.dmg() : pw, null, 40, px, py, '#ffd84d');
+  ult = 0; ultHit = 0.16;
+  // 앞발이 쥐가 몰린 곳을 차례로 내리찍는다. 서로 겹치지 않게 자리를 고른다
+  stomps = [];
+  if (!simOn) {
+    const at = mobs.filter((m) => !m.dead && onScreen(m)).sort((a, b) => (b.boss ? 1 : 0) - (a.boss ? 1 : 0) || Math.random() - 0.5).map((m) => ({ x: m.x, y: m.y }));
+    for (let i = 0; i < 14; i++) at.push({ x: px + (Math.random() - 0.5) * VW * 0.85, y: py + (Math.random() - 0.5) * VH * 0.75 });
+    for (const q of at) if (stomps.length < 9 && stomps.every((o) => Math.hypot(o.x - q.x, o.y - q.y) > 135)) stomps.push({ ...q, t: -stomps.length * 0.075, f: Math.random() < 0.5 ? 1 : -1, hit: false });
+  }
   for (const p of team) p.cd = 0;
   shieldT = Math.max(shieldT, 1.5);
-  shake = 12;
-  pop('fx-shock', px, py, Math.max(VW, VH) * 1.2, 0.6, 0.3);
   banner = { text: '🐾 냥냥 대폭발!', t: 1.6 };
-  sound.play('boom');
+}
+const HAZ_ITEMS = ['decor-plant', 'decor-teddy', 'decor-cake'];
+const hazImg = (h: Hazard): HTMLImageElement | null => getWorld(h.dmg ? 'fx-fusebomb' : HAZ_ITEMS[Math.abs(Math.floor(h.x * 7)) % HAZ_ITEMS.length]);
+let ultHit = 0, stomps: { x: number; y: number; t: number; f: number; hit: boolean }[] = [];
+const STOMP = 0.16;
+function tickUlt(dt: number): void {
+  if (ultHit > 0 && (ultHit -= dt) <= 0) {
+    const pw = (220 + tE() * 2.4) * (1 + level * 0.03);
+    for (const m of mobs) if (onScreen(m)) hurtMob(m, m.boss ? (m.maxHp * 0.07) / P.dmg() : pw, null, 40, px, py, '#ffd84d');
+  }
+  for (const q of stomps) {
+    q.t += dt;
+    if (!q.hit && q.t >= STOMP) {
+      q.hit = true; shake = Math.max(shake, 7); sound.play('thud');
+      pops.push({ img: getWorld('fx-dirt'), name: '', x: q.x, y: q.y - 24, t: 0, life: 0.42, size: 104, grow: 0.35 });
+    }
+  }
+  stomps = stomps.filter((q) => q.t < 0.72);
+}
+/** 내리찍는 앞발: 위에서 뚝 떨어져 납작해졌다가 다시 올라간다 */
+function drawStomps(): void {
+  const im = surv('stomp'); if (!im) return;
+  for (const q of stomps) {
+    if (q.t < 0) continue;
+    const fall = Math.min(1, q.t / STOMP), up = Math.max(0, (q.t - 0.5) / 0.22), sq = q.t > STOMP ? Math.max(0, 1 - (q.t - STOMP) / 0.12) : 0;
+    const w = 148 * (1 + 0.16 * sq), h = 150 * (1 - 0.2 * sq);
+    ctx.save(); ctx.translate(q.x, q.y + 22 - 300 * (1 - fall * fall) - 90 * up * up); ctx.scale(q.f, 1);
+    ctx.globalAlpha = Math.min(1, fall * 2) * (1 - up); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
 }
 // ── 시너지 ──
 const SYN_NAME: Record<Arche, string> = { proj: '연사', orbit: '빙글', pulse: '충격파', field: '장판', beam: '광선', chain: '번개 사슬', lob: '폭격', boom: '부메랑', cone: '부채꼴', summon: '새끼냥', strike: '근접' };
@@ -1968,7 +2085,8 @@ function fishBomb(): void {
     if (m.dead || Math.abs(m.x - px) > VW / 2 + 20 || Math.abs(m.y - py) > VH / 2 + 20) continue;
     hurtMob(m, m.boss ? m.maxHp * 0.15 / P.dmg() : m.hp * 3 + 50, null, 0);
   }
-  pop('fx-shock', px, py, Math.max(VW, VH) * 1.1, 0.6, 0.4);
+  explode(px, py - 20, 120);
+  { const at = mobs.filter((m) => onScreen(m)).sort(() => Math.random() - 0.5), got: { x: number; y: number }[] = []; for (const m of at) if (got.length < 9 && got.every((o) => Math.hypot(o.x - m.x, o.y - m.y) > 120)) { got.push({ x: m.x, y: m.y }); explode(m.x, m.y, 62 + Math.random() * 22, 0.05 + got.length * 0.06); } }
   sound.play('boom');
   banner = { text: '💣 생선뼈 폭탄! 펑!', t: 1.6 };
 }
@@ -2009,8 +2127,9 @@ function openChest(): void {
 }
 
 // ── 레벨업 카드 ──
+const chestMin = () => (chest?.evo ? 3.2 : 1.9);
 function closeChest(): void {
-  if (!chest || chest.t < 1.9) return;
+  if (!chest || chest.t < chestMin()) return;
   chest = null;
   state = 'play';
   if (pendingLv > 0 || team.some(needTree)) openCards();
@@ -2281,25 +2400,31 @@ const DECOR = ['decor-catbed', 'decor-plant', 'decor-yarnball', 'decor-teddy', '
 const hash = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 function drawCat(p: Pal, big: boolean, now: number): void {
-  const H = big ? 78 : 58;
+  const H = (big ? 78 : 58) * (p.evo ? 1.25 : 1), awk = p.evo ? AWK[AR(p.cat)] : null;
   const step = moving && Math.floor(walkT * 7 + (big ? 0 : p.ang)) % 2 === 1;
-  const img = (step ? sImg(`front-b/${p.cat.id}`) : null) ?? getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full');
+  const img = (p.evo ? awkCat(p.cat.id) : null) ?? (step ? sImg(`front-b/${p.cat.id}`) : null) ?? getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full');
   const bob = moving ? Math.abs(Math.sin(walkT * 7 * Math.PI)) * 2.5 : Math.sin(now * 2) * 1.2;
   ctx.save();
   ctx.translate(p.x, p.y);
-  ctx.fillStyle = p.evo ? `rgba(255,210,60,${0.45 + 0.2 * Math.sin(now * 5)})` : 'rgba(40,20,10,0.25)'; ctx.beginPath(); ctx.ellipse(0, 12, H * (p.evo ? 0.4 : 0.28), H * (p.evo ? 0.13 : 0.09), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(40,20,10,0.25)'; ctx.beginPath(); ctx.ellipse(0, 12, H * 0.28, H * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+  if (awk) {
+    const au = getWorld(awk.aura);
+    if (au) { const aw = H * (1.45 + 0.08 * Math.sin(now * 4 + p.ang)), ah = (aw * au.naturalHeight) / au.naturalWidth, a0 = ctx.globalAlpha; ctx.globalAlpha = 0.55 + 0.15 * Math.sin(now * 6 + p.ang); ctx.drawImage(au, -aw / 2, 22 - ah, aw, ah); ctx.globalAlpha = a0; }
+  }
   const k = 1 + p.swing * 0.12;
   ctx.scale(p.face * k, k);
   if (big && hurtT > 0 && Math.floor(hurtT * 30) % 2) ctx.globalAlpha = 0.45;
   if (big && dashT > 0) ctx.globalAlpha = 0.6;
-  if (big && shieldT > 0) { ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(now * 10); ctx.fillStyle = '#ffd84d'; ctx.beginPath(); ctx.arc(0, -H * 0.4, H * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+  const dome = big && shieldT > 0 ? getWorld('fx-dome') : null;
   if (img) {
     const w = (H * img.naturalWidth) / img.naturalHeight;
+    if (awk) glowCat(img, awk.col, -w / 2, 14 - H - bob, w, H, 2.4 + 0.8 * Math.sin(now * 6));
     ctx.drawImage(img, -w / 2, 14 - H - bob, w, H);
   } else {
     const f = getArt(p.cat.id, 'face');
     if (f) drawFaceArtCircle(ctx, p.cat.id, f, 0, -H / 2, H * 0.4);
   }
+  if (dome) { const dw = H * (1.5 + 0.05 * Math.sin(now * 10)), dh = dw * 0.92; ctx.globalAlpha = 0.6 + 0.15 * Math.sin(now * 10); ctx.drawImage(dome, -dw / 2, 20 - dh, dw, dh); }
   ctx.restore();
   if (!big) { txt(`${p.lv}`, p.x + 16, p.y - H + 8, 11, '#fff', 'rgba(0,0,0,0.6)'); }
 }
@@ -2344,18 +2469,17 @@ function draw(now: number): void {
   }
   drawBoxes(cx, cy);
   drawGimFloor(now);
+  drawScorch();
   // 장판
   for (const pl of pools) {
     const fi = fxImg(pl.owner.cat);
     const a = Math.min(1, pl.life * 2), born = Math.min(1, (pl.max - pl.life) * 5);
     if (pl.vortex) {
       // 소용돌이: 물살이 빙글빙글 감기며 가운데로
-      const R = pl.r * (0.5 + 0.5 * born), rot = now * 7 + pl.seed;
+      const R = pl.r * (0.5 + 0.5 * born), rot = now * 7 + pl.seed, wh = getWorld('fx-whirl') ?? fi;
       ctx.save(); ctx.translate(pl.x, pl.y); ctx.scale(1, 0.62);
-      ctx.globalAlpha = 0.45 * a; ctx.fillStyle = '#3f8fd8'; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.85 * a; ctx.strokeStyle = '#d8f0ff'; ctx.lineWidth = 3;
-      for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let j = 0; j <= 24; j++) { const q = j / 24, aa = rot + k * 2.09 + q * 4.2, rr2 = R * (1 - q * 0.9); const x = Math.cos(aa) * rr2, y = Math.sin(aa) * rr2; if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); }
-      if (fi) { ctx.rotate(rot); ctx.globalAlpha = 0.9 * a; ctx.drawImage(fi, -R * 0.45, -R * 0.45, R * 0.9, R * 0.9); }
+      // 그림 두 장을 다른 빠르기로 겹쳐 돌린다
+      if (wh) for (const [sc, sp, al] of [[2.3, 1, 0.75], [1.5, 1.7, 0.9]]) { ctx.save(); ctx.rotate(rot * sp); ctx.globalAlpha = al * a; ctx.drawImage(wh, (-R * sc) / 2, (-R * sc) / 2, R * sc, R * sc); ctx.restore(); }
       ctx.restore(); ctx.globalAlpha = 1;
       continue;
     }
@@ -2369,66 +2493,59 @@ function draw(now: number): void {
       ctx.globalAlpha = 1;
       continue;
     }
-    // 장판: 바닥에 촥 깔린 매트. 가운데서 퍼져 나가고, 그림은 바닥 무늬처럼 납작하게 박힌다
-    const spread = 1 - Math.pow(1 - born, 3), R = pl.r * (0.35 + 0.65 * spread), col = pl.owner.cat.weapon.color ?? '#ffb347';
-    ctx.save();
-    ctx.translate(pl.x, pl.y); ctx.scale(1, 0.55);
-    ctx.globalAlpha = 0.85 * a;
-    const g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R);
-    g.addColorStop(0, col + 'aa'); g.addColorStop(0.75, col + '77'); g.addColorStop(1, col + '22');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(0, 0, R * 0.97, 0, Math.PI * 2); ctx.clip();
-    if (fi) {
-      const cell = Math.max(26, R * 0.62), rot = pl.seed;
-      ctx.rotate(rot);
-      ctx.globalAlpha = 0.7 * a;
-      for (let gy = -R; gy <= R; gy += cell * 0.86) for (let gx = -R + ((Math.round(gy / (cell * 0.86)) & 1) ? cell / 2 : 0); gx <= R; gx += cell) {
-        if (gx * gx + gy * gy > (R + cell * 0.3) * (R + cell * 0.3)) continue;
-        const sz = cell * 0.82;
-        ctx.drawImage(fi, gx - sz / 2, gy - sz / 2, sz, (sz * fi.naturalHeight) / fi.naturalWidth);
-      }
-      ctx.rotate(-rot);
-    }
-    // 바닥을 스치는 반짝임 한 줄
-    const sw = ((now * 0.8 + pl.seed) % 1.6) - 0.3;
-    const lg = ctx.createLinearGradient(-R, 0, R, 0);
-    const cl = (v: number) => Math.min(1, Math.max(0, v));
-    lg.addColorStop(cl(sw - 0.15), 'rgba(255,255,255,0)'); lg.addColorStop(cl(sw), 'rgba(255,255,255,0.35)'); lg.addColorStop(cl(sw + 0.15), 'rgba(255,255,255,0)');
-    ctx.globalAlpha = a; ctx.fillStyle = lg; ctx.fillRect(-R, -R, R * 2, R * 2);
-    ctx.restore();
-    ctx.save(); ctx.translate(pl.x, pl.y); ctx.scale(1, 0.55);
-    ctx.globalAlpha = 0.9 * a; ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-    ctx.globalAlpha = 1;
+    drawField(pl, fi, a, born, now);
   }
-  // 위기: 떨어질 자리(빨간 원)와 돌격대가 지나갈 길
+  // 위기: 떨어질 물건 모양의 그림자가 바닥에서 점점 커지고 진해진다
   for (const h of hazards) {
-    const k = Math.min(1, h.t / h.delay);
-    ctx.globalAlpha = 0.18 + 0.25 * k; ctx.fillStyle = '#ff3b2f'; ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ff3b2f'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.globalAlpha = 0.5; ctx.fillStyle = '#ff3b2f'; ctx.beginPath(); ctx.arc(h.x, h.y, h.r * k, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-    const im = getWorld('fx-warn');
-    if (im && Math.floor(h.t * 6) % 2 === 0) ctx.drawImage(im, h.x - 16, h.y - 16, 32, 32);
-  }
-  for (const m of mobs) if (m.tele && !m.dead) {
-    const len = 520, w = m.def.size * 1.3 + 24, k = 1 - m.tele.t / 0.9;
-    ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.tele.a);
-    ctx.globalAlpha = 0.16 + 0.18 * k; ctx.fillStyle = '#ff3b2f'; ctx.fillRect(0, -w / 2, len, w);
-    ctx.globalAlpha = 0.5; ctx.fillRect(0, -w / 2, len * k, w);
-    ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ff3b2f'; ctx.lineWidth = 3; ctx.strokeRect(0, -w / 2, len, w);
-    ctx.globalAlpha = 0.8; ctx.fillStyle = '#fff';
-    for (let i = 1; i <= 4; i++) { const x = (len / 5) * i; ctx.beginPath(); ctx.moveTo(x + 18, 0); ctx.lineTo(x - 8, -14); ctx.lineTo(x - 8, 14); ctx.closePath(); ctx.fill(); }
+    const k = Math.min(1, h.t / h.delay), im = hazImg(h);
+    if (!im) continue;
+    const w = h.r * 2 * (0.45 + 0.6 * k), hh = Math.min(w * 1.05, (w * im.naturalHeight) / im.naturalWidth), hot = 0.5 + 0.5 * Math.sin(h.t * (10 + 16 * k));
+    ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(Math.sin(h.x) * 0.25); ctx.scale(1, 0.86);
+    const red = tintCat(im, '#ff5238', true), e = 1.5 + 2 * k;
+    ctx.globalAlpha = 0.2 + 0.35 * k * hot; for (const [ox, oy] of [[e, 0], [-e, 0], [0, e], [0, -e]]) ctx.drawImage(red, -w / 2 + ox, -hh / 2 + oy, w, hh);
+    ctx.globalAlpha = 0.3 + 0.3 * k; ctx.drawImage(tintCat(im, '#2a1626', true), -w / 2, -hh / 2, w, hh);
     ctx.restore(); ctx.globalAlpha = 1;
-    if (Math.floor(m.tele.t * 8) % 2 === 0) txt('❗', m.x, m.y - m.def.size - 34, 32, '#ff3b2f');
+    const warn = getWorld('fx-alert');
+    if (warn && k < 0.75) { const z = 34 + 6 * hot; ctx.drawImage(warn, h.x - z / 2, h.y - hh * 0.43 - z, z, z); }
+  }
+  // 돌진 예고: 칠한 길 대신, 달려올 쪽으로 붉은 발자국이 차례로 찍힌다
+  const foot = surv('print'), puff = getWorld('fx-poof'), al = getWorld('fx-alert');
+  const step = (x: number, y: number, a: number, z: number, o: number): void => {
+    if (!foot || o <= 0) return;
+    const h = (z * foot.naturalHeight) / foot.naturalWidth;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2); ctx.globalAlpha = o;
+    ctx.drawImage(tintCat(foot, '#fff'), -z / 2 - 2, -h / 2 - 2, z + 4, h + 4); ctx.drawImage(tintCat(foot, '#e0342b'), -z / 2, -h / 2, z, h); ctx.restore();
+  };
+  for (const m of mobs) if (m.tele && !m.dead) {
+    const k = 1 - m.tele.t / 0.9, ca = Math.cos(m.tele.a), sa = Math.sin(m.tele.a), z = Math.max(34, Math.min(62, m.def.size * 0.85)), gap = z * 0.95, n = Math.floor(520 / gap), side = m.def.size * 0.36 + 6;
+    for (let i = 0; i < n; i++) {
+      const born = (k * 1.5 - i / n) * 5; // 앞에서부터 차례로
+      if (born <= 0) continue;
+      const d = m.def.size * 0.6 + (i + 0.5) * gap, sg = i % 2 ? 1 : -1, pz = z * (born < 1 ? 1.5 - 0.5 * born : 1);
+      step(m.x + ca * d - sa * side * sg, m.y + sa * d + ca * side * sg, m.tele.a, pz, Math.min(0.85, born));
+    }
+    // 힘을 모으며 발을 구를 때 뒤로 이는 먼지
+    if (puff) for (let i = 0; i < 3; i++) { const q = (now * 2.2 + i / 3) % 1, w = m.def.size * (0.5 + 0.6 * q), d = m.def.size * (0.5 + q * 0.9); ctx.globalAlpha = 0.8 * (1 - q); ctx.drawImage(puff, m.x - ca * d - w / 2 + (i - 1) * 9, m.y - sa * d - w / 2 + 8, w, w); }
+    ctx.globalAlpha = 1;
+    if (al) { const w = 40 + 8 * Math.sin(now * 22); ctx.drawImage(al, m.x - w / 2, m.y - m.def.size - 40 - w / 2, w, w); }
   }
   for (const l of lanes) {
-    ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.a);
-    ctx.globalAlpha = 0.32 * (1 - l.t / 1.6) * (0.7 + 0.3 * Math.sin(l.t * 20));
-    ctx.fillStyle = '#ff3b2f'; ctx.fillRect(-1500, -l.w / 2, 3000, l.w);
-    ctx.globalAlpha = 0.6 * (1 - l.t / 1.6); ctx.fillStyle = '#fff';
-    for (let i = -3; i <= 3; i++) { const x = i * 140 + ((l.t * 400) % 140); ctx.beginPath(); ctx.moveTo(x + 30, 0); ctx.lineTo(x - 10, -22); ctx.lineTo(x - 10, 22); ctx.closePath(); ctx.fill(); }
-    ctx.restore();
+    // 쥐 돌격대는 발자국 떼, 청소기는 먼지가 길을 따라 먼저 지나간다
+    const ca = Math.cos(l.a), sa = Math.sin(l.a), o = Math.min(1, l.t * 6) * Math.min(1, (1.6 - l.t) * 2), R = Math.hypot(VW, VH) / 2;
+    const rows = l.vac ? 2 : Math.max(2, Math.round(l.w / 62));
+    for (let r = 0; r < rows; r++) for (let d = -R; d < R; d += l.vac ? 84 : 78) {
+      const c = Math.round(d / 78), off = ((r + 0.5) / rows - 0.5) * l.w * 0.9 + (hash(c, r) - 0.5) * 16, along = d + hash(r, c) * 40;
+      if ((along + R) / (2 * R) > l.t * 2.2) continue;
+      const x = l.x + ca * along - sa * off, y = l.y + sa * along + ca * off;
+      if (l.vac) { if (puff) { const w = 40 + 16 * Math.sin(now * 9 + c + r * 2); ctx.globalAlpha = 0.6 * o; ctx.drawImage(puff, x - w / 2, y - w / 2, w, w); } }
+      else step(x, y, l.a, 30, 0.75 * o);
+    }
+    ctx.globalAlpha = 1;
+    // 들어오는 쪽 화면 끝에 느낌표
+    if (al && Math.sin(l.t * 18) > -0.4) {
+      const e = Math.min(Math.abs(ca) > 0.01 ? (VW / 2 - 50) / Math.abs(ca) : 1e9, Math.abs(sa) > 0.01 ? (VH / 2 - 110) / Math.abs(sa) : 1e9);
+      ctx.drawImage(al, l.x - ca * e - 27, l.y - sa * e - 27, 54, 54);
+    }
   }
   // 생선 (경험치)
   const fish = getWorld('decor-fish'), chest = getWorld('chest'), tuna = getWorld('tuna');
@@ -2445,8 +2562,8 @@ function draw(now: number): void {
       ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
     } else if (g.kind in EL) {
       const e = EL[g.kind as Elem], im = getWorld(e.img), pul = 1 + 0.12 * Math.sin(now * 6);
-      const gl = ctx.createRadialGradient(g.x, g.y + bob, 2, g.x, g.y + bob, 26 * pul); gl.addColorStop(0, e.color); gl.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(g.x, g.y + bob, 26 * pul, 0, Math.PI * 2); ctx.fill();
+      const sp = getWorld('fx-spark');
+      if (sp) { const z = 62 * pul; ctx.save(); ctx.translate(g.x, g.y + bob); ctx.rotate(now * 1.2); ctx.globalAlpha = 0.6; ctx.drawImage(tintCat(sp, e.color), -z / 2, -z / 2, z, z); ctx.restore(); ctx.globalAlpha = 1; }
       if (im) ctx.drawImage(im, g.x - 17, g.y - 17 + bob, 34, (34 * im.naturalHeight) / im.naturalWidth); else txt(e.icon, g.x, g.y + bob, 22, '#fff');
     } else {
       const img = surv(g.kind === 'heal' ? 'churu' : g.kind) ?? (g.kind === 'chest' ? chest : g.kind === 'heal' ? tuna : fish);
@@ -2464,6 +2581,7 @@ function draw(now: number): void {
       if (m.vx < 0) { ctx.translate(m.x * 2, 0); ctx.scale(-1, 1); }
       if (m.flee) { ctx.shadowColor = '#ffd84d'; ctx.shadowBlur = 16; }
       if (m.champ) { ctx.translate(m.x, m.y); ctx.scale(1.7, 1.7); ctx.translate(-m.x, -m.y); ctx.shadowColor = '#c03cff'; ctx.shadowBlur = 18; }
+      if (m.tele) { const q = 1 - m.tele.t / 0.9; ctx.translate(Math.sin(now * 70) * 3 * q, 0); ctx.shadowColor = '#ff3b2f'; ctx.shadowBlur = 8 + 18 * q; }
       drawEnemy(ctx, m);
       ctx.restore();
       if (!m.dead) drawStatus(m, now);
@@ -2486,10 +2604,10 @@ function draw(now: number): void {
   }
   // 날아가는 것
   for (const s of shots) {
-    const img = s.kind === 'kit' ? getWorld('fx-cub') : fxImg(s.owner.cat);
-    const size = s.kind === 'kit' ? 40 : s.kind === 'shard' || s.kind === 'pellet' ? 18 : s.kind === 'boom' ? 34 : 26;
+    const wf = s.owner.cat.weapon.fx, img = s.kind === 'kit' ? getWorld('fx-cub') : wf === 'paw' ? surv('pawshot') : fxImg(s.owner.cat);
+    const size = s.kind === 'kit' ? 40 : s.kind === 'shard' || s.kind === 'pellet' ? 18 : s.kind === 'boom' ? 34 : wf === 'paw' || wf === 'churu' ? 40 : 26;
     if (s.kind === 'wheel') { drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y - s.r * 0.6, s.r * 2.6, s.t * 12 * (s.vx >= 0 ? 1 : -1)); continue; }
-    drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y, size * (s.r / 14 > 1 ? Math.min(1.6, s.r / 14) : 1), s.kind === 'boom' ? s.t * 14 : s.kind === 'kit' ? 0 : Math.atan2(s.vy, s.vx) + Math.PI / 2);
+    drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y, size * (s.r / 14 > 1 ? Math.min(1.6, s.r / 14) : 1), s.kind === 'boom' ? s.t * 14 : s.kind === 'kit' ? 0 : Math.atan2(s.vy, s.vx) + (SHOT_ROT[FX_IMG[wf] ?? ''] ?? Math.PI / 2));
   }
   for (const d of drops) {
     if (d.t < 0) continue;
@@ -2505,9 +2623,10 @@ function draw(now: number): void {
   }
   for (const b of beams) {
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
-    ctx.globalAlpha = 1 - b.t / 0.3;
-    ctx.fillStyle = b.color; ctx.fillRect(0, -b.w / 2, b.len, b.w);
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, -b.w / 6, b.len, b.w / 3);
+    const ba = 1 - b.t / 0.3, fl = getWorld('fx-flash');
+    ctx.lineCap = 'round';
+    for (const [c, w, al] of [[b.color, 1.5, 0.3], [b.color, 1, 0.9], ['#fff', 0.42, 1]] as [string, number, number][]) { ctx.globalAlpha = ba * al; ctx.strokeStyle = c; ctx.lineWidth = b.w * w * (0.6 + 0.4 * ba); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(b.len, 0); ctx.stroke(); }
+    if (fl) { const z = b.w * 2.6; ctx.globalAlpha = ba; ctx.drawImage(fl, b.len - z / 2, -z / 2, z, z); }
     ctx.restore();
   }
   for (const b of bolts) {
@@ -2521,6 +2640,17 @@ function draw(now: number): void {
     else { const fx = surv('fx-shock'); if (fx) { const s = r.r * 2.4; ctx.drawImage(fx, r.x - s / 2, r.y - s / 2, s, s); } }
     ctx.globalAlpha = 1;
   }
+  // 천장에서 떨어지는 물건
+  for (const h of hazards) {
+    const q = (h.t - h.delay + 0.4) / 0.4;
+    if (q < 0 || q > 1) continue;
+    const im = hazImg(h);
+    if (!im) continue;
+    const w = h.r * 1.25, hh = (w * im.naturalHeight) / im.naturalWidth;
+    ctx.save(); ctx.translate(h.x, h.y - 340 * (1 - q * q)); ctx.rotate(Math.sin(h.t * 9 + h.x) * 0.3); ctx.drawImage(im, -w / 2, -hh * 0.6, w, hh); ctx.restore();
+  }
+  drawBooms();
+  drawStomps();
   drawWave(cy, now);
   for (const e of eshots) {
     const im = getWorld(e.img);
@@ -2530,9 +2660,11 @@ function draw(now: number): void {
     else { ctx.fillStyle = '#ff5a4a'; ctx.beginPath(); ctx.arc(0, 0, e.size * 0.35, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
-  for (const s of sparks) { ctx.globalAlpha = 1 - s.t / s.life; ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fill(); }
+  const star = getWorld('fx-spark');
+  if (star) for (const s of sparks) { ctx.globalAlpha = 1 - s.t / s.life; const z = s.size * 3.4; ctx.drawImage(tintCat(star, s.color), s.x - z / 2, s.y - z / 2, z, z); }
   for (const o of pops) {
     const im = o.img ?? surv(o.name); if (!im) continue;
+    if (o.t < 0) continue;
     const k = o.t / o.life, sz = o.size * (1 + o.grow * k) * (k < 0.15 ? 0.6 + k * 2.7 : 1);
     const x = o.follow ? px + o.x : o.x, y = (o.follow ? py + o.y : o.y) - (o.rise ?? 0) * k;
     ctx.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1;
@@ -2555,6 +2687,39 @@ function draw(now: number): void {
   drawHud(now);
 }
 
+/** 바닥 장판: 도형을 칠하지 않고 그림만으로 깐다. 액체는 크게 한 번 촥, 나머지는 그림 조각들이 범위를 빙 두르며 떠돈다 */
+const LIQUID = new Set(['splash', 'honey', 'slime', 'poison', 'heat']);
+function drawField(pl: Pool, fi: HTMLImageElement | null, a: number, born: number, now: number): void {
+  if (!fi) return;
+  const R = pl.r * (0.35 + 0.65 * (1 - Math.pow(1 - born, 3))), fx = FX_IMG[pl.owner.cat.weapon.fx] ?? '', bw = fi.naturalWidth / Math.max(fi.naturalWidth, fi.naturalHeight), bh = fi.naturalHeight / Math.max(fi.naturalWidth, fi.naturalHeight);
+  if (LIQUID.has(fx)) {
+    const w = R * 2.3 * (1 + 0.03 * Math.sin(now * 4 + pl.seed)), h = w * 0.62;
+    ctx.globalAlpha = 0.9 * a; ctx.drawImage((fx === 'heat' && surv('hotmat')) || fi, pl.x - w / 2, pl.y - h / 2, w, h); ctx.globalAlpha = 1;
+    return;
+  }
+  if (fx === 'feather') {
+    // 깃털: 한 가닥씩 크게, 빙 돌며 살랑살랑 내려앉는다
+    const n = Math.max(6, Math.round(R / 10));
+    for (let i = 0; i < n + 2; i++) {
+      const inn = i >= n, f = surv(i % 2 ? 'feather1' : 'feather2'); if (!f) continue;
+      const g = pl.seed + now * (inn ? -0.8 : 1.1) + (i / (inn ? 2 : n)) * Math.PI * 2, rad = R * (inn ? 0.3 : 0.84), z = R * (inn ? 0.62 : 0.5), h = (z * f.naturalHeight) / f.naturalWidth;
+      ctx.save(); ctx.translate(pl.x + Math.cos(g) * rad, pl.y + Math.sin(g) * rad * 0.62 + Math.sin(now * 3.4 + i * 1.9) * 5); ctx.rotate(g * (inn ? 0 : 1) + Math.sin(now * 2.6 + i) * 0.35);
+      ctx.globalAlpha = 0.95 * a; ctx.drawImage(f, -z / 2, -h / 2, z, h); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  const put = (n: number, rad: number, sz: number, sp: number, al: number) => {
+    for (let i = 0; i < n; i++) {
+      const g = pl.seed + now * sp + (i / n) * Math.PI * 2, x = pl.x + Math.cos(g) * rad, y = pl.y + Math.sin(g) * rad * 0.62 + Math.sin(now * 3 + i * 1.7) * 3, z = sz * (0.85 + 0.3 * hash(i, Math.floor(pl.seed * 10)));
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(now * 2.2 + i * 2.1 + pl.seed) * 0.5); ctx.globalAlpha = al * a;
+      ctx.drawImage(fi, (-z * bw) / 2, (-z * bh) / 2, z * bw, z * bh); ctx.restore();
+    }
+  };
+  put(Math.max(6, Math.round(R / 9)), R * 0.82, R * 0.62, 0.9, 0.95);
+  put(3, R * 0.36, R * 0.7, -0.7, 0.95);
+  ctx.globalAlpha = 1;
+}
 function drawStatus(m: Mob, now: number): void {
   const s = m.def.size * (m.champ ? 1.7 : 1);
   if (m.frz) {
@@ -2607,7 +2772,7 @@ function drawActBtns(now: number): void {
   const r = b.ult.r * (ready ? 1 + 0.06 * Math.sin(now * 8) : 1);
   if (ready) { const g = ctx.createRadialGradient(b.ult.x, b.ult.y, r * 0.5, b.ult.x, b.ult.y, r * 1.6); g.addColorStop(0, 'rgba(255,210,60,0.6)'); g.addColorStop(1, 'rgba(255,210,60,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.ult.x, b.ult.y, r * 1.6, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = ready ? 'rgba(120,60,10,0.85)' : 'rgba(20,10,30,0.6)'; ctx.beginPath(); ctx.arc(b.ult.x, b.ult.y, r, 0, Math.PI * 2); ctx.fill();
-  const ui = getWorld('fx-bigpaw'); ctx.globalAlpha = ready ? 1 : 0.4;
+  const ui = surv('evo-pulse'); ctx.globalAlpha = ready ? 1 : 0.4;
   if (ui) ctx.drawImage(ui, b.ult.x - 30, b.ult.y - 30, 60, (60 * ui.naturalHeight) / ui.naturalWidth);
   ctx.globalAlpha = 1; ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.ult.x, b.ult.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * uk); ctx.stroke();
   txt(ready ? '필살기!' : `${Math.floor(uk * 100)}%`, b.ult.x, b.ult.y + b.ult.r + 10, 12, ready ? '#ffd84d' : '#fff');
@@ -2735,6 +2900,28 @@ function drawButton(r: { x: number; y: number; w: number; h: number }, label: st
   ctx.lineWidth = 3; ctx.strokeStyle = active ? '#fff' : on ? '#ffb84a' : 'rgba(255,255,255,0.3)'; ctx.stroke();
   txt(label, r.x + r.w / 2, r.y + r.h / 2, 16, active ? '#fff' : on ? '#3a2230' : '#ddd', 'rgba(0,0,0,0)');
 }
+/** 각성 장면: 평소 모습이 떨리며 하얗게 빛나다가, 번쩍하고 커진 모습으로 바뀐다 */
+const AWK_AT = 2.2;
+function drawAwaken(p: Pal, k: number, cx: number, cy: number, now: number): void {
+  const base = getWorld(`front-${p.cat.id}`) ?? getArt(p.cat.id, 'full'), ar = AR(p.cat), a = AWK[ar];
+  if (!base) return;
+  const after = k >= AWK_AT, foot = cy + 88;
+  const put = (im: CanvasImageSource, iw: number, ih: number, h: number, dx = 0) => { const w = (h * iw) / ih; ctx.drawImage(im, cx - w / 2 + dx, foot - h, w, h); };
+  if (!after) {
+    const q = Math.max(0, Math.min(1, (k - 1.3) / (AWK_AT - 1.3))), h = 125 + 20 * q, w = (h * base.naturalWidth) / base.naturalHeight, dx = Math.sin(k * 55) * 5 * q;
+    glowCat(base, a.col, cx - w / 2 + dx, foot - h, w, h, 2 + 6 * q);
+    put(base, base.naturalWidth, base.naturalHeight, h, dx);
+    const c = tintCat(base, '#fff'); ctx.globalAlpha = q * q; put(c, c.width, c.height, h, dx); ctx.globalAlpha = 1;
+    return;
+  }
+  const d = k - AWK_AT, img = awkCat(p.cat.id) ?? base, h = 178 * (1 + 0.22 * Math.max(0, 1 - d * 4)) * (1 + 0.015 * Math.sin(now * 4)), w = (h * img.naturalWidth) / img.naturalHeight;
+  const art = evoArt(ar), au = getWorld(a.aura);
+  if (art) { const s = 250 * Math.min(1, 0.4 + d * 3), r = s / Math.max(art.naturalWidth, art.naturalHeight); ctx.globalAlpha = 0.5; ctx.drawImage(art, cx - (art.naturalWidth * r) / 2, cy - 6 - (art.naturalHeight * r) / 2, art.naturalWidth * r, art.naturalHeight * r); ctx.globalAlpha = 1; }
+  if (au) { const aw = 235 + 12 * Math.sin(now * 5), ah = (aw * au.naturalHeight) / au.naturalWidth; ctx.globalAlpha = 0.9; ctx.drawImage(au, cx - aw / 2, foot + 18 - ah, aw, ah); ctx.globalAlpha = 1; }
+  glowCat(img, a.col, cx - w / 2, foot - h, w, h, 5 + 1.5 * Math.sin(now * 6));
+  put(img, img.naturalWidth, img.naturalHeight, h);
+  if (d < 0.35) { ctx.fillStyle = `rgba(255,255,255,${0.95 * (1 - d / 0.35)})`; ctx.fillRect(0, 0, VW, VH); }
+}
 function drawChest(now: number): void {
   if (!chest) return;
   const k = chest.t;
@@ -2744,7 +2931,8 @@ function drawChest(now: number): void {
   const rays = surv('fx-levelup');
   if (rays) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(now * 0.8); ctx.globalAlpha = 0.7; ctx.drawImage(rays, -150, -150, 300, 300); ctx.restore(); ctx.globalAlpha = 1; }
   const open = k > 1.3;
-  const ci = surv(open ? 'chest-open' : 'chest');
+  if (open && chest.evo) { drawAwaken(chest.evo, k, cx, cy, now); }
+  const ci = open && chest.evo ? null : surv(open ? 'chest-open' : 'chest');
   const shakeX = !open ? Math.sin(k * 40) * (k * 4) : 0;
   if (ci) ctx.drawImage(ci, cx - 80 + shakeX, cy - 40, 160, (160 * ci.naturalHeight) / ci.naturalWidth);
   if (!open) {
@@ -2756,10 +2944,11 @@ function drawChest(now: number): void {
     txt('두근두근…', cx, cy + 150, 20, '#ffd84d');
     return;
   }
-  txt(chest.evo ? '✨ 스킬 진화! ✨' : chest.items.length >= 5 ? '🎉 대박! 5개!' : chest.items.length >= 3 ? '🎉 3개!' : '🎁 보물 상자!', cx, cy - 150, 28, '#ffd84d');
+  if (chest.evo && k < AWK_AT) return;
+  txt(chest.evo ? `🌟 ${chest.evo.cat.name} 각성! 🌟` : chest.items.length >= 5 ? '🎉 대박! 5개!' : chest.items.length >= 3 ? '🎉 3개!' : '🎁 보물 상자!', cx, cy - 150, 28, '#ffd84d');
   const n = chest.items.length, rowH = 50, top = cy + 120;
   chest.items.forEach((it, i) => {
-    const a = Math.max(0, Math.min(1, (k - 1.35 - i * 0.12) * 5));
+    const a = Math.max(0, Math.min(1, (k - (chest!.evo ? AWK_AT : 1.35) - i * 0.12) * 5));
     if (a <= 0) return;
     ctx.globalAlpha = a;
     const w = Math.min(360, VW - 40), x = cx - w / 2, y = top + i * rowH - (n > 3 ? 60 : 0);
@@ -2773,7 +2962,7 @@ function drawChest(now: number): void {
   const cyy = top + n * rowH - (n > 3 ? 60 : 0) + 14;
   if (coin) ctx.drawImage(coin, cx - 62, cyy - 14, 28, 28);
   txt(`+${chest.coins}`, cx - 26, cyy, 20, '#ffd84d', undefined, 'left');
-  if (k > 1.9) txt('화면을 누르면 계속해요', cx, cyy + 40, 15, '#ddd');
+  if (k > chestMin()) txt('화면을 누르면 계속해요', cx, cyy + 40, 15, '#ddd');
 }
 function wrap(s: string, x: number, y: number, w: number, size: number, al: CanvasTextAlign): void {
   ctx.font = `${size}px Jua, sans-serif`;
@@ -2799,7 +2988,7 @@ function frame(now: number): void {
   flashT = Math.max(0, flashT - dt);
   if (state === 'play') { if (stopT > 0) stopT -= dt; else { const k = slowMo > 0 ? 0.3 : 1; slowMo = Math.max(0, slowMo - dt); for (let i = 0; i < speedMul; i++) { if (state === 'play') update(dt * k); } } }
   if (AUTO && state === 'pick' && performance.now() - cardsAt > 300) pickCard(Math.floor(Math.random() * cards.length));
-  if (state === 'chest' && chest) { chest.t += dt; if (AUTO && chest.t > 2) closeChest(); }
+  if (state === 'chest' && chest) { chest.t += dt; if (chest.evo && chest.t >= AWK_AT && chest.t - dt < AWK_AT) { sound.play('meow-hi'); sound.play(EVO_SND[AR(chest.evo.cat)]); } if (AUTO && chest.t > chestMin() + 0.1) closeChest(); }
   try { draw(now / 1000); } catch (err) { console.error(err); }
 }
 requestAnimationFrame(frame);
@@ -3214,7 +3403,7 @@ const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀�
   🌳 <b>스킬 트리</b>: Lv.3 갈래 · Lv.5 속성(🔥☠️❄️⚡) · Lv.8 + 짝 능력이면 상자에서 ✨진화<br>
   🌶️ <b>속성 아이템</b>: 20초 동안 모든 공격에 속성!<br>
   🔗 <b>시너지</b>: 같은 스킬 종류 2~3마리, 같은 속성 2마리면 추가 효과<br>
-  ❗ <b>빨간 줄·원</b>: 보스·정예가 곧 돌진하거나 내리찍어요! 대시로 피해요<br>
+  ❗ <b>붉은 발자국·그림자</b>: 보스·정예가 곧 돌진하거나 내리찍어요! 대시로 피해요<br>
   ${TER_HAVE.size ? `🧱 <b>지형</b>: 📦상자는 적을 막고, 💧웅덩이는 느려지고, ✨반질 바닥은 빨라져요. 🌿캣닢 밭은 고양이 편, 🗑️쓰레기 더미는 적 편! 돌진하는 보스를 상자에 부딪히게 해 봐요<br>` : ''}
   🏠 <b>방마다 다른 장치</b>: 거실 로봇청소기 · 부엌 불판 · 욕실 파도 · 정원 회오리 · 다락방 정전. 쥐도 당하니 잘 써먹어요!<br>
   🎯 <b>돌발 미션</b>: 성공하면 보물 상자 · 판 중간 🛤️ 갈림길에서 길을 골라요<br>
@@ -3356,6 +3545,7 @@ void (async () => {
 /** 시험용: 콘솔에서 상자 열기·진화 준비 */
 (window as unknown as { __dbg: unknown }).__dbg = {
   chest: () => openChest(),
+  chestT: (n: number) => { if (chest) chest.t = n; },
   evoPrep: () => { team[0].lv = S.maxLv; pas[EVO[AR(team[0].cat)].pas] = 1; },
   coins: (n: number) => { meta.coins += n; saveMeta(); },
   lv: (n: number) => { team[0].lv = n; openCards(); },
@@ -3366,5 +3556,12 @@ void (async () => {
   get state() { return state; },
   gim: (k: GimKind) => { nextGim = t + 60; spawnGim(k); },
   time: (n: number) => { t = n; },
+  step: (sec: number) => { for (let i = 0; i < sec * 60 && state === 'play'; i++) update(1 / 60); },
+  tele: (k: EnemyKind, left: number) => { const m = spawnMob(k, px - 230, py - 90, 1); m.boss = true; m.stunT = 0; m.tele = { a: 0.28, t: left }; },
+  charge: () => { lanes.push({ x: px, y: py, a: 0.35, w: 320, t: 0.55 }); },
+  haz: () => { hazards.push({ x: px + 130, y: py + 60, r: 70, t: 0.75, delay: 1.3 }, { x: px - 150, y: py + 90, r: 62, t: 0.2, delay: 1.3 }); },
+  boom: () => { explode(px + 170, py + 10, 75); explode(px - 180, py + 40, 75, 0.14); explode(px, py + 170, 75, -0.18); explode(px + 10, py - 190, 75, -0.4); },
+  shield: () => { shieldT = 3; },
+  clear: () => { state = 'play'; cards = []; pendingLv = 0; xp = -1e9; },
   tp: (x: number, y: number) => { px = x; py = y; },
 };
