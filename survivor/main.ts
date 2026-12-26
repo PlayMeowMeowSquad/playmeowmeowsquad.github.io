@@ -11,7 +11,51 @@ import type { Enemy } from '../src/game';
 import { drawEnemy, setSpriteScale, prewarmEnemies } from '../src/render';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const ctx = canvas.getContext('2d')!;
+const ctx = canvas.getContext('2d', { alpha: false })!;
+
+let dpr = 1, scale = 1, VW = 540, VH = 960;
+// ── 그리기 절약: 큰 원본 그림을 매번 줄여 그리지 않고, 화면에 보이는 크기로 한 번 구워 두고 쓴다 (선명함은 그대로) ──
+type Pic = HTMLImageElement | HTMLCanvasElement;
+interface Bake { c: HTMLCanvasElement; at: number; drop: () => void }
+const bakes = new Set<Bake>();
+let bakePx = 0, frameNo = 0;
+function newBake(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void, drop: () => void): Bake {
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
+  const g = c.getContext('2d'); if (g) { g.imageSmoothingQuality = 'high'; paint(g); }
+  const b: Bake = { c, at: frameNo, drop }; bakes.add(b); bakePx += c.width * c.height;
+  return b;
+}
+/** 구운 그림이 메모리를 많이 쓰면 한동안 안 쓴 것부터 버린다 (그리기 시작 전에만 부른다) */
+function sweepBakes(all = false): void {
+  if (!all && bakePx < 14e6) return;
+  for (const b of bakes) if (all || frameNo - b.at > 240) { bakePx -= b.c.width * b.c.height; b.drop(); b.c.width = b.c.height = 0; bakes.delete(b); }
+}
+const LEVELS = [32, 48, 64, 96, 128, 192, 256, 384, 512];
+const fits = new WeakMap<Pic, Map<number, Bake>>();
+/** 한 번 만들고 나면 바뀌지 않는 캔버스 (크기별로 구워도 되는 것) */
+const fixed = new WeakSet<HTMLCanvasElement>();
+const rawDraw = ctx.drawImage.bind(ctx) as (im: CanvasImageSource, ...a: number[]) => void;
+function fitPic(im: Pic, w: number, h: number): Pic {
+  const need = Math.max(Math.abs(w), Math.abs(h)) * dpr * scale, iw = picW(im), ih = picH(im), nat = Math.max(iw, ih);
+  const lv = LEVELS.find((v) => v >= need) ?? 9999;
+  if (lv >= nat && im instanceof HTMLCanvasElement) return im;
+  let m = fits.get(im); if (!m) fits.set(im, (m = new Map()));
+  const size = Math.min(lv, nat), old = m.get(size);
+  if (old) { old.at = frameNo; return old.c; }
+  const k = size / nat, W = Math.max(1, Math.round(iw * k)), H = Math.max(1, Math.round(ih * k)), mm = m;
+  const b = newBake(W, H, (g) => g.drawImage(im, 0, 0, W, H), () => mm.delete(size));
+  m.set(size, b); return b.c;
+}
+(ctx as unknown as { drawImage: typeof rawDraw }).drawImage = (im, ...a) => {
+  if (a.length === 4 && (im instanceof HTMLImageElement || (im instanceof HTMLCanvasElement && fixed.has(im)))) rawDraw(fitPic(im, a[2], a[3]), a[0], a[1], a[2], a[3]);
+  else rawDraw(im, ...a);
+};
+const texts = new Map<string, { c: HTMLCanvasElement; w: number; h: number; tw: number; pad: number }>();
+const baked = new Map<string, Bake>();
+function bakeKey(key: string, w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  let b = baked.get(key); if (!b) baked.set(key, (b = newBake(w, h, paint, () => baked.delete(key))));
+  b.at = frameNo; return b.c;
+}
 const lobby = document.getElementById('lobby') as HTMLDivElement;
 
 // ── 조절값 (해 보면서 고치기 쉽게 한곳에) ──
@@ -80,8 +124,8 @@ const steps = new Map<string, HTMLCanvasElement>();
 function awkStep(id: string, side: 0 | 1): HTMLCanvasElement | null {
   const key = `${id}|${side}`, old = steps.get(key); if (old) return old;
   const img = awkCat(id), xs = LEG_X[id]; if (!img || xs === undefined) return null;
-  const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; c.id = `step-${key}`;
-  const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+  const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; fixed.add(c);
+  const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0);
   const top = Math.floor(H * 0.55), n = H - top, a = g.getImageData(0, top, W, n), o = g.createImageData(W, n), S1 = a.data, O = o.data;
   const sm = (v: number): number => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
   for (let x = 0; x < W; x++) {
@@ -98,26 +142,58 @@ function awkStep(id: string, side: 0 | 1): HTMLCanvasElement | null {
   return c;
 }
 /** 그림 모양 그대로 한 색으로 채운 그림자. 한 번 만들어 두고 다시 쓴다 */
-const tints = new Map<string, HTMLCanvasElement>();
+const tints = new WeakMap<Pic, Map<string, HTMLCanvasElement>>();
 const picW = (im: HTMLImageElement | HTMLCanvasElement): number => (im instanceof HTMLImageElement ? im.naturalWidth : im.width);
 const picH = (im: HTMLImageElement | HTMLCanvasElement): number => (im instanceof HTMLImageElement ? im.naturalHeight : im.height);
 function tintCat(img: HTMLImageElement | HTMLCanvasElement, col: string, crisp = false): HTMLCanvasElement {
-  const key = `${img instanceof HTMLImageElement ? img.src : img.id}|${col}|${crisp}`, old = tints.get(key);
+  let mine = tints.get(img); if (!mine) tints.set(img, (mine = new Map()));
+  const key = crisp ? `${col}!` : col, old = mine.get(key);
   if (old) return old;
   const c = document.createElement('canvas'), h = 200;
   c.height = h; c.width = Math.max(1, Math.round((h * picW(img)) / picH(img)));
-  const g = c.getContext('2d')!;
+  const g = c.getContext('2d', { willReadFrequently: crisp })!;
   g.drawImage(img, 0, 0, c.width, h);
   // 그림 둘레의 옅은 빛은 지우고 몸 윤곽만 남긴다
   if (crisp) { const d = g.getImageData(0, 0, c.width, h); for (let i = 3; i < d.data.length; i += 4) d.data[i] = Math.max(0, Math.min(255, (d.data[i] - 175) * 4)); g.putImageData(d, 0, 0); }
   g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, h);
-  tints.set(key, c);
+  mine.set(key, c); fixed.add(c);
   return c;
 }
 /** 빛 테두리: 색 그림자를 여덟 방향으로 조금씩 밀어 뒤에 깐다 */
 function glowCat(img: HTMLImageElement | HTMLCanvasElement, col: string, x: number, y: number, w: number, h: number, r: number): void {
-  const c = tintCat(img, col);
-  for (let i = 0; i < 8; i++) ctx.drawImage(c, x + Math.cos((i * Math.PI) / 4) * r, y + Math.sin((i * Math.PI) / 4) * r, w, h);
+  // 여덟 장을 매번 겹쳐 그리지 않고 한 장으로 구워 둔다
+  const step = Math.max(1, Math.round(r / 0.8)), rq = step * 0.8, H = h * dpr * scale > 150 ? 200 : 150, k = H / h, pad = rq + 1;
+  let m = glows.get(img); if (!m) glows.set(img, (m = new Map()));
+  const key = `${col}|${step}|${H}|${Math.round(h)}`, mm = m;
+  let b = m.get(key);
+  if (!b) {
+    const c = tintCat(img, col);
+    m.set(key, (b = newBake((w + pad * 2) * k, (h + pad * 2) * k, (g) => { for (let i = 0; i < 8; i++) g.drawImage(c, (pad + Math.cos((i * Math.PI) / 4) * rq) * k, (pad + Math.sin((i * Math.PI) / 4) * rq) * k, w * k, h * k); }, () => mm.delete(key))));
+  }
+  b.at = frameNo;
+  rawDraw(b.c, x - pad, y - pad, b.c.width / k, b.c.height / k);
+}
+const glows = new WeakMap<Pic, Map<string, Bake>>();
+/** 그림 모양 둘레로 번지는 빛 (흐림 효과는 아주 비싸서 한 번만 만든다). 몸 높이 120, 둘레 여백 34 */
+const HALO_H = 120, HALO_PAD = 34;
+function halo(img: HTMLImageElement, name: string, col: string, blur: number): HTMLCanvasElement {
+  const w = (HALO_H * picW(img)) / picH(img);
+  return bakeKey(`halo|${name}|${col}|${blur}`, w + HALO_PAD * 2, HALO_H + HALO_PAD * 2, (g) => {
+    g.shadowColor = col; g.shadowBlur = blur; g.drawImage(img, HALO_PAD, HALO_PAD, w, HALO_H);
+    g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+  });
+}
+/** 적 뒤에 까는 빛 */
+function drawHalo(m: Mob, col: string, al: number): void {
+  const d = m.def, name = `enemy-${d.look ?? d.id}`, im = getWorld(name); if (!im || m.dead || m.burrowed) return;
+  const big = d.boss ? 1 : Math.min(1.3, Math.pow(m.worth ?? 1, 0.2)), h = d.size * (d.boss ? 3.6 : d.flying ? 3.4 : 3.3) * big, k = h / HALO_H, c = halo(im, name, col, 16);
+  const hop = d.hop ? Math.max(0, Math.sin(m.animT * 4)) * d.size * 1.2 * big : 0, a0 = ctx.globalAlpha;
+  ctx.globalAlpha = a0 * al; rawDraw(c, m.x - (c.width * k) / 2, m.y + d.size * 1.15 * big - h - HALO_PAD * k - hop, c.width * k, c.height * k); ctx.globalAlpha = a0;
+}
+/** 동그란 얼굴: 오려 내기(clip)도 비싸서 크기별로 한 번만 만든다 */
+function faceChip(id: string, f: HTMLImageElement, x: number, y: number, r: number): void {
+  const K = dpr * scale, n = Math.max(2, Math.ceil(r * 2 * K)) + 2, c = bakeKey(`face|${id}|${n}`, n, n, (g) => drawFaceArtCircle(g, id, f, n / 2, n / 2, n / 2 - 1)), z = (r * n) / (n / 2 - 1);
+  rawDraw(c, x - z / 2, y - z / 2, z, z);
 }
 const evoArt = (ar: Arche) => newArt(`evo-${ar}`, EVO_ALT[ar]);
 const evoSrc = (ar: Arche) => A(NEW_ART.has(`evo-${ar}`) ? `surv/evo-${ar}.webp` : `fx/${EVO_ALT[ar].slice(3)}.webp`);
@@ -379,10 +455,26 @@ function explode(x: number, y: number, r: number, wait = 0, fire = true): void {
   booms.push({ x, y, r, t: -wait, seed: Math.random() * 100, fire });
 }
 const BOOM_LIFE = 1.15;
+let crater: HTMLCanvasElement | null = null;
+/** 그을음이 바닥 색에 스며들게: 곱하기 합성 대신, 어두운 만큼만 진한 반투명 그림으로 미리 바꿔 둔다 */
+function craterPic(src: HTMLImageElement): HTMLCanvasElement {
+  if (crater) return crater;
+  const c = document.createElement('canvas'); c.width = src.naturalWidth; c.height = src.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(src, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), p = d.data, base = [195, 170, 140];
+  for (let i = 0; i < p.length; i += 4) {
+    const mn = Math.min(p[i], p[i + 1], p[i + 2]) / 255, a = 1 - mn;
+    for (let k = 0; k < 3; k++) p[i + k] = a > 0.004 ? (base[k] * (p[i + k] / 255 - mn)) / a : 0;
+    p[i + 3] *= a;
+  }
+  g.putImageData(d, 0, 0); fixed.add(c); crater = c;
+  return c;
+}
 function drawScorch(): void {
-  const im = surv('fx2-crater'); if (!im) return;
-  const put = (x: number, y: number, w: number, o: number) => { const h = (w * im.naturalHeight) / im.naturalWidth; ctx.globalAlpha = o; ctx.drawImage(im, x - w / 2, y - h / 2, w, h); };
-  ctx.save(); ctx.globalCompositeOperation = 'multiply'; // 바닥 색에 스며들게
+  const src = surv('fx2-crater'); if (!src || (!booms.length && !stomps.length)) return;
+  const im = craterPic(src);
+  const put = (x: number, y: number, w: number, o: number) => { const h = (w * im.height) / im.width; ctx.globalAlpha = o; ctx.drawImage(im, x - w / 2, y - h / 2, w, h); };
+  ctx.save();
   for (const b of booms) if (b.t > 0.05) put(b.x, b.y, b.r * 1.7, 0.9 * Math.min(1, (BOOM_LIFE - b.t) * 2.5));
   for (const q of stomps) if (q.t > STOMP) put(q.x, q.y + 14, 150, Math.min(1, (0.72 - q.t) * 5));
   ctx.restore();
@@ -430,7 +522,6 @@ function pop(name: string, x: number, y: number, size: number, life = 0.45, grow
 }
 
 // ── 화면 ──
-let dpr = 1, scale = 1, VW = 540, VH = 960;
 function resize(): void {
   const w = window.innerWidth, h = window.innerHeight;
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -439,6 +530,7 @@ function resize(): void {
   scale = Math.min(w, h) / 560;
   VW = w / scale; VH = h / scale;
   setSpriteScale(dpr * scale);
+  texts.clear();
 }
 window.addEventListener('resize', resize);
 
@@ -2413,7 +2505,7 @@ function floor(): CanvasPattern | null {
   const key = `floor-${stage.floor}`;
   const ex = floorPats.get(key); if (ex) return ex;
   const im = surv(key);
-  if (im) { const pt = ctx.createPattern(im, 'repeat'); if (pt) { floorPats.set(key, pt); return pt; } }
+  if (im) { const fc = document.createElement('canvas'); fc.width = im.naturalWidth; fc.height = im.naturalHeight; fc.getContext('2d')?.drawImage(im, 0, 0); const pt = ctx.createPattern(fc, 'repeat'); if (pt) { floorPats.set(key, pt); return pt; } }
   if (floorPat) return floorPat;
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
@@ -2460,15 +2552,38 @@ function drawCat(p: Pal, big: boolean, now: number): void {
     ctx.drawImage(img, -w / 2, 14 - H - bob, w, H);
   } else {
     const f = getArt(p.cat.id, 'face');
-    if (f) drawFaceArtCircle(ctx, p.cat.id, f, 0, -H / 2, H * 0.4);
+    if (f) faceChip(p.cat.id, f, 0, -H / 2, H * 0.4);
   }
   if (dome) { const dw = H * (1.5 + 0.05 * Math.sin(now * 10)), dh = dw * 0.92; ctx.globalAlpha = 0.4 + 0.1 * Math.sin(now * 10); ctx.drawImage(dome, -dw / 2, 20 - dh, dw, dh); }
   ctx.restore();
   if (!big) { txt(`${p.lv}`, p.x + 16, p.y - H + 8, 11, '#fff', 'rgba(0,0,0,0.6)'); }
 }
 
+document.fonts?.addEventListener?.('loadingdone', () => texts.clear());
 function txt(s: string, x: number, y: number, size: number, col: string, stroke = 'rgba(40,20,30,0.85)', align: CanvasTextAlign = 'center'): void {
-  ctx.font = `${size}px Jua, sans-serif`;
+  size = Math.round(size * 2) / 2;
+  const K = dpr * scale, key = `${s}|${size}|${col}|${stroke}`, font = `${size}px Jua, sans-serif`;
+  let b = texts.get(key);
+  if (b) { texts.delete(key); texts.set(key, b); } // 최근에 쓴 순서로
+  else if (!document.fonts || document.fonts.check(font, s)) {
+    // 테두리 글자는 비싸다: 같은 글자는 한 번만 그려 두고 그림처럼 찍는다
+    let c: HTMLCanvasElement | null = null;
+    if (texts.size >= 360) { const [k0, b0] = texts.entries().next().value!; texts.delete(k0); c = b0.c; }
+    c ??= document.createElement('canvas');
+    const pad = Math.max(2, size / 5) / 2 + 2 + size * 0.15;
+    ctx.font = font; ctx.textAlign = 'left';
+    const tw = ctx.measureText(s).width, w = Math.ceil((tw + pad * 2) * K), h = Math.ceil((size * 1.4 + pad * 2) * K);
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if (g) {
+      g.scale(K, K); g.font = font; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.lineWidth = Math.max(2, size / 5); g.strokeStyle = stroke; g.strokeText(s, pad, h / K / 2);
+      g.fillStyle = col; g.fillText(s, pad, h / K / 2);
+      b = { c, w: w / K, h: h / K, tw, pad }; texts.set(key, b);
+    }
+  }
+  if (b) { const lx = align === 'center' ? x - b.tw / 2 : align === 'right' || align === 'end' ? x - b.tw : x; rawDraw(b.c, Math.round((lx - b.pad) * K) / K, Math.round((y - b.h / 2) * K) / K, b.w, b.h); return; }
+  ctx.font = font;
   ctx.textAlign = align; ctx.textBaseline = 'middle';
   ctx.lineWidth = Math.max(2, size / 5); ctx.strokeStyle = stroke; ctx.strokeText(s, x, y);
   ctx.fillStyle = col; ctx.fillText(s, x, y);
@@ -2485,6 +2600,7 @@ function note(s: string, y: number, h: number, size: number, col = 'rgba(30,15,4
 function rr(x: number, y: number, w: number, h: number, r: number): void { ctx.beginPath(); ctx.roundRect(x, y, Math.max(0, w), h, r); }
 
 function draw(now: number): void {
+  frameNo++; sweepBakes();
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
   const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
   const cx = Math.round(px - VW / 2 + sx), cy = Math.round(py - VH / 2 + sy);
@@ -2617,9 +2733,9 @@ function draw(now: number): void {
     actors.push({ y: m.y, f: () => {
       ctx.save();
       if (m.vx < 0) { ctx.translate(m.x * 2, 0); ctx.scale(-1, 1); }
-      if (m.flee) { ctx.shadowColor = '#ffd84d'; ctx.shadowBlur = 16; }
-      if (m.champ) { ctx.translate(m.x, m.y); ctx.scale(1.7, 1.7); ctx.translate(-m.x, -m.y); ctx.shadowColor = '#c03cff'; ctx.shadowBlur = 18; }
-      if (m.tele) { const q = 1 - m.tele.t / 0.9; ctx.translate(Math.sin(now * 70) * 3 * q, 0); ctx.shadowColor = '#ff3b2f'; ctx.shadowBlur = 8 + 18 * q; }
+      if (m.flee) drawHalo(m, '#ffd84d', 1);
+      if (m.champ) { ctx.translate(m.x, m.y); ctx.scale(1.7, 1.7); ctx.translate(-m.x, -m.y); drawHalo(m, '#c03cff', 1); }
+      if (m.tele) { const q = 1 - m.tele.t / 0.9; ctx.translate(Math.sin(now * 70) * 3 * q, 0); drawHalo(m, '#ff3b2f', 0.35 + 0.65 * q); }
       drawEnemy(ctx, m);
       ctx.restore();
       if (!m.dead) drawStatus(m, now);
@@ -2710,8 +2826,10 @@ function draw(now: number): void {
   for (const e of eshots) {
     const im = getWorld(e.img);
     ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.web ? 0 : e.rot);
-    ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 10;
-    if (im) ctx.drawImage(im, -e.size / 2, -e.size / 2, e.size, (e.size * im.naturalHeight) / im.naturalWidth);
+    if (im) {
+      const h = (e.size * im.naturalHeight) / im.naturalWidth, k = h / HALO_H, c = halo(im, e.img, '#ff2a2a', 24);
+      rawDraw(c, -e.size / 2 - HALO_PAD * k, -e.size / 2 - HALO_PAD * k, c.width * k, c.height * k); ctx.drawImage(im, -e.size / 2, -e.size / 2, e.size, h);
+    }
     else { ctx.fillStyle = '#ff5a4a'; ctx.beginPath(); ctx.arc(0, 0, e.size * 0.35, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
@@ -2872,7 +2990,7 @@ function drawHud(now: number): void {
     const gap = Math.min(44, (VW / 2 - 74) / Math.max(1, team.length)), R = Math.min(19, gap * 0.5 + 1), x = 7 + R + i * gap, y = 24 + R;
     const f = getArt(p.cat.id, 'face');
     ctx.fillStyle = RARITY_COLOR[p.cat.rarity]; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
-    if (f) drawFaceArtCircle(ctx, p.cat.id, f, x, y, R - 2);
+    if (f) faceChip(p.cat.id, f, x, y, R - 2);
     if (p.evo) { ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, R + 1, 0, Math.PI * 2); ctx.stroke(); }
     else if (evoReady(p) && Math.floor(now * 3) % 2) txt('✨', x - 14, y - 15, 13, '#fff');
     const s = stat(p);
@@ -2939,7 +3057,7 @@ function drawCards(_now: number): void {
       const cid = c.id.split('|')[0];
       const f = getArt(cid, 'face');
       ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(ix, iy, 38, 0, Math.PI * 2); ctx.fill();
-      if (f) drawFaceArtCircle(ctx, cid, f, ix, iy, 35);
+      if (f) faceChip(cid, f, ix, iy, 35);
       if (c.kind === 'tree') txt(c.title.split(' ')[0], ix + 30, iy + 26, 24, '#fff');
     } else txt(c.title.split(' ')[0], ix, iy, 40, '#000', 'rgba(0,0,0,0)');
     rr(wide ? r.x + r.w / 2 - 40 : r.x + r.w - 92, wide ? r.y + 108 : r.y + 10, 80, 22, 11); ctx.fillStyle = c.color; ctx.fill();
@@ -3013,7 +3131,7 @@ function drawChest(now: number): void {
     const w = Math.min(360, VW - 40), x = cx - w / 2, y = top + i * rowH - (n > 3 ? 60 : 0);
     rr(x, y, w, rowH - 8, 12); ctx.fillStyle = '#fff6ea'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = it.color; ctx.stroke();
     const f = it.face ? getArt(it.face, 'face') : null;
-    if (f && it.face) drawFaceArtCircle(ctx, it.face, f, x + 26, y + (rowH - 8) / 2, 17); else txt(it.icon, x + 26, y + (rowH - 8) / 2, 22, '#000', 'rgba(0,0,0,0)');
+    if (f && it.face) faceChip(it.face, f, x + 26, y + (rowH - 8) / 2, 17); else txt(it.icon, x + 26, y + (rowH - 8) / 2, 22, '#000', 'rgba(0,0,0,0)');
     txt(it.text, x + 54, y + (rowH - 8) / 2, 17, '#3a2230', 'rgba(0,0,0,0)', 'left');
     ctx.globalAlpha = 1;
   });
@@ -3035,10 +3153,17 @@ function wrap(s: string, x: number, y: number, w: number, size: number, al: Canv
   if (line) txt(line, x, yy, size, '#6a5060', 'rgba(0,0,0,0)', al);
 }
 
-let last = 0;
+let last = 0, rafAt = 0, rafGap = 16.7, due = 0;
 const speedMul = +(new URLSearchParams(location.search).get('speed') ?? 1) || 1;
+/** 주소에 ?fps=1: 초당 그린 장수 · 한 장 그리는 시간 · 가장 길게 멈춘 시간 · 화면 주사율을 아래에 보여 준다 */
+const SHOW_FPS = new URLSearchParams(location.search).has('fps');
+let fpsAt = 0, fpsN = 0, fpsMs = 0, fpsMax = 0, fpsText = '';
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  // 120Hz·90Hz 화면(갤럭시 등)에서는 초당 60장으로 고르게 맞춘다: 두 배로 그리느라 뜨거워지고 들쭉날쭉해지던 것을 막는다
+  const gap = now - rafAt; rafAt = now;
+  if (gap > 0 && gap < 100) rafGap += (gap - rafGap) * 0.05;
+  if (rafGap < 14) { if (now < due - 1.5) return; due = Math.max(due + 1000 / 60, now - 1000 / 60); }
   const dt = Math.min(0.05, (now - last) / 1000 || 0);
   last = now;
   cgGameplay(state === 'play' || state === 'pick' || state === 'chest');
@@ -3048,7 +3173,13 @@ function frame(now: number): void {
   if (state === 'play') { if (stopT > 0) stopT -= dt; else { const k = slowMo > 0 ? 0.3 : 1; slowMo = Math.max(0, slowMo - dt); for (let i = 0; i < speedMul; i++) { if (state === 'play') update(dt * k); } } }
   if (AUTO && state === 'pick' && performance.now() - cardsAt > 300) pickCard(Math.floor(Math.random() * cards.length));
   if (state === 'chest' && chest) { chest.t += dt; if (chest.evo && chest.t >= AWK_AT && chest.t - dt < AWK_AT) { sound.play('meow-hi'); sound.play(EVO_SND[AR(chest.evo.cat)]); } if (AUTO && chest.t > chestMin() + 0.1) closeChest(); }
+  const d0 = performance.now();
   try { draw(now / 1000); } catch (err) { console.error(err); }
+  if (SHOW_FPS) {
+    fpsN++; fpsMs += performance.now() - d0; fpsMax = Math.max(fpsMax, dt * 1000);
+    if (now - fpsAt > 1000) { fpsText = `${Math.round((fpsN * 1000) / (now - fpsAt))}fps · ${(fpsMs / fpsN).toFixed(1)}ms · ${Math.round(fpsMax)} · ${Math.round(1000 / rafGap)}Hz`; fpsAt = now; fpsN = fpsMs = fpsMax = 0; }
+    txt(fpsText, VW / 2, VH - 14, 13, '#9dff8a');
+  }
 }
 requestAnimationFrame(frame);
 /** 시험용: 콘솔에서 지금 상태 보기 */
@@ -3623,4 +3754,22 @@ void (async () => {
   shield: () => { shieldT = 3; },
   clear: () => { state = 'play'; cards = []; pendingLv = 0; xp = -1e9; },
   tp: (x: number, y: number) => { px = x; py = y; },
+  /** 느린 기기 점검: 각성 고양이 6마리 + 적 떼 + 이펙트로 가장 무거운 장면을 만든다 */
+  heavy: (n = 120) => {
+    for (const id of ['godeungeo', 'huindungi', 'chaos', 'bengal', 'siamese']) if (team.length < S.maxTeam) team.push(newPal(CAT_BY_ID[id]));
+    for (const p of team) { p.lv = S.maxLv; p.evo = true; }
+    const ks = pool(); for (let i = 0; i < n; i++) { const a = i * 2.4, d = 60 + (i * 37) % 420, m = spawnMob(ks[i % ks.length], px + Math.cos(a) * d * 0.6, py + Math.sin(a) * d, 50); m.champ = i % 20 === 0; }
+    hp = hpMax = 1e9;
+  },
+  /** 그리기만 n번 해서 한 장에 걸린 시간(ms)을 잰다: [명령 만들기, 실제로 칠하기까지] */
+  perf: (n = 60) => {
+    const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d', { willReadFrequently: true })!;
+    const flush = () => { g.drawImage(canvas, 0, 0, 1, 1); g.getImageData(0, 0, 1, 1); };
+    for (let i = 0; i < 5; i++) draw(i / 60); flush();
+    let js = 0; const t0 = performance.now();
+    for (let i = 0; i < n; i++) { const a = performance.now(); draw(100 + i / 60); js += performance.now() - a; flush(); }
+    return [+(js / n).toFixed(2), +((performance.now() - t0) / n).toFixed(2), mobs.length, floats.length, sparks.length, pops.length, eshots.length];
+  },
+  /** 계산(움직임·공격)만 n번: 한 장에 걸린 시간(ms) */
+  upMs: (n = 120) => { const a = performance.now(); let k = 0; for (; k < n && state === 'play'; k++) update(1 / 60); return [+((performance.now() - a) / Math.max(1, k)).toFixed(2), k, mobs.length]; },
 };
