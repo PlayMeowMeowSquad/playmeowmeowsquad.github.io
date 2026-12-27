@@ -319,8 +319,18 @@
       .modal .gift img { width: 50px; height: 50px; border-radius: 50%; border: 2px solid #ffb800; }
       .modal .gift b { display: block; font-weight: normal; color: #c0541a; } .modal .gift span { font-size: 13px; }
       .modal .gold { color: #c07a00; font-weight: normal; }
-      .modal .help .how { text-align: left; font-size: 14px; line-height: 1.7; }
-      .modal .help .how b { color: #c0541a; font-weight: normal; }
+      /* 도움말: 제목·탭·버튼은 늘 보이고 가운데 목록만 밀린다 */
+      .modal .card.hp { display: flex; flex-direction: column; gap: 10px; width: min(94vw, 440px); height: min(600px, calc(100% - 24px)); padding: 12px 14px 14px; overflow: hidden; }
+      .hp .hh { display: flex; align-items: center; justify-content: space-between; } .hp .hh h2 { margin: 0; font-size: 24px; }
+      .hp .hx { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: #ecdcc8; color: #5c3a28; font-size: 20px; }
+      .hp .ht { display: flex; gap: 6px; } .hp .ht button { flex: 1; min-width: 0; padding: 10px 0 9px; border: 0; border-radius: 12px; background: #f1e2cf; color: #6a4a30; font-size: 16px; } .hp .ht button.on { background: #7a4a28; color: #fff; }
+      .hp .hb { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 7px; }
+      .hp .hr { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px; background: #fff; text-align: left; }
+      .hp .hr i { width: 46px; height: 46px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #ffe9c8; } .hp .hr img { max-width: 38px; max-height: 38px; }
+      .hp .hr > div { min-width: 0; } .hp .hr b { display: block; font-weight: normal; font-size: 18px; line-height: 1.2; color: #b0440f; } .hp .hr span { display: block; margin-top: 2px; font-size: 15px; line-height: 1.35; color: #3a2230; word-break: keep-all; }
+      .hp kbd { margin-left: 7px; padding: 2px 7px; border-radius: 6px; background: #ece4da; color: #6a5a4c; font-family: inherit; font-size: 12px; vertical-align: 2px; } @media (pointer: coarse) { .hp kbd { display: none; } }
+      .hp .hok { flex: none; padding: 12px; border: 0; border-radius: 16px; background: #ff9f2e; color: #fff; font-size: 20px; box-shadow: 0 4px 0 #b4621a; }
+      @media (max-height: 460px) { .modal .card.hp { width: min(94vw, 720px); gap: 6px; padding: 8px 12px; } .hp .hb { display: grid; grid-template-columns: 1fr 1fr; align-content: start; } .hp .hok { display: none; } .hp .hx { width: 38px; height: 38px; } }
       @media (max-width: 380px) { .home2 .pg-cats .cdetail .look { width: 90px; } .home2 .pg-cats .cdetail .look button { padding: 4px 6px; font-size: 11px; } .home2 .cpane { font-size: 12px; } .home2 .cpane .tree { font-size: 11px; padding: 4px 6px; } .home2 .boss small { display: none; } .home2 .cname { font-size: 20px; }
         .home2 .top { gap: 5px; padding-left: 8px; padding-right: 8px; } .home2 .me { padding-right: 6px; gap: 5px; } .home2 .me img { width: 32px; height: 32px; } .home2 .me span { font-size: 11px; letter-spacing: -.3px; } .home2 .money { padding-right: 9px; } .home2 .money img { width: 26px; height: 26px; } .home2 .money b { font-size: 16px; min-width: 0; } .home2 .ico { width: 35px; height: 35px; font-size: 15px; } }
       @media (max-height: 640px) { .home2 .side img { width: 42px; height: 42px; } .home2 .logo { font-size: 28px; } }
