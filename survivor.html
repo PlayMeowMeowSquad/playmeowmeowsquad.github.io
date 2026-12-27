@@ -180,12 +180,13 @@
       .home2 .cnum { font-size: 11px; letter-spacing: 3px; color: #b4621a; }
       .home2 .cname { font-size: 24px; line-height: 1.1; }
       .home2 .cstars { font-size: 19px; color: #d9c8b4; letter-spacing: 3px; line-height: 1.1; }
+      .home2 .cstars.txt { font-size: 14px; letter-spacing: 0; color: #8a5a30; line-height: 1.4; } .home2 .cname { white-space: nowrap; } .home2 .boss { flex: none; box-sizing: border-box; }
       .home2 .cstars i { font-style: normal; } .home2 .cstars .on { color: #ffb800; text-shadow: 0 2px 0 #a86500; }
       .home2 .stage { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
       .home2 .boss { position: relative; margin-top: 8px; max-width: calc(100% - 128px); overflow: hidden; display: flex; align-items: center; gap: 6px; background: rgba(60,10,20,.78); border: 2px solid #ff5a6a; border-radius: 30px; padding: 2px 14px 2px 2px; color: #fff; z-index: 1; }
       .home2 .boss img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; background: #3a1420; }
       .home2 .boss small { font-size: 11px; color: #ff9aa5; }
-      .home2 .boss > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .home2 .boss > div { display: flex; align-items: baseline; min-width: 0; white-space: nowrap; } .home2 .boss small, .home2 .boss em { flex: none; } .home2 .boss b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .home2 .boss b { font-weight: normal; font-size: 15px; margin: 0 6px 0 3px; }
       .home2 .boss em { font-style: normal; font-size: 11px; opacity: .8; }
       .home2 .hero { position: relative; flex: 1 1 auto; min-height: 110px; max-height: 280px; width: 100%; margin-top: 6px; }
@@ -245,21 +246,31 @@
       .home2 .pg-cats { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
       .home2 .pg-cats .ptitle, .home2 .pg-cats .cdetail { flex: none; }
       .home2 .pg-cats .cgrid { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; align-content: start; padding: 4px 3px 12px; margin-top: 8px; }
-      @media (max-height: 760px) {
-        .home2 .pg-cats .cdetail { min-height: 0; padding: 8px; }
-        .home2 .pg-cats .cdetail .full { height: 118px; }
-        .home2 .pg-cats .cdetail p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        .home2 .pg-cats .cdetail .tree { font-size: 11px; line-height: 1.35; }
-        .home2 .pg-cats .cdetail .act { font-size: 15px; padding: 6px; }
-      }
+      /* 고양이 화면: 설명 칸은 높이를 고정하고 목록에 자리를 준다 */
+      .home2 .pg-cats .cdetail { flex-wrap: wrap; gap: 6px 10px; padding: 8px; min-height: 0; }
+      .home2 .pg-cats .cdetail .look { width: 104px; align-self: stretch; justify-content: space-between; gap: 2px; }
+      .home2 .pg-cats .cdetail .full { height: 112px; }
+      .home2 .pg-cats .cdetail .look button { padding: 4px 8px; font-size: 12px; }
+      .home2 .pg-cats .cdetail .info { flex: 1 1 0; }
+      .home2 .pg-cats .cdetail .nm { display: flex; align-items: center; gap: 2px; min-width: 0; line-height: 1.1; }
+      .home2 .pg-cats .cdetail .nm i, .home2 .pg-cats .cdetail .nm b { flex: none; }
+      .home2 .pg-cats .cdetail .nm small { margin-left: 5px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .home2 .ctabs { display: flex; gap: 4px; }
+      .home2 .ctabs button { flex: 1; border: 0; border-radius: 9px; padding: 6px 0 5px; font-size: 13px; background: rgba(122,74,40,.14); color: #6a4a30; }
+      .home2 .ctabs button.on { background: #7a4a28; color: #fff; }
+      .home2 .cpane { height: 96px; overflow-y: auto; touch-action: pan-y; font-size: 13px; line-height: 1.35; }
+      .home2 .cpane .tree { padding: 5px 7px; font-size: 12px; line-height: 1.45; }
+      .home2 .cdetail .foot { flex: 1 0 100%; display: flex; gap: 8px; }
+      .home2 .cdetail .foot .train { flex: 1; line-height: 1.2; padding: 4px 6px 4px 9px; }
+      .home2 .cdetail .foot .act { flex: 1.15; margin: 0; font-size: 16px; padding: 9px 4px; }
       .home2 .cc { position: relative; background: rgba(255,255,255,.08); border: 2px solid var(--r); border-radius: 14px; padding: 5px 2px 3px; color: #fff; font-size: 12px; }
       .home2 .cc img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 2px; background: #3a2440; }
       .home2 .cc > i { position: absolute; top: 3px; left: 4px; font-style: normal; font-size: 9px; background: var(--r); border-radius: 5px; padding: 0 3px; }
       .home2 .cc span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .home2 .cc em { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; color: #ffd24a; background: rgba(15,8,20,.55); border-radius: 12px; }
       .home2 .cc.locked img { filter: grayscale(1) brightness(.6); }
-      .home2 .cc.lead { background: rgba(255,159,46,.35); }
-      .home2 .cc.lead::after { content: '⭐'; position: absolute; top: 0; right: 3px; font-size: 13px; }
+      .home2 .cc.ld { background: rgba(255,159,46,.35); }
+      .home2 .cc.ld::after { content: '⭐'; position: absolute; top: 0; right: 3px; font-size: 13px; }
       .home2 .cc.sel { outline: 3px solid #fff; outline-offset: 1px; }
       .home2 .shop2 { display: flex; flex-direction: column; gap: 8px; }
       .home2 .uc { display: flex; align-items: center; gap: 10px; background: rgba(255,246,234,.96); color: #3a2230; border-radius: 16px; padding: 8px 10px; border: 2px solid #ffb84a; }
@@ -281,7 +292,8 @@
       .home2 .room b { font-weight: normal; font-size: 18px; display: block; }
       .home2 .room span { font-size: 12px; display: block; }
       .home2 .room em { font-style: normal; margin-right: 4px; }
-      .home2 .room small { font-size: 11px; opacity: .65; display: block; margin-top: 2px; line-height: 1.3; padding-right: 40px; }
+      .home2 .room small { font-size: 11px; opacity: .65; display: block; margin-top: 2px; line-height: 1.3; }
+      .home2 .room .rboss ~ div { padding-right: 42px; min-width: 0; }
       .home2 .room.on { background: rgba(255,159,46,.3); } .home2 .room.lock { opacity: .45; border-color: #666; }
       .home2 .msec { background: rgba(255,246,234,.96); color: #3a2230; border-radius: 16px; padding: 8px 10px; margin-bottom: 10px; border: 2px solid #ffb84a; }
       .home2 .mh { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
@@ -309,7 +321,27 @@
       .modal .gold { color: #c07a00; font-weight: normal; }
       .modal .help .how { text-align: left; font-size: 14px; line-height: 1.7; }
       .modal .help .how b { color: #c0541a; font-weight: normal; }
+      @media (max-width: 380px) { .home2 .pg-cats .cdetail .look { width: 90px; } .home2 .pg-cats .cdetail .look button { padding: 4px 6px; font-size: 11px; } .home2 .cpane { font-size: 12px; } .home2 .cpane .tree { font-size: 11px; padding: 4px 6px; } .home2 .boss small { display: none; } .home2 .cname { font-size: 20px; }
+        .home2 .top { gap: 5px; padding-left: 8px; padding-right: 8px; } .home2 .me { padding-right: 6px; gap: 5px; } .home2 .me img { width: 32px; height: 32px; } .home2 .me span { font-size: 11px; letter-spacing: -.3px; } .home2 .money { padding-right: 9px; } .home2 .money img { width: 26px; height: 26px; } .home2 .money b { font-size: 16px; min-width: 0; } .home2 .ico { width: 35px; height: 35px; font-size: 15px; } }
       @media (max-height: 640px) { .home2 .side img { width: 42px; height: 42px; } .home2 .logo { font-size: 28px; } }
+      /* 키가 작은 화면: 제목 줄을 접고 빈자리를 줄여 겹치지 않게 */
+      @media (max-height: 620px) {
+        .home2 .pg-cats .ptitle { display: none; } .home2 .pg-cats .cdetail .full { height: 100px; } .home2 .cpane { height: 90px; }
+        .home2 .pg-home .logo { font-size: 22px; margin-top: 2px; } .home2 .pg-home .side { top: 34px; gap: 5px; } .home2 .pg-home .side img { width: 36px; height: 36px; }
+        .home2 .pg-home .chapter { margin-top: 4px; } .home2 .pg-home .boss { margin-top: 4px; } .home2 .pg-home .boss img { width: 28px; height: 28px; }
+        .home2 .pg-home .hero { min-height: 40px; margin-top: 2px; } .home2 .pg-home .diff { margin-top: 4px; } .home2 .pg-home .diff button small { display: none; }
+        .home2 .pg-home .start { margin: 5px 0 5px; padding: 5px 0 4px; } .home2 .pg-home .start span { font-size: 25px; }
+        .home2 .bnav img { width: 32px; height: 32px; } .home2 .bnav .mid img { width: 36px; height: 36px; }
+      }
+      /* 가로로 넓고 낮은 화면 (눕힌 휴대폰·PC 창): 고양이 설명은 왼쪽, 목록은 오른쪽 */
+      @media (max-height: 620px) and (min-width: 640px) {
+        .home2 .shell { max-width: 900px; }
+        .home2 .pg-cats { flex-direction: row; align-items: flex-start; gap: 10px; } .home2 .pg-cats .cdetail { width: 46%; box-sizing: border-box; } .home2 .pg-cats .cgrid { height: 100%; margin-top: 0; box-sizing: border-box; }
+      }
+      @media (max-height: 460px) {
+        .home2 .top { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 3px; } .home2 .me img { width: 30px; height: 30px; } .home2 .money img { width: 26px; height: 26px; } .home2 .ico { width: 34px; height: 34px; font-size: 15px; }
+        .home2 .pg-cats .cdetail .full { height: 120px; } .home2 .cpane { height: 112px; } .home2 .pg-home .boss, .home2 .pg-home .logo { display: none; } .home2 .bnav { padding-top: 2px; padding-bottom: calc(2px + env(safe-area-inset-bottom)); } .home2 .bnav img, .home2 .bnav .mid img { width: 26px; height: 26px; } .home2 .bnav button { font-size: 11px; }
+      }
       .home2 .dly { display: flex; flex-direction: column; gap: 9px; }
       .home2 .drule { background: linear-gradient(135deg, #ff9f2e, #ff5a6a); color: #fff; border-radius: 16px; padding: 10px 14px; box-shadow: 0 4px 0 #a8342a; }
       .home2 .drule small, .home2 .dcard small, .home2 .dscore small { display: block; font-size: 11px; opacity: .75; }
@@ -352,9 +384,11 @@
       .home2 .dtabs { display: flex; gap: 8px; margin: 2px 0 6px; }
       .home2 .dtabs button { flex: 1; padding: 9px; border: 2px solid #ffb84a; border-radius: 12px; background: rgba(255,255,255,.08); color: #fff; font-size: 16px; } .home2 .dtabs .on { background: #ff9f2e; }
       .home2 .dtabs button { padding: 9px 2px; font-size: clamp(12px, 3.6vw, 16px); white-space: nowrap; }
-      .home2 .cdetail .tree.ldr { margin-top: 5px; background: #fff0d2; }
       .pz .pzk { max-height: 30vh; overflow-y: auto; display: grid; gap: 4px; margin: 6px 0; text-align: left; } .pz .pzk div { display: flex; gap: 8px; align-items: center; background: #fff3da; border-radius: 10px; padding: 4px 8px; }
       .pz .pzk img { width: 30px; height: 30px; object-fit: contain; flex: none; } .pz .pzk span { font-size: 12px; color: #6a5060; } .pz .pzk b { display: block; font-weight: normal; font-size: 14px; color: #b4521a; }
+      /* 내용이 길어도 화면을 넘지 않고, 버튼은 늘 아래에 보이게 */
+      .modal .card { box-sizing: border-box; max-height: calc(100% - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; }
+      .modal .card > .row:last-child, .modal .card > .big:last-child { position: sticky; bottom: -16px; margin-bottom: -16px; padding-bottom: 16px; z-index: 2; } .modal .card > .row:last-child { background: linear-gradient(transparent, #fff6ea 10px); padding-top: 10px; }
       .modal .found { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; } .modal .found div { display: flex; gap: 6px; align-items: center; background: #fff0c8; border-radius: 12px; padding: 5px 7px; text-align: left; min-width: 0; }
       .modal .found img { width: 34px; height: 34px; object-fit: contain; flex: none; } .modal .found span { min-width: 0; } .modal .found small { display: block; font-size: 10px; color: #8a5a20; } .modal .found b { display: block; font-weight: normal; font-size: 14px; line-height: 1.15; color: #c0541a; }
       .modal .nextr { display: flex; gap: 10px; align-items: center; margin: 6px 0; padding: 7px 10px; border-radius: 12px; background: #eee6ff; color: #4a3470; text-align: left; }
