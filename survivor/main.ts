@@ -623,6 +623,7 @@ window.addEventListener('keydown', (e) => {
   if (state === 'revive' && e.key === 'Enter') void adRevive();
   if (state === 'revive' && e.key === 'Escape') giveUp();
   if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { if (state === 'play') { pauseGame(); return; } if (state === 'pause') { resumeGame(); return; } }
+  if (e.key === 'Escape' && !lobby.hidden && shell?.querySelector('.modal[data-close]')) { renderOver(); return; }
   if (state === 'play' && (e.key === ' ' || e.key === 'Shift')) { e.preventDefault(); doDash(); }
   if (state === 'play' && ['q', 'e'].includes(e.key.toLowerCase())) doUlt();
 });
@@ -4241,27 +4242,48 @@ function dailyResultHtml(r: NonNullable<typeof lastRes>): string {
     <div class="row"><button class="big" data-act="daily">🔁 다시 도전</button><button class="sub" data-act="ok">홈으로</button></div>
   </div></div>`;
 }
-const HELP = `<div class="modal"><div class="card help"><h2>🐾 이렇게 놀아요</h2><div class="how">
-  🕹️ <b>이동</b>: WASD·방향키, 휴대폰은 화면을 끌기. 공격은 저절로!<br>
-  🐱 <b>할퀴기</b>: 대장은 바짝 붙은 적을 저절로 할퀴어 밀어내요<br>
-  ⚡ <b>대시</b>: Space·Shift 또는 오른쪽 아래 버튼. 잠깐 무적! 대장마다 효과가 달라요<br>
-  🐾 <b>필살기</b>: 쥐를 잡아 게이지를 채우고 Q 또는 버튼. 대장마다 기술이 달라요<br>
-  🔥 <b>콤보</b>: 쉬지 않고 잡으면 50콤보마다 보너스 경험치·코인<br>
-  💎 <b>레벨업 카드</b>: 보석을 모아 새 고양이 · 스킬 강화 · 능력 중 고르기 (🔄새로 뽑기 · 🚫빼기)<br>
-  🌳 <b>스킬 트리</b>: Lv.3 갈래 · Lv.5 속성(🔥☠️❄️⚡) · Lv.8 + 짝 능력이면 상자에서 ✨진화<br>
-  💫 <b>합체기</b>: 서로 맞는 두 고양이를 둘 다 Lv.4까지 키우면 저절로 터져요. 짝은 직접 찾기!<br>
-  💎 <b>보물</b>: 판 중간 보스를 잡으면 규칙을 바꾸는 보물 하나를 골라요<br>
-  🌶️ <b>속성 아이템</b>: 20초 동안 모든 공격에 속성!<br>
-  🔗 <b>시너지</b>: 같은 스킬 종류 2~3마리, 같은 속성 2마리면 추가 효과<br>
-  ❗ <b>붉은 발자국·그림자</b>: 보스·정예가 곧 돌진하거나 내리찍어요! 대시로 피해요<br>
-  ${TER_HAVE.size ? `🧱 <b>지형</b>: 📦상자는 적을 막고, 💧웅덩이는 느려지고, ✨반질 바닥은 빨라져요. 🌿캣닢 밭은 고양이 편, 🗑️쓰레기 더미는 적 편! 돌진하는 보스를 상자에 부딪히게 해 봐요<br>` : ''}
-  🏠 <b>방마다 다른 장치</b>: 거실 로봇청소기 · 부엌 불판 · 욕실 파도 · 정원 회오리 · 다락방 정전. 쥐도 당하니 잘 써먹어요!<br>
-  🎯 <b>돌발 미션</b>: 성공하면 보물 상자 · 판 중간 🛤️ 갈림길에서 길을 골라요<br>
-  📅 <b>오늘의 도전</b>: 매일 바뀌는 규칙·고양이로 최고 점수에 도전<br>
-  👑 <b>방의 주인</b>: 시간을 버티면 등장, 쓰러뜨리면 탈환. ⭐ 별 3개 · 어려움 난이도에 도전!
-</div><div class="row"><button class="big" data-act="ok">알겠어요!</button></div></div></div>`;
+/** 도움말: 네 묶음으로 나눠 한 번에 한 묶음만. [그림, 이름, 한 줄 설명, PC 조작] */
+type HelpRow = [string, string, string, string?];
+const HELP_TABS: [string, HelpRow[]][] = [
+  ['조작', [
+    ['surv/print', '이동', '화면을 끌면 그쪽으로 움직여요', 'WASD · 방향키'],
+    ['fx/claw', '공격', '저절로 나가요. 피하는 데만 집중!'],
+    ['fx/pounce', '대시', '오른쪽 아래 버튼. 잠깐 무적이에요', 'Space'],
+    ['fx/bigpaw', '필살기', '게이지가 가득 차면 버튼을 눌러요', 'Q'],
+  ]],
+  ['키우기', [
+    ['surv/gem3', '레벨업', '생선 보석을 모으면 카드 셋 중 하나를 골라요'],
+    ['surv/ic-power', '스킬 트리', 'Lv.3에 갈래, Lv.5에 속성을 골라요'],
+    ['surv/chest-open', '진화', 'Lv.8 고양이와 짝 능력이 있으면 상자에서 진화해요'],
+    ['surv/evo-orbit', '합체기', '맞는 두 고양이를 Lv.4까지 키우면 저절로 터져요'],
+    ['fx/fusebomb', '보물', '중간 보스를 잡으면 그 판의 규칙을 바꿔요'],
+    ['surv/ic-friend', '시너지', '같은 종류나 같은 속성을 모으면 더 강해져요'],
+  ]],
+  ['싸우기', [
+    ['surv/fx2-print', '붉은 발자국', '곧 돌진해 온다는 뜻! 대시로 피해요'],
+    ['surv/fx2-hit', '콤보', '쉬지 않고 잡으면 50콤보마다 보너스를 줘요'],
+    ['surv/fx4-fire', '속성 아이템', '주우면 20초 동안 모든 공격에 속성이 붙어요'],
+    ['surv/ter-box', '지형', '상자는 적을 막고, 웅덩이에서는 느려져요'],
+    ['surv/gim-tornado', '방 장치', '방마다 달라요. 쥐도 당하니 잘 이용해요'],
+  ]],
+  ['목표', [
+    ['surv/crown', '방의 주인', '시간을 버티면 나타나요. 쓰러뜨리면 방을 되찾아요'],
+    ['icons/ui-challenge', '돌발 미션', '성공하면 보물 상자를 줘요'],
+    ['icons/ui-daily', '오늘의 도전', '매일 바뀌는 규칙으로 최고 점수에 도전해요'],
+  ]],
+];
+let helpTab = 0;
+function helpHtml(): string {
+  return `<div class="modal" data-close="1"><div class="card hp">
+    <div class="hh"><h2>🐾 이렇게 놀아요</h2><button class="hx" data-act="ok" aria-label="닫기">✕</button></div>
+    <div class="ht">${HELP_TABS.map(([n], i) => `<button data-help="${i}" class="${i === helpTab ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div class="hb">${HELP_TABS[helpTab][1].map(([im, n, d, k]) => `<div class="hr"><i><img src="${A(`${im}.webp`)}"></i><div><b>${n}${k ? `<kbd>${k}</kbd>` : ''}</b><span>${d}</span></div></div>`).join('')}</div>
+    <button class="hok" data-act="ok">알겠어요!</button></div></div>`;
+}
 
 function onClick(e: MouseEvent): void {
+  // 도움말은 창 바깥을 눌러도 닫힌다
+  if ((e.target as HTMLElement).dataset?.close) { renderOver(); return; }
   const t = (e.target as HTMLElement).closest<HTMLElement>('button, [data-page]');
   if (!t || (t as HTMLButtonElement).disabled) return;
   const d = t.dataset;
@@ -4327,6 +4349,7 @@ function onClick(e: MouseEvent): void {
     const i = featGot(f); meta.coins += f.coin[i]; meta.ach = { ...meta.ach, [f.id]: i + 1 }; saveMeta(); sound.play('gacha');
     const sc = $('#h-page').scrollTop; setPage('feats'); $('#h-page').scrollTop = sc; return;
   }
+  if (d.help) { helpTab = +d.help; sound.play('click'); $('#h-over').innerHTML = helpHtml(); $('#h-over .modal').style.animation = 'none'; return; }
   if (d.ctab) { catTab = d.ctab as typeof catTab; sound.play('click'); $('#c-detail').innerHTML = catDetail(catView); return; }
   const act = d.act;
   if (act === 'lead') { leader = catView; meta.lead = leader; saveMeta(); sound.play('meow'); $('#c-detail').innerHTML = catDetail(catView); shell!.querySelectorAll<HTMLElement>('.cgrid .cc').forEach((b) => b.classList.toggle('ld', b.dataset.cat === leader)); updateTop(); return; }
@@ -4353,7 +4376,7 @@ function onClick(e: MouseEvent): void {
   }
   if (act === 'daily') { lastRes = null; renderOver(); sound.play('click'); const di = dailyInfo(); start(di.cat.id, di.stage); return; }
   if (act === 'story') { playStory(anyClear('attic') ? [...PROLOGUE_FULL, ...ENDING] : PROLOGUE_FULL, () => {}); return; }
-  if (act === 'help') { $('#h-over').innerHTML = HELP; return; }
+  if (act === 'help') { helpTab = 0; $('#h-over').innerHTML = helpHtml(); return; }
   if (act === 'ok') { lastRes = null; renderOver(); setPage(page); return; }
   if (act === 'dbl') {
     const r0 = lastRes; if (!r0 || r0.dbl) return;
