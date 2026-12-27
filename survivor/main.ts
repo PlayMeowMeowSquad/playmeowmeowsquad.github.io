@@ -299,7 +299,7 @@ interface Lane { x: number; y: number; a: number; w: number; t: number; vac?: bo
 interface Pal { br?: 'a' | 'b'; el?: Elem; evo?: boolean; cat: CatDef; lv: number; cd: number; x: number; y: number; face: number; swing: number; ang: number; kills: number; fireN?: number; echo?: number; src?: Pal }
 interface Shot { x: number; y: number; vx: number; vy: number; life: number; dmg: number; pierce: number; hit: Set<number>; owner: Pal; r: number; kind: 'shot' | 'boom' | 'kit' | 'shard' | 'pellet' | 'wheel'; t: number; ox?: number; oy?: number; split?: boolean; knock: number; img?: string; bomb?: number }
 interface Pool { x: number; y: number; r: number; life: number; tick: number; dmg: number; owner: Pal; slow: number; trap?: boolean; seed: number; max: number; vortex?: boolean; burst?: number }
-interface Ring { x: number; y: number; r: number; max: number; t: number; color: string; img: HTMLImageElement | null }
+interface Ring { x: number; y: number; r: number; max: number; t: number; color: string; img: HTMLImageElement | null; puff?: boolean }
 interface Beam { x: number; y: number; a: number; len: number; w: number; t: number; evo: boolean }
 interface Bolt { pts: { x: number; y: number }[]; t: number; gold: boolean; seed: number }
 interface Drop { x: number; y: number; t: number; x2: number; y2: number; r: number; dmg: number; owner: Pal; fall?: boolean; item?: string }
@@ -444,9 +444,10 @@ function sImg(path: string): HTMLImageElement | null {
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = `art/world/${path}.webp?v=${ART_V}`; SIMG.set(path, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
-const SURV = ['ic-hp', 'ic-power', 'ic-speed', 'ic-magnet', 'ic-haste', 'ic-area', 'ic-regen', 'ic-reroll', 'fx3-beam', 'fx3-beam2', 'fx3-bolt', 'fx3-bolt2', 'fx3-hit-violet', 'fx3-hit-rainbow', 'fx3-hit-blue', 'fx3-hit-gold', 'fx3-paw', 'fx3-flame', 'fx2-shield', 'fx2-cushion', 'fx2-lure', 'fx2-mouse', 'fx2-mat', 'fx2-wind', 'fx2-hit', 'fx2-crit', 'fx2-paw', 'fx2-crater', 'fx2-print', 'fx2-dust', 'gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest-open', 'bomb', 'bell', 'crown', 'floor-wood', 'floor-entrance', 'floor-kitchen', 'floor-bathroom', 'floor-garden', 'floor-attic',
+const SURV = ['ic-hp', 'ic-power', 'ic-speed', 'ic-magnet', 'ic-haste', 'ic-area', 'ic-regen', 'ic-reroll', 'fx3-beam', 'fx3-beam2', 'fx3-bolt', 'fx3-bolt2', 'fx3-hit-violet', 'fx3-hit-rainbow', 'fx3-hit-blue', 'fx3-hit-gold', 'fx3-paw', 'fx3-flame', 'fx4-drop', 'fx4-fire', 'fx4-drop-g', 'evo-cone', 'ter-puddle', 'fx2-shield', 'fx2-cushion', 'fx2-lure', 'fx2-mouse', 'fx2-mat', 'fx2-wind', 'fx2-hit', 'fx2-crit', 'fx2-paw', 'fx2-crater', 'fx2-print', 'fx2-dust', 'gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest-open', 'bomb', 'bell', 'crown', 'floor-wood', 'floor-entrance', 'floor-kitchen', 'floor-bathroom', 'floor-garden', 'floor-attic',
   'fx-levelup', 'fx-heal', 'fx-magnet', 'fx-shock', 'fx-poof', 'fx-reward'];
 for (const n of SURV) sImg(`surv/${n}`);
+sImg('fx/dome');
 const surv = (n: string) => sImg(`surv/${n}`);
 /** 이모지 대신 쓰는 아이콘 그림. 표에 없는 이모지는 그대로 글자로 나온다 */
 const ICO: Record<string, string> = { '❤️': 'ic-hp', '🗡️': 'ic-power', '⚔️': 'ic-power', '👟': 'ic-speed', '🧲': 'ic-magnet', '⏱️': 'ic-haste', '🐾': 'ic-area', '✨': 'ic-regen', '📚': 'ic-xp', '🍀': 'ic-luck', '💖': 'ic-revive', '🐱': 'ic-friend', '🔄': 'ic-reroll', '🎁': 'chest' };
@@ -519,15 +520,76 @@ function drawBooms(): void {
   }
   ctx.globalAlpha = 1;
 }
-const tintFlash = (im: HTMLImageElement | null): HTMLCanvasElement | null => (im ? tintCat(im, '#fffdf0') : null);
-/** 화면 곳곳에서 바깥으로 번지며 터진다 (그림 한 장을 화면만 하게 늘리지 않는다) */
-function burst(names: string[], rings: number): void {
+// ── 튀는 효과: 그림 한 장을 크게 늘리지 않고, 작은 조각들이 솟고 튀고 떨어지게 한다 ──
+type SprayK = 'water' | 'poison' | 'fire' | 'dust' | 'puff';
+interface Spray { x: number; y: number; r: number; t: number; seed: number; k: SprayK }
+let sprays: Spray[] = [];
+const SPRAY_LIFE = 0.8;
+function spray(k: SprayK, x: number, y: number, r: number, wait = 0): void {
   if (simOn) return;
-  for (let r = 1; r <= rings; r++) for (let i = 0; i < 4 + r * 2; i++) {
-    const a = (i / (4 + r * 2)) * Math.PI * 2 + r * 0.4, d = r * 105;
-    pops.push({ img: getWorld(names[(i + r) % names.length]), name: '', x: px + Math.cos(a) * d, y: py + Math.sin(a) * d * 0.8, t: -r * 0.07, life: 0.4, size: 74 + Math.random() * 34, grow: 0.45 });
+  if (sprays.length > 26) sprays.shift();
+  sprays.push({ k, x, y, r, t: -wait, seed: Math.random() * 100 });
+}
+/** 밑동(x, y)을 바닥에 붙인 채 그린다 */
+function stand(im: HTMLImageElement | null, x: number, y: number, w: number, hk = 1, al = 1, flip = false): void {
+  if (!im || al <= 0 || hk <= 0) return;
+  const h = ((w * im.naturalHeight) / im.naturalWidth) * hk;
+  ctx.globalAlpha = Math.min(1, al); ctx.save(); ctx.translate(x, y); if (flip) ctx.scale(-1, 1); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+}
+/** 포물선으로 튀는 조각 n개. 물방울은 나는 쪽으로 머리를 돌린다 */
+function fling(im: HTMLImageElement | null, q: Spray, n: number, sz: number, up: number, spin = false): void {
+  if (!im) return;
+  for (let i = 0; i < n; i++) {
+    const a1 = hash(i, Math.floor(q.seed * 13)), a2 = hash(i + 40, Math.floor(q.seed * 13)), u = (q.t - a2 * 0.08) / (0.42 + a1 * 0.3);
+    if (u <= 0 || u >= 1) continue;
+    const a = ((i + a1 * 0.8) / n) * Math.PI * 2, d = q.r * (0.45 + 0.75 * a2) * u, H = q.r * up * (0.6 + 0.8 * a1);
+    const x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d * 0.55 - Math.sin(u * Math.PI) * H;
+    const vx = Math.cos(a) * q.r * 0.8, vy = Math.sin(a) * q.r * 0.45 - Math.cos(u * Math.PI) * Math.PI * H, w = sz * (0.65 + 0.6 * a2), h = (w * im.naturalHeight) / im.naturalWidth;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(spin ? q.seed + q.t * 9 + i : Math.atan2(vy, vx) - Math.PI / 2); ctx.globalAlpha = u > 0.8 ? (1 - u) * 5 : 1; ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
   }
 }
+/** 가운데에서 바깥으로 밀려나는 먼지·구름 */
+function puffs(im: HTMLImageElement | null, q: Spray, n: number, sz: number, side: boolean): void {
+  if (!im) return;
+  for (let i = 0; i < n; i++) {
+    const a1 = hash(i, Math.floor(q.seed * 17)), u = Math.min(1, q.t / (0.4 + a1 * 0.2)); if (u <= 0 || u >= 1) continue;
+    const a = ((i + a1 * 0.6) / n) * Math.PI * 2, d = q.r * (0.3 + 0.7 * (1 - (1 - u) * (1 - u))), w = sz * (0.6 + 0.7 * u) * (0.8 + 0.4 * a1), h = (w * im.naturalHeight) / im.naturalWidth;
+    ctx.save(); ctx.translate(q.x + Math.cos(a) * d, q.y + Math.sin(a) * d * 0.62 - 8 * u); if (side && Math.cos(a) < 0) ctx.scale(-1, 1); ctx.globalAlpha = 0.85 * (1 - u); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
+  }
+}
+/** 바닥에 남는 것 (적 아래에 깔린다) */
+function drawSprayFloor(): void {
+  const pud = surv('ter-puddle'); if (!pud) return;
+  for (const q of sprays) if (q.k === 'water' && q.t > 0) {
+    const w = q.r * 1.7 * Math.min(1, 0.35 + q.t * 3), h = (w * pud.naturalHeight) / pud.naturalWidth;
+    ctx.globalAlpha = 0.8 * Math.min(1, (SPRAY_LIFE - q.t) * 3); ctx.drawImage(pud, q.x - w / 2, q.y - h / 2, w, h);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawSprays(now: number): void {
+  for (const q of sprays) {
+    if (q.t < 0) continue;
+    if (q.k === 'water') {
+      // 물기둥: 바닥에서 솟았다가 제 무게로 꺼진다. 큰 것 하나와 옆에서 조금 늦게 솟는 작은 것 둘
+      const im = surv('evo-cone'), one = (dx: number, dy: number, w: number, wait: number, fl: boolean): void => { const u = (q.t - wait) / 0.5; if (u > 0 && u < 1) stand(im, q.x + dx, q.y + dy, w * (0.72 + 0.4 * u), Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.88)), 0.75), u > 0.7 ? (1 - u) / 0.3 : 1, fl); };
+      const w = Math.min(132, q.r * 1.05);
+      if (q.r > 50) { one(-q.r * 0.5, -q.r * 0.12, w * 0.58, 0.08, true); one(q.r * 0.52, -q.r * 0.05, w * 0.52, 0.13, false); }
+      one(0, q.r * 0.14, w, 0, false);
+      fling(surv('fx4-drop'), q, Math.max(5, Math.min(13, Math.round(q.r / 8))), Math.min(17, 8 + q.r * 0.08), 0.75);
+    } else if (q.k === 'poison') {
+      fling(surv('fx4-drop-g'), q, Math.max(5, Math.min(12, Math.round(q.r / 9))), Math.min(17, 8 + q.r * 0.08), 0.7);
+    } else if (q.k === 'fire') {
+      const fl = surv('fx4-fire'), n = Math.max(6, Math.round(q.r / 9));
+      for (let i = 0; i < n; i++) { const h1 = hash(i, Math.floor(q.seed * 11)), u = (q.t - h1 * 0.12) / 0.6; if (u <= 0 || u >= 1) continue; const a = ((i + h1) / n) * Math.PI * 2, d = q.r * (0.25 + 0.7 * Math.sqrt(u)); stand(fl, q.x + Math.cos(a) * d, q.y + Math.sin(a) * d * 0.6 + 10, 26 * (0.7 + 0.6 * h1), (0.35 + 0.75 * Math.sin(Math.PI * u)) * (1 + 0.15 * Math.sin(now * 17 + i * 2)), u > 0.6 ? (1 - u) / 0.4 : 1, i % 2 === 0); }
+    } else if (q.k === 'dust') {
+      puffs(surv('fx2-dust'), q, Math.max(7, Math.min(13, Math.round(q.r / 10))), 40, true);
+      fling(surv('rock'), q, 7, 13, 0.45, true);
+    } else puffs(getWorld('fx-poof'), q, Math.max(6, Math.min(11, Math.round(q.r / 12))), 34, false);
+  }
+  ctx.globalAlpha = 1;
+}
+const elImg = (k: Elem): HTMLImageElement | null => (k === 'fire' ? surv('fx4-fire') : null) ?? getWorld(EL[k].img);
+const tintFlash = (im: HTMLImageElement | null): HTMLCanvasElement | null => (im ? tintCat(im, '#fffdf0') : null);
 function pop(name: string, x: number, y: number, size: number, life = 0.45, grow = 0.3, follow = false, rise = 0): void {
   if (pops.length > 60) pops.shift();
   pops.push({ name, x, y, t: 0, life, size, grow, follow, rise });
@@ -924,8 +986,15 @@ function gimActors(now: number): { y: number; f: () => void }[] {
 function drawWave(cy: number, now: number): void {
   for (const g of gims) if (g.k === 'wave' && g.t >= 0) {
     const own = NEW_ART.has('gim-wave'), im = own ? surv('gim-wave') : getWorld('fx-splash');
-    const lg = ctx.createLinearGradient(g.x - g.a * 130, 0, g.x, 0); lg.addColorStop(0, 'rgba(110,195,255,0)'); lg.addColorStop(1, 'rgba(110,195,255,0.6)');
-    ctx.fillStyle = lg; ctx.fillRect(Math.min(g.x, g.x - g.a * 130), cy, 130, VH);
+    // 파도가 지나간 자리: 물웅덩이가 남았다가 옅어지고, 물이 퐁퐁 튄다
+    const pud = surv('ter-puddle'), cone = surv('evo-cone');
+    for (let y = Math.floor(cy / 62) * 62 - 62; y < cy + VH + 80; y += 62) for (let k = 0; k < 2; k++) {
+      const e = hash(Math.floor(y / 62), k); if (k && e < 0.45) continue;
+      const x = g.x - g.a * (46 + k * 62 + e * 40), w = 96 - k * 30 + e * 16;
+      if (pud) { ctx.globalAlpha = 0.5 - k * 0.2; ctx.drawImage(pud, x - w / 2, y + e * 30 - w * 0.28, w, w * 0.56); }
+      if (!k) { const u = (now * 1.7 + e * 5) % 1; stand(cone, x, y + e * 30 + 8, 46, Math.sin(Math.PI * u), 0.9, e > 0.5); }
+    }
+    ctx.globalAlpha = 1;
     if (im) for (let y = Math.floor(cy / 74) * 74 - 74; y < cy + VH + 120; y += 74) {
       const w = 118, h = (w * im.naturalHeight) / im.naturalWidth, x = g.x + Math.sin(now * 7 + y) * 9;
       ctx.save(); ctx.translate(x, y); if (own && g.a < 0) ctx.scale(-1, 1); if (!own) ctx.rotate(y); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
@@ -1040,7 +1109,7 @@ function start(id: string, st?: Stage): void {
   team = [newPal(CAT_BY_ID[id])];
   // 시험용: ?auto=1&team=a,b,c 로 동료를 미리 데려간다
   if (AUTO) for (const k of (new URLSearchParams(location.search).get('team') ?? '').split(',')) if (CAT_BY_ID[k] && k !== id) { const np = newPal(CAT_BY_ID[k]); np.lv = 5; team.push(np); }
-  mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; gems = []; sparks = []; floats = []; pops = []; shieldT = 0;
+  mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; gems = []; sparks = []; floats = []; pops = []; sprays = []; shieldT = 0;
   cards = []; pendingLv = 0; spawnAcc = 0; nextRing = S.eventFirst; hazards = []; lanes = []; stomps = []; ultHit = 0; booms = []; rushT = 0; lastEvent = ''; eshots = []; webT = 0; shake = 0; nextGold = S.goldEvery; bossIdx = 0; result = null;
   nextGold = S.goldEvery * mod.gold;
   banner = { text: isEndless() ? `🐾 ${CAT_BY_ID[id].name} 출동! 10분을 버텨요` : `🐾 ${stage.name} 탈환 작전! ${stage.len / 60}분 버티면 방의 주인이 나와요`, t: 3.2 };
@@ -1969,7 +2038,7 @@ function updateShots(dt: number): void {
       if (pl.tick <= 0) { pl.tick = 0.45; for (const m of inRange(pl.x, pl.y, pl.r)) hurtMob(m, pl.dmg, pl.owner, 0); }
       if (pl.life <= 0 && pl.burst) {
         for (const m of inRange(pl.x, pl.y, pl.r * 1.1)) hurtMob(m, pl.burst, pl.owner, 30, pl.x, pl.y);
-        pops.push({ img: getWorld('fx-splash') ?? fxImg(pl.owner.cat), name: '', x: pl.x, y: pl.y - 10, t: 0, life: 0.45, size: pl.r * 2.2, grow: 0.5 });
+        spray('water', pl.x, pl.y, pl.r);
         shake = Math.max(shake, 4); sound.play('boom');
         pl.burst = 0;
       }
@@ -1981,8 +2050,8 @@ function updateShots(dt: number): void {
         pl.life = 0;
         for (const m of inRange(pl.x, pl.y, pl.r)) { hurtMob(m, pl.dmg, pl.owner, 24, pl.x, pl.y); if (!m.boss) stun(m, 0.7); }
         const fi = fxImg(pl.owner.cat);
-        pops.push({ img: fi, name: '', x: pl.x, y: pl.y - 10, t: 0, life: 0.45, size: pl.r * 1.6, grow: 0.5 });
-        pop('fx2-hit', pl.x, pl.y - 14, pl.r * 1.3, 0.3, 0.4);
+        pops.push({ img: fi, name: '', x: pl.x, y: pl.y - 10, t: 0, life: 0.4, size: Math.min(80, pl.r * 0.9), grow: 0.2 });
+        spray('dust', pl.x, pl.y, pl.r); pop('fx2-hit', pl.x, pl.y - 14, Math.min(84, pl.r), 0.25, 0.3);
         sound.play('boom');
       }
       continue;
@@ -2047,6 +2116,8 @@ function updateShots(dt: number): void {
   for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 0.9; s.vy *= 0.9; }
   sparks = sparks.filter((s) => s.t < s.life);
   for (const o of pops) o.t += dt;
+  for (const o of sprays) o.t += dt;
+  sprays = sprays.filter((o) => o.t < SPRAY_LIFE);
   pops = pops.filter((o) => o.t < o.life);
   for (const f of floats) { f.t += dt; f.y -= 30 * dt; }
   floats = floats.filter((f) => f.t < 0.7);
@@ -2089,14 +2160,14 @@ function elemItem(k: Elem): void {
   const img = getWorld(e.img);
   const pw = 40 + tE() / 5;
   if (k === 'fire') {
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; pops.push({ img, name: '', x: px + Math.cos(a) * 150, y: py + Math.sin(a) * 150, t: 0, life: 0.8, size: 80, grow: 0.3 }); }
+    for (let i = 0; i < 3; i++) spray('fire', px, py, 90 + i * 75, i * 0.1);
     for (const m of inRange(px, py, 260)) { hurtMob(m, pw, null, 30, px, py, '#ffa24a'); m.burnT = 4; m.burnD = Math.max(m.burnD ?? 0, pw * 0.3); }
   } else if (k === 'ice') {
     for (const m of mobs) if (onScreen(m)) { if (m.boss) { m.slowT = 4; m.slowAmt = 0.5; } else stun(m, 2.5, true, true); }
-    burst(['fx-splash', 'fx-bubble'], 4);
-    pops.push({ img, name: '', x: px, y: py, t: 0, life: 0.7, size: 260, grow: 0.6 });
+    mobs.filter(onScreen).sort(() => Math.random() - 0.5).slice(0, 14).forEach((m, i) => spray('water', m.x, m.y + 8, 40, i * 0.03));
+    spray('water', px, py + 10, 110);
   } else if (k === 'poison') {
-    for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 220; pops.push({ img, name: '', x: px + Math.cos(a) * r, y: py + Math.sin(a) * r, t: 0, life: 1, size: 50, grow: 0.4, rise: 20 }); }
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 50 + (i * 53) % 190; spray('poison', px + Math.cos(a) * r, py + Math.sin(a) * r * 0.8, 58, i * 0.05); }
     for (const m of inRange(px, py, 300)) { m.psnT = 6; m.psnD = Math.max(m.psnD ?? 0, pw * 0.25); m.slowT = 3; m.slowAmt = 0.3; }
   } else {
     const list = mobs.filter(onScreen).sort(() => Math.random() - 0.5).slice(0, 12);
@@ -3077,6 +3148,7 @@ function draw(now: number): void {
   drawBoxes(cx, cy);
   drawGimFloor(now);
   drawFires(now);
+  drawSprayFloor();
   drawScorch();
   // 장판
   for (const pl of pools) {
@@ -3169,10 +3241,10 @@ function draw(now: number): void {
       ctx.beginPath(); ctx.moveTo(g.x, g.y - s + bob); ctx.lineTo(g.x + s * 0.7, g.y + bob); ctx.lineTo(g.x, g.y + s + bob); ctx.lineTo(g.x - s * 0.7, g.y + bob); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
     } else if (g.kind in EL) {
-      const e = EL[g.kind as Elem], im = getWorld(e.img), pul = 1 + 0.12 * Math.sin(now * 6);
+      const e = EL[g.kind as Elem], im = elImg(g.kind as Elem), pul = 1 + 0.12 * Math.sin(now * 6);
       const sp = getWorld('fx-spark');
-      if (sp) { const z = 62 * pul; ctx.save(); ctx.translate(g.x, g.y + bob); ctx.rotate(now * 1.2); ctx.globalAlpha = 0.6; ctx.drawImage(tintCat(sp, e.color), -z / 2, -z / 2, z, z); ctx.restore(); ctx.globalAlpha = 1; }
-      if (im) ctx.drawImage(im, g.x - 17, g.y - 17 + bob, 34, (34 * im.naturalHeight) / im.naturalWidth); else txt(e.icon, g.x, g.y + bob, 22, '#fff');
+      if (sp) { const z = 62 * pul; ctx.save(); ctx.translate(g.x, g.y + bob); ctx.globalAlpha = 0.6; ctx.drawImage(tintCat(sp, e.color), -z / 2, -z / 2, z, z); ctx.restore(); ctx.globalAlpha = 1; }
+      if (im) { const q = 36 / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q; ctx.drawImage(im, g.x - w / 2, g.y - h / 2 + bob, w, h); } else txt(e.icon, g.x, g.y + bob, 22, '#fff');
     } else {
       const img = surv(g.kind === 'heal' ? 'churu' : g.kind) ?? (g.kind === 'chest' ? chest : g.kind === 'heal' ? tuna : fish);
       const s = g.kind === 'chest' ? 44 : 32;
@@ -3224,6 +3296,7 @@ function draw(now: number): void {
     if (s.img) { drawFx(img, '', '#fff', s.x, s.y, s.r * 2.4, s.t * 10); continue; }
     if (s.bomb) { const bo = sImg('fx/fusebomb'); if (bo) ctx.drawImage(bo, s.x - 13, s.y - 40 + Math.sin(s.t * 20) * 2, 26, (26 * bo.naturalHeight) / bo.naturalWidth); }
     const size = s.kind === 'kit' ? 40 : s.kind === 'shard' || s.kind === 'pellet' ? 18 : s.kind === 'boom' ? 34 : wf === 'paw' || wf === 'churu' ? 40 : 26;
+    if (s.kind !== 'boom' && FX_IMG[wf] === 'splash') { const dr = surv('fx4-drop'), z = Math.max(13, s.r * 1.1); if (dr) { const h = (z * dr.naturalHeight) / dr.naturalWidth; ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx) - Math.PI / 2); ctx.drawImage(dr, -z / 2, -h / 2, z, h * 1.15); ctx.restore(); } continue; }
     if (s.kind === 'wheel') { drawFx(img, s.owner.cat.weapon.icon, s.owner.cat.weapon.color, s.x, s.y - s.r * 0.6, s.r * 2.6, s.t * 12 * (s.vx >= 0 ? 1 : -1)); continue; }
     if (s.kind === 'boom' && wf === 'mousetoy') {
       const mo = surv('fx2-mouse'); if (!mo) continue;
@@ -3277,8 +3350,10 @@ function draw(now: number): void {
   }
   for (const r of rings) {
     ctx.globalAlpha = Math.max(0, 1 - r.t / 0.45);
-    if (r.img) { const s = Math.min(170, r.r * 2.2); ctx.drawImage(r.img, r.x - s / 2, r.y - s / 2, s, (s * r.img.naturalHeight) / r.img.naturalWidth); }
-    else { const fx = surv('fx-shock'); if (fx) { const s = r.r * 2.4; ctx.drawImage(fx, r.x - s / 2, r.y - s / 2, s, s); } }
+    // 그림은 제 크기로 통 튀기만 하고, 퍼지는 느낌은 먼지·구름이 바깥으로 밀려나며 낸다
+    const im = r.img ?? surv('fx-shock');
+    if (!r.puff) { r.puff = true; if (r.max >= 60) spray(im === getWorld('fx-sheep') || im === getWorld('fx-shadow') ? 'puff' : 'dust', r.x, r.y, r.max); }
+    if (im) { const k = r.t / 0.45, s = Math.min(96, 34 + r.max * 0.42) * (k < 0.25 ? 0.5 + k * 2.4 : 1.1 - (k - 0.25) * 0.13), h = (s * im.naturalHeight) / im.naturalWidth; ctx.globalAlpha = k < 0.55 ? 1 : (1 - k) / 0.45; ctx.drawImage(im, r.x - s / 2, r.y - h * 0.62 - 8 * k, s, h); }
     ctx.globalAlpha = 1;
   }
   // 천장에서 떨어지는 물건
@@ -3290,6 +3365,7 @@ function draw(now: number): void {
     const w = h.r * 1.25, hh = (w * im.naturalHeight) / im.naturalWidth;
     ctx.save(); ctx.translate(h.x, h.y - 340 * (1 - q * q)); ctx.rotate(Math.sin(h.t * 9 + h.x) * 0.3); ctx.drawImage(im, -w / 2, -hh * 0.6, w, hh); ctx.restore();
   }
+  drawSprays(now);
   drawBooms();
   drawStomps();
   drawWave(cy, now);
@@ -3335,6 +3411,17 @@ const LIQUID = new Set(['splash', 'honey', 'slime', 'poison', 'heat']);
 function drawField(pl: Pool, fi: HTMLImageElement | null, a: number, born: number, now: number): void {
   if (!fi) return;
   const R = pl.r * (0.35 + 0.65 * (1 - Math.pow(1 - born, 3))), fx = FX_IMG[pl.owner.cat.weapon.fx] ?? '', bw = fi.naturalWidth / Math.max(fi.naturalWidth, fi.naturalHeight), bh = fi.naturalHeight / Math.max(fi.naturalWidth, fi.naturalHeight);
+  if (fx === 'splash') {
+    // 물웅덩이가 번지고, 여기저기서 물이 퐁퐁 솟는다
+    const pud = surv('ter-puddle'), cone = surv('evo-cone');
+    if (pud) { const w = R * 2.25 * (1 + 0.025 * Math.sin(now * 3 + pl.seed)), h = w * 0.6; ctx.globalAlpha = 0.9 * a; ctx.drawImage(pud, pl.x - w / 2, pl.y - h / 2, w, h); }
+    for (let i = 0; i < 3; i++) {
+      const c = now * 1.5 + pl.seed + i / 3, u = (c % 1) / 0.6, g = hash(Math.floor(c), i + Math.floor(pl.seed)) * Math.PI * 2, d = R * 0.6 * hash(i, Math.floor(c)); if (u >= 1) continue;
+      stand(cone, pl.x + Math.cos(g) * d, pl.y + Math.sin(g) * d * 0.5 + 6, Math.min(46, R * 0.62), Math.sin(Math.PI * u), a * Math.min(1, (1 - u) * 3), i === 1);
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
   if (LIQUID.has(fx)) {
     const w = R * 2.3 * (1 + 0.03 * Math.sin(now * 4 + pl.seed)), h = w * 0.62;
     ctx.globalAlpha = 0.9 * a; ctx.drawImage((fx === 'heat' && surv('fx2-mat')) || fi, pl.x - w / 2, pl.y - h / 2, w, h); ctx.globalAlpha = 1;
@@ -3369,12 +3456,14 @@ function drawField(pl: Pool, fi: HTMLImageElement | null, a: number, born: numbe
 function drawStatus(m: Mob, now: number): void {
   const s = m.def.size * (m.champ ? 1.7 : 1);
   if (m.frz) {
-    const im = getWorld('fx-splash');
-    if (im) { const w = s * 1.7; ctx.globalAlpha = 0.75; ctx.drawImage(im, m.x - w / 2, m.y - s * 0.6 - w / 2, w, w); ctx.globalAlpha = 1; }
+    // 얼음 덩이에 갇힌다
+    stand(sImg('fx/dome'), m.x, m.y + s * 1.05, s * 3.1, 1.2, 0.7); ctx.globalAlpha = 1;
   }
   if ((m.burnT ?? 0) > 0) {
-    const im = getWorld('fx-heat');
-    if (im) { const w = s * 1.5, h = w * 0.55 * (1 + 0.15 * Math.sin(now * 18 + m.uid)); ctx.globalAlpha = 0.85; ctx.drawImage(im, m.x - w / 2, m.y - h * 0.8, w, h); ctx.globalAlpha = 1; }
+    // 몸에 붙은 불꽃이 따로따로 너울거린다
+    const im = surv('fx4-fire'), n = mobs.length > 70 && !m.boss && !m.champ ? 2 : 3;
+    for (let i = 0; i < n; i++) { const e = now * 11 + m.uid * 1.7 + i * 2.1, ox = n === 2 ? (i ? 0.5 : -0.5) : (i - 1) * 0.66, mid = i === 1 && n === 3; stand(im, m.x + ox * s + Math.sin(e * 0.6) * 1.5, m.y + s * (mid ? 1.05 : 0.9), s * (mid ? 0.72 : 0.58), 1 + 0.22 * Math.sin(e), 0.92, (m.uid + i) % 2 === 0); }
+    ctx.globalAlpha = 1;
   }
   // 적이 아주 많을 땐 작은 표시를 줄여 화면이 덜 어지럽게
   if (mobs.length > 60 && !m.boss && !m.champ) return;
@@ -3382,7 +3471,7 @@ function drawStatus(m: Mob, now: number): void {
   const iy = m.y - s - 16 + Math.sin(now * 5 + m.uid) * 2;
   const icon = (k: string) => { const im = getWorld(k); if (im) ctx.drawImage(im, ix - 7, iy - 7, 14, 14); ix += 15; };
   if ((m.psnT ?? 0) > 0) icon('fx-poison');
-  if ((m.slowT > 0 && (m.iceN ?? 0) > 0) || m.frz) icon('fx-splash');
+  if (m.slowT > 0 && (m.iceN ?? 0) > 0 && !m.frz) { const im = surv('fx4-drop'); if (im) ctx.drawImage(im, ix - 5, iy - 7, 10, 14); ix += 15; }
   const mark = (e: string) => { txt(e, ix, iy, 13, '#fff'); ix += 15; };
   if (m.zzz && m.stunT > 0) mark('💤');
   if ((m.markT ?? 0) > 0) mark('🐾');
@@ -3440,10 +3529,10 @@ function drawHud(now: number): void {
   // 좁은 화면: 보스 체력 막대·깜짝 임무 칸과 겹치지 않게 아래로 내린다
   const bossOn = mobs.some((m) => m.boss && !m.dead), top = VW > 760 ? 86 : quest ? (bossOn ? 158 : 126) : bossOn ? 112 : 86;
   if (buffT > 0 && buffEl) {
-    const e = EL[buffEl], im = getWorld(e.img);
+    const e = EL[buffEl], im = elImg(buffEl);
     rr(8, top, 130, 30, 10); ctx.fillStyle = 'rgba(20,10,30,0.7)'; ctx.fill();
     rr(8, top + 26, 130 * (buffT / 20), 4, 2); ctx.fillStyle = e.color; ctx.fill();
-    if (im) ctx.drawImage(im, 12, top + 3, 24, 24);
+    if (im) { const q = 24 / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q; ctx.drawImage(im, 24 - w / 2, top + 15 - h / 2, w, h); }
     txt(`${e.name} ${Math.ceil(buffT)}초`, 42, top + 14, 14, '#fff', undefined, 'left');
   }
   let sy = buffT > 0 && buffEl ? top + 36 : top;
@@ -4317,7 +4406,7 @@ void (async () => {
   fuse: (id: string) => { const f = FUSES[id]; for (const k of [f.a, f.b]) { let p = team.find((q) => AR(q.cat) === k); if (!p) team.push((p = newPal(CATS.find((c) => AR(c) === k)!))); p.lv = Math.max(p.lv, FUSE_LV); p.br ??= 'a'; } tickFuse(0); fuseCd[id] = 0; },
   /** 화면을 비우고 적만 n마리 둔다 (보기 시험용) */
   scene: (id: string, n = 34) => {
-    team = [newPal(CAT_BY_ID[id])]; mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; pops = []; floats = []; booms = []; hazards = []; lanes = []; eshots = []; gems = []; gims = []; nextGim = 1e9; bossAt = []; nextRing = nextChamp = nextGold = nextQuest = nextPath = 1e9; resetPlay(); shieldT = 0; hp = hpMax; combo = 0; banner.t = 0; flashT = 0; shake = 0; state = 'play'; pendingLv = 0; xp = -1e9;
+    team = [newPal(CAT_BY_ID[id])]; mobs = []; shots = []; pools = []; rings = []; beams = []; bolts = []; drops = []; pops = []; sprays = []; floats = []; booms = []; hazards = []; lanes = []; eshots = []; gems = []; gims = []; nextGim = 1e9; bossAt = []; nextRing = nextChamp = nextGold = nextQuest = nextPath = 1e9; resetPlay(); shieldT = 0; hp = hpMax; combo = 0; banner.t = 0; flashT = 0; shake = 0; state = 'play'; pendingLv = 0; xp = -1e9;
     const ks: EnemyKind[] = ['mouse', 'roach', 'ant', 'hamster']; for (let i = 0; i < n; i++) { const a = i * 2.4, d = 80 + (i * 37) % 190; spawnMob(ks[i % 4], px + Math.cos(a) * d * 0.85, py + Math.sin(a) * d * 1.2, 60); }
   },
   /** 가장 가까운 지형 바로 왼쪽으로 옮긴다 */
@@ -4329,6 +4418,11 @@ void (async () => {
   sv: () => ({ px: Math.round(px), py: Math.round(py), fires: fires.length, gems: gems.length, hideT, slip: Math.round(slipX), dashN, dashCd, pending: relicQ }),
   hud: (q = true, b = true) => { if (q) quest = { kind: 'kill', goal: 60, base: kills, life: 25, max: 40 }; if (b) { const m = spawnMob(stage.boss, px + 120, py - 90, 1); m.boss = true; } combo = 1240; comboT = 2.6; runCoins = 128; },
   say: (x: string) => { banner = { ...banner, text: x, t: 2 }; },
+  spray: (k: SprayK, dx = 0, dy = 0, r = 100) => spray(k, px + dx, py + dy, r),
+  vortex: (life = 0.02) => { pools.push({ x: px + 60, y: py - 40, r: 110, life, tick: 9, dmg: 1, owner: team[0], slow: 0.5, seed: 3, max: 1.7, vortex: true, burst: 1 }); },
+  ring: (id: string, r = 120) => { rings.push({ x: px, y: py, r: 0, max: r, t: 0, color: '#fff', img: fxImg(CAT_BY_ID[id]) }); },
+  pool: (id: string) => { pools.push({ x: px + 70, y: py + 90, r: 62, life: 2, tick: 9, dmg: 0, owner: newPal(CAT_BY_ID[id]), slow: 0.3, seed: 5, max: 3 }); },
+  status: () => mobs.forEach((m, i) => { if (i % 3 === 0) { m.burnT = 9; m.burnD = 0; } else if (i % 3 === 1) stun(m, 9, true, true); }),
   noShow: () => { fuseShow = null; banner.t = 0; },
   lead: (id: string) => { team[0] = newPal(CAT_BY_ID[id]); },
   dash: () => doDash(),
