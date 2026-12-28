@@ -427,7 +427,8 @@ function applyLimit(id: string): void {
 }
 const P = {
   speed: () => S.playerSpeed * (1 + 0.1 * (pas.speed ?? 0) + 0.04 * mu('speed')) * (webT > 0 ? 0.5 : 1) * mod.spd * (rel.big ? 0.92 : 1),
-  magnet: () => (rel.hungry ? 0.3 : 1) * S.pickup * (1 + 0.35 * (pas.magnet ?? 0) + 0.12 * mu('magnet')),
+  // 처음 두 판은 첫 카드가 나올 때까지 보석이 멀리서도 날아온다 (첫 재미가 늦지 않게)
+  magnet: () => (level === 1 && t > 4 && !simOn && !benchOn && (meta.runs ?? 0) < 2 ? 5 : 1) * (rel.hungry ? 0.3 : 1) * S.pickup * (1 + 0.35 * (pas.magnet ?? 0) + 0.12 * mu('magnet')),
   dmg: () => relDmg() * (1 + 0.12 * (pas.power ?? 0) + 0.06 * mu('power') + (teamKind('aura') ? 0.08 : 0) + 0.08 * (lim.dmg ?? 0) + 0.25 * (lim.glass ?? 0)),
   cd: () => Math.pow(0.93, pas.haste ?? 0) * Math.max(0.6, Math.pow(0.96, lim.cd ?? 0)),
   area: () => 1 + 0.12 * (pas.area ?? 0) + 0.06 * Math.min(8, lim.area ?? 0),
@@ -614,20 +615,29 @@ declare const __ko: boolean;
 const AUTO = new URLSearchParams(location.search).has('auto');
 /** 시험용 서툰 자동 조종: 빨간 원·돌진 줄을 피하지 않는다 (사람 난이도 가늠용) */
 const LAZY = new URLSearchParams(location.search).get('auto') === '2';
+/** 누른 자리로 읽는다: 한글 자판·프랑스식 자판에서도 WASD 자리가 그대로 먹는다 */
+const keyOf = (e: KeyboardEvent): string => (/^Key[A-Z]$/.test(e.code) ? e.code[3] : e.key).toLowerCase();
+/** 마우스를 쓰는 기기 (안내 글을 키보드에 맞춘다) */
+const MOUSE = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 window.addEventListener('keydown', (e) => {
-  keys.add(e.key.toLowerCase());
+  const k = keyOf(e);
+  keys.add(k);
+  // 방향키·스페이스가 게임을 담은 페이지를 같이 굴리지 않게
+  if (lobby.hidden && (k.startsWith('arrow') || k === ' ')) e.preventDefault();
   if (state === 'pick' && ['1', '2', '3'].includes(e.key)) pickCard(+e.key - 1);
-  if (state === 'pick' && e.key.toLowerCase() === 'r') reroll();
-  if (state === 'pick' && e.key.toLowerCase() === 'x' && banishes > 0) banMode = !banMode;
+  if (state === 'pick' && k === 'r') reroll();
+  if (state === 'pick' && k === 'x' && banishes > 0) banMode = !banMode;
   if (state === 'chest' && (e.key === ' ' || e.key === 'Enter')) closeChest();
   if (state === 'revive' && e.key === 'Enter') void adRevive();
   if (state === 'revive' && e.key === 'Escape') giveUp();
-  if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { if (state === 'play') { pauseGame(); return; } if (state === 'pause') { resumeGame(); return; } }
+  if (e.key === 'Escape' || k === 'p') { if (state === 'play') { pauseGame(); return; } if (state === 'pause') { resumeGame(); return; } }
   if (e.key === 'Escape' && !lobby.hidden && shell?.querySelector('.modal[data-close]')) { renderOver(); return; }
   if (state === 'play' && (e.key === ' ' || e.key === 'Shift')) { e.preventDefault(); doDash(); }
-  if (state === 'play' && ['q', 'e'].includes(e.key.toLowerCase())) doUlt();
+  if (state === 'play' && ['q', 'e'].includes(k)) doUlt();
 });
-window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('keyup', (e) => keys.delete(keyOf(e)));
+// 다른 곳을 누르면 떼는 신호가 오지 않는다 → 혼자 계속 걷지 않게
+window.addEventListener('blur', () => keys.clear());
 for (const ev of ['pointerdown', 'keydown', 'touchend'] as const) document.addEventListener(ev, () => sound.unlock(), { capture: true });
 let stick: { id: number; bx: number; by: number; x: number; y: number } | null = null;
 const toView = (e: PointerEvent) => ({ x: e.clientX / scale, y: e.clientY / scale });
@@ -1182,8 +1192,14 @@ function spawner(dt: number): void {
   const kinds = pool();
   // 첫 30초: 약한 쥐 떼가 한쪽에서 몰려온다 → 심심하지 않고 첫 카드가 빨리 나온다
   if (!benchOn && stage.diff <= NEWB.early && earlyN < EARLY.length && t >= EARLY[earlyN]) {
-    const a = Math.random() * Math.PI * 2, R = Math.hypot(VW, VH) / 2 + 10, k = kinds[Math.floor(Math.random() * Math.min(4, kinds.length))];
-    for (let i = 0; i < 7 + earlyN * 2; i++) { const b = a + (i - 3) * 0.09; spawnMob(isRanged(ENEMIES[k]) ? 'mouse' : k, px + Math.cos(b) * (R + (i % 3) * 26), py + Math.sin(b) * (R + (i % 3) * 26), 0.6); }
+    // 화면 바로 바깥에서 나온다 (넓은 화면에서도 곧 만난다). 처음 두 판의 첫 떼는 양쪽에서 온다
+    const a0 = Math.random() * Math.PI * 2, k = kinds[Math.floor(Math.random() * Math.min(4, kinds.length))];
+    const sides = earlyN === 0 && (meta.runs ?? 0) < 2 ? 2 : 1;
+    for (let q = 0; q < sides; q++) for (let i = 0; i < 7 + earlyN * 2; i++) {
+      const b = a0 + q * Math.PI + (i - 3) * 0.09, c = Math.cos(b), n = Math.sin(b);
+      const R = Math.max(330, Math.min(VW / 2 / Math.max(0.01, Math.abs(c)), VH / 2 / Math.max(0.01, Math.abs(n)))) + 24 + (i % 3) * 26;
+      spawnMob(isRanged(ENEMIES[k]) ? 'mouse' : k, px + c * R, py + n * R, 0.6);
+    }
     earlyN++;
   }
   while (spawnAcc >= 1) {
@@ -3585,7 +3601,7 @@ function drawHud(now: number): void {
   }
   if ((meta.runs ?? 0) < 2 && t < 14 && state === 'play') {
     ctx.globalAlpha = Math.min(1, (14 - t) / 2);
-    note(t < 7 ? '👆 화면을 끌거나 WASD로 움직여요 · 공격은 저절로!' : '⚡ 대시로 피하고 · 게이지가 차면 🐾 필살기!', VH - 172, 50, 15, 'rgba(20,10,30,0.78)');
+    note(t < 7 ? (MOUSE ? '⌨️ WASD나 방향키로 움직여요 · 공격은 저절로!' : '👆 화면을 끌어서 움직여요 · 공격은 저절로!') : MOUSE ? '⚡ Space로 피하고 · 게이지가 차면 🐾 Q로 필살기!' : '⚡ 대시로 피하고 · 게이지가 차면 🐾 필살기!', VH - 172, 50, 15, 'rgba(20,10,30,0.78)');
     ctx.globalAlpha = 1;
   }
   // 일시정지 버튼
@@ -3810,8 +3826,7 @@ requestAnimationFrame(frame);
 const faceSrc = (id: string) => `art/cats/${id}-face.jpg?v=${ART_V}`;
 const A = (p: string) => `art/world/${p}?v=${ART_V}`;
 const PROLOGUE = [
-  { img: 'story/3', text: '어느 밤, 쥐 황제가 쥐·벌레 군단을 이끌고 우리 집을 통째로 점령했어요!' },
-  { img: 'story/5', text: '“우리 집사를 울리다니… 냥냥 방위대, 출동이다냥!” 현관부터 되찾으러 가요!' },
+  { img: 'story/3', text: '쥐 황제가 우리 집을 통째로 점령했어요!<br>“냥냥 방위대, 현관부터 되찾자냥!”' },
 ];
 const PROLOGUE_FULL = [
   { img: 'story/1', text: '집사와 고양이들은 작은 집에서 평화롭게 살고 있었어요.' },
@@ -4413,11 +4428,11 @@ void (async () => {
   diffSel = meta.diff ?? 1;
   stageSel = q !== null ? +q : defaultStage();
   showLobby();
-  // 처음 온 사람: 짧은 이야기 2장 → 바로 첫 방
+  // 처음 온 사람: 이야기 한 장 → 바로 첫 방 (한 번만 누르면 싸움 시작)
   if (!meta.seen && !AUTO) playStory(PROLOGUE, () => { meta.seen = true; saveMeta(); stageSel = 0; diffSel = 1; start(leader); });
 })();
 /** 시험용: 콘솔에서 상자 열기·진화 준비 */
-(window as unknown as { __dbg: unknown }).__dbg = {
+if (import.meta.env.VITE_PORTAL !== 'crazygames') (window as unknown as { __dbg: unknown }).__dbg = {
   chest: () => openChest(),
   chestT: (n: number) => { if (chest) chest.t = n; },
   /** 광선·번개 그림 보기 */

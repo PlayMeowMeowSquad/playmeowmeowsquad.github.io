@@ -680,5 +680,10 @@
   "방마다 달라요. 쥐도 당하니 잘 이용해요": "Different in every room. They hit rats too, so use them!",
   "시간을 버티면 나타나요. 쓰러뜨리면 방을 되찾아요": "Appears when time runs out. Beat it to win the room back",
   "성공하면 보물 상자를 줘요": "Clear it to get a treasure chest",
-  "매일 바뀌는 규칙으로 최고 점수에 도전해요": "Chase a high score with a new rule every day"
+  "매일 바뀌는 규칙으로 최고 점수에 도전해요": "Chase a high score with a new rule every day",
+  "⌨️ WASD나 방향키로 움직여요 · 공격은 저절로!": "⌨️ Move with WASD or arrow keys · attacks are automatic!",
+  "👆 화면을 끌어서 움직여요 · 공격은 저절로!": "👆 Drag the screen to move · attacks are automatic!",
+  "⚡ Space로 피하고 · 게이지가 차면 🐾 Q로 필살기!": "⚡ Space to dash · when the gauge fills, 🐾 Q for your ultimate!",
+  "쥐 황제가 우리 집을 통째로 점령했어요!": "The Rat Emperor has taken over our whole house!",
+  "“냥냥 방위대, 현관부터 되찾자냥!”": "“Meow Meow Squad, let’s take back the Entrance!”"
 }
