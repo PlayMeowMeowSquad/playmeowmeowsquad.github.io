@@ -3727,7 +3727,7 @@ function drawAwaken(p: Pal, k: number, cx: number, cy: number, now: number): voi
   if (au) { const aw = 235 + 12 * Math.sin(now * 5), ah = (aw * au.naturalHeight) / au.naturalWidth; ctx.globalAlpha = 0.9; ctx.drawImage(au, cx - aw / 2, foot + 18 - ah, aw, ah); ctx.globalAlpha = 1; }
   glowCat(img, a.col, cx - w / 2, foot - h, w, h, 5 + 1.5 * Math.sin(now * 6));
   put(img, img.naturalWidth, img.naturalHeight, h);
-  if (d < 0.35) { ctx.fillStyle = `rgba(255,255,255,${0.95 * (1 - d / 0.35)})`; ctx.fillRect(0, 0, VW, VH); }
+  if (d < 0.35) { ctx.fillStyle = `rgba(255,255,255,${0.95 * (1 - d / 0.35)})`; ctx.fillRect(-VW, -VH, VW * 3, VH * 3); }
 }
 function drawChest(now: number): void {
   if (!chest) return;
