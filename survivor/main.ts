@@ -8,7 +8,7 @@ import { CATS, CAT_BY_ID, RARITY_COLOR, type CatDef } from '../src/data/cats';
 import { ENEMIES, type EnemyDef, type EnemyKind } from '../src/data/enemies';
 import type { WeaponKind } from '../src/data/weapons';
 import type { Enemy } from '../src/game';
-import { drawEnemy, setSpriteScale, prewarmEnemies } from '../src/render';
+import { drawEnemy, drawEnemyShadow, setSpriteScale, prewarmEnemies } from '../src/render';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -19,6 +19,16 @@ type Pic = HTMLImageElement | HTMLCanvasElement;
 interface Bake { c: HTMLCanvasElement; at: number; drop: () => void }
 const bakes = new Set<Bake>();
 let bakePx = 0, frameNo = 0;
+/** 느린 기기에서만 켜지는 가벼운 모드 (0 끔 · 1 작은 파편 절반 · 2 더 줄이고 적 수도 제한). 해상도와 큰 그림은 그대로 둔다 */
+let lite = 0, slowMs = 16.7, liteAt = 0;
+function tickLite(gap: number, now: number): void {
+  if (gap <= 0 || gap > 400) return;
+  slowMs += (Math.min(gap, 120) - slowMs) * 0.03;
+  if (now - liteAt < 2500) return;
+  if (lite < 2 && slowMs > (lite ? 29 : 21)) { lite++; liteAt = now; }
+  else if (lite && slowMs < 17.8 && now - liteAt > 20000) { lite--; liteAt = now; }
+}
+const few = (n: number): number => (lite ? Math.max(3, Math.ceil(n / (lite + 1))) : n);
 function newBake(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void, drop: () => void): Bake {
   const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
   const g = c.getContext('2d'); if (g) { g.imageSmoothingQuality = 'high'; paint(g); }
@@ -445,10 +455,13 @@ const xpNeed = (lv: number) => (lv === 1 ? 4 : lv === 2 ? 10 : Math.round(3 + lv
 
 // ── 서바이버 전용 그림 (public/art/world/surv, front-b) ──
 const SIMG = new Map<string, HTMLImageElement>();
+const ready = new WeakSet<HTMLImageElement>();
 function sImg(path: string): HTMLImageElement | null {
   let im = SIMG.get(path);
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = `art/world/${path}.webp?v=${ART_V}`; SIMG.set(path, im); }
-  return im.complete && im.naturalWidth ? im : null;
+  if (ready.has(im)) return im;
+  if (im.complete && im.naturalWidth) { ready.add(im); return im; }
+  return null;
 }
 const SURV = ['ic-hp', 'ic-power', 'ic-speed', 'ic-magnet', 'ic-haste', 'ic-area', 'ic-regen', 'ic-reroll', 'fx3-beam', 'fx3-beam2', 'fx3-bolt', 'fx3-bolt2', 'fx3-hit-violet', 'fx3-hit-rainbow', 'fx3-hit-blue', 'fx3-hit-gold', 'fx3-paw', 'fx3-flame', 'fx4-drop', 'fx4-fire', 'fx4-drop-g', 'evo-cone', 'ter-puddle', 'fx2-shield', 'fx2-cushion', 'fx2-lure', 'fx2-mouse', 'fx2-mat', 'fx2-wind', 'fx2-hit', 'fx2-crit', 'fx2-paw', 'fx2-crater', 'fx2-print', 'fx2-dust', 'gem1', 'gem2', 'gem3', 'gem4', 'churu', 'magnet', 'chest', 'chest-open', 'bomb', 'bell', 'crown', 'floor-wood', 'floor-entrance', 'floor-kitchen', 'floor-bathroom', 'floor-garden', 'floor-attic',
   'fx-levelup', 'fx-heal', 'fx-magnet', 'fx-shock', 'fx-poof', 'fx-reward'];
@@ -510,7 +523,7 @@ function drawBooms(): void {
     if (b.t < 0) continue;
     const { x, y, r, t: q, seed } = b, rnd = (i: number): number => hash(i, Math.floor(seed * 13));
     // 연기: 뒤에서 피어올라 위로 흩어진다
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 5; i += lite ? 2 : 1) {
       const u = (q - 0.1 - i * 0.03) / 0.85; if (u <= 0 || u >= 1) continue;
       const a = (i / 5) * Math.PI * 2 + seed;
       put(b.fire ? smoke : poof, x + Math.cos(a) * r * (0.3 + 0.5 * ease(u)), y + Math.sin(a) * r * 0.35 - r * (0.15 + 0.85 * u), r * (0.55 + 0.75 * ease(u)), (rnd(i) - 0.5) * 1.6 * u, 0.85 * (1 - u) * Math.min(1, u * 6));
@@ -522,7 +535,7 @@ function drawBooms(): void {
       if (q < 0.1) put(tintFlash(flash), x, y, r * (1.6 + q * 9), seed, 1 - q / 0.1);
     } else { const u = q / 0.55; if (u < 1) put(crash, x, y - r * 0.15, r * (1.2 + 0.45 * ease(u * 2)), 0, u < 0.6 ? 1 : (1 - u) / 0.4); }
     // 튀는 돌: 포물선
-    for (let i = 0; i < 8; i++) { const u = q / (0.5 + rnd(i) * 0.25); if (u >= 1) continue; const a = (i / 8) * Math.PI * 2 + rnd(i + 20), d = r * (0.7 + rnd(i + 40) * 0.8) * u; put(rock, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.55 - Math.sin(u * Math.PI) * r * (0.6 + rnd(i + 60) * 0.7), r * (0.12 + 0.13 * rnd(i + 80)), a + q * 14, u > 0.8 ? (1 - u) * 5 : 1); }
+    for (let i = 0; i < 8; i += lite + 1) { const u = q / (0.5 + rnd(i) * 0.25); if (u >= 1) continue; const a = (i / 8) * Math.PI * 2 + rnd(i + 20), d = r * (0.7 + rnd(i + 40) * 0.8) * u; put(rock, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.55 - Math.sin(u * Math.PI) * r * (0.6 + rnd(i + 60) * 0.7), r * (0.12 + 0.13 * rnd(i + 80)), a + q * 14, u > 0.8 ? (1 - u) * 5 : 1); }
   }
   ctx.globalAlpha = 1;
 }
@@ -545,6 +558,7 @@ function stand(im: HTMLImageElement | null, x: number, y: number, w: number, hk 
 /** 포물선으로 튀는 조각 n개. 물방울은 나는 쪽으로 머리를 돌린다 */
 function fling(im: HTMLImageElement | null, q: Spray, n: number, sz: number, up: number, spin = false): void {
   if (!im) return;
+  n = few(n);
   for (let i = 0; i < n; i++) {
     const a1 = hash(i, Math.floor(q.seed * 13)), a2 = hash(i + 40, Math.floor(q.seed * 13)), u = (q.t - a2 * 0.08) / (0.42 + a1 * 0.3);
     if (u <= 0 || u >= 1) continue;
@@ -557,6 +571,7 @@ function fling(im: HTMLImageElement | null, q: Spray, n: number, sz: number, up:
 /** 가운데에서 바깥으로 밀려나는 먼지·구름 */
 function puffs(im: HTMLImageElement | null, q: Spray, n: number, sz: number, side: boolean): void {
   if (!im) return;
+  n = few(n);
   for (let i = 0; i < n; i++) {
     const a1 = hash(i, Math.floor(q.seed * 17)), u = Math.min(1, q.t / (0.4 + a1 * 0.2)); if (u <= 0 || u >= 1) continue;
     const a = ((i + a1 * 0.6) / n) * Math.PI * 2, d = q.r * (0.3 + 0.7 * (1 - (1 - u) * (1 - u))), w = sz * (0.6 + 0.7 * u) * (0.8 + 0.4 * a1), h = (w * im.naturalHeight) / im.naturalWidth;
@@ -585,7 +600,7 @@ function drawSprays(now: number): void {
     } else if (q.k === 'poison') {
       fling(surv('fx4-drop-g'), q, Math.max(5, Math.min(12, Math.round(q.r / 9))), Math.min(17, 8 + q.r * 0.08), 0.7);
     } else if (q.k === 'fire') {
-      const fl = surv('fx4-fire'), n = Math.max(6, Math.round(q.r / 9));
+      const fl = surv('fx4-fire'), n = few(Math.max(6, Math.round(q.r / 9)));
       for (let i = 0; i < n; i++) { const h1 = hash(i, Math.floor(q.seed * 11)), u = (q.t - h1 * 0.12) / 0.6; if (u <= 0 || u >= 1) continue; const a = ((i + h1) / n) * Math.PI * 2, d = q.r * (0.25 + 0.7 * Math.sqrt(u)); stand(fl, q.x + Math.cos(a) * d, q.y + Math.sin(a) * d * 0.6 + 10, 26 * (0.7 + 0.6 * h1), (0.35 + 0.75 * Math.sin(Math.PI * u)) * (1 + 0.15 * Math.sin(now * 17 + i * 2)), u > 0.6 ? (1 - u) / 0.4 : 1, i % 2 === 0); }
     } else if (q.k === 'dust') {
       puffs(surv('fx2-dust'), q, Math.max(7, Math.min(13, Math.round(q.r / 10))), 40, true);
@@ -1124,7 +1139,7 @@ function start(id: string, st?: Stage): void {
   for (const k of Object.keys(runStat)) delete runStat[k];
   overT = false; quitRun = false; dealt = {}; creditId = ''; slowMo = 0; evoSnd = 0; critSnd = 0; earlyN = 0; gims = []; nextGim = 40; lastGim = ''; gimSeen.clear(); gimRoom = st ? dailyInfo().room.id : stage.id; closeMenu(); window.clearTimeout(overTimer); if (!simOn && !benchOn) feat0 = featKeys();
   movedT = 0; ultUsed = false; if (firstRun() && !st) ult = ULT_NEED * 0.5;
-  t = 0; clawCd = 0.4; heat = 0; calmT = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0; terReset(); lastFire = null;
+  t = 0; gemAt = 0; clawCd = 0.4; heat = 0; calmT = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0; terReset(); lastFire = null;
   pas = {};
   hpMax = Math.round((S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp')) * mod.hpMax); hp = hpMax;
   rerolls = 2 + mu('luck'); banishes = 1 + mu('luck'); banMode = false; banned.clear(); revives = mu('revive'); adRev = false; runCoins = 0; chest = null;
@@ -1217,12 +1232,12 @@ function spawner(dt: number): void {
   }
   while (spawnAcc >= 1) {
     spawnAcc -= 1;
-    if (alive >= S.maxMobs) continue;
+    if (alive >= (lite > 1 ? 150 : S.maxMobs)) continue;
     const p = edgePoint();
     let kk = kinds[Math.floor(Math.random() * kinds.length)];
     // 원거리 적은 한 번에 너무 많지 않게
     if (isRanged(ENEMIES[kk]) && mobs.filter((m) => !m.dead && isRanged(m.def)).length >= 3 + stage.diff + Math.floor(t / 150)) kk = kinds.find((x) => !isRanged(ENEMIES[x])) ?? kk;
-    spawnMob(kk, p.x, p.y);
+    spawnMob(kk, p.x, p.y, lite > 1 && alive > 100 ? 1.3 : 1); // 수를 줄인 만큼 조금 단단하게
   }
   // 위기 이벤트: 30~40초마다 하나씩 (같은 게 연달아 나오지 않게)
   if (t >= nextRing && !mobs.some((m) => m.boss && !m.dead && t - bossAt[bossIdx - 1] < 8)) {
@@ -2154,6 +2169,18 @@ function updateShots(dt: number): void {
   floats = floats.filter((f) => f.t < 0.7);
 }
 
+/** 바닥에 생선이 많이 쌓이면 가까이 있는 것끼리 큰 생선 하나로 합친다 (경험치 합계는 그대로) */
+let gemAt = 0;
+function mergeGems(): void {
+  const cell = new Map<string, Gem>(), z = gems.length > 160 ? 110 : 72;
+  for (const g of gems) {
+    if (g.kind !== 'xp' || g.pull) continue;
+    const c = Math.hypot(g.x - px, g.y - py) < 170 ? 40 : z; // 가까이 있는 것은 덜 뭉친다
+    const k = `${c},${Math.floor(g.x / c)},${Math.floor(g.y / c)}`, o = cell.get(k);
+    if (o) { o.v += g.v; g.v = -1; } else cell.set(k, g);
+  }
+  gems = gems.filter((g) => g.v >= 0);
+}
 function updateGems(dt: number): void {
   const mag = P.magnet();
   for (const g of gems) {
@@ -2175,6 +2202,7 @@ function updateGems(dt: number): void {
     }
   }
   gems = gems.filter((g) => g.v >= 0);
+  if (gems.length > 90 && t >= gemAt) { gemAt = t + 0.5; mergeGems(); }
   // 생선이 너무 많아지면 멀리 있는 것끼리 합친다
   if (gems.length > 400) {
     const keep = gems.filter((g) => g.kind !== 'xp' || Math.hypot(g.x - px, g.y - py) < 700);
@@ -3118,12 +3146,15 @@ function drawCat(p: Pal, big: boolean, now: number): void {
 }
 
 document.fonts?.addEventListener?.('loadingdone', () => texts.clear());
+/** 영문·숫자 글꼴이 다 왔나 (피해 숫자마다 글꼴을 확인하지 않게) */
+let asciiOK = false;
 function txt(s: string, x: number, y: number, size: number, col: string, stroke = 'rgba(40,20,30,0.85)', align: CanvasTextAlign = 'center'): void {
   size = Math.round(size * 2) / 2;
   const K = dpr * scale, key = `${s}|${size}|${col}|${stroke}`, font = `${size}px Jua, sans-serif`;
   let b = texts.get(key);
   if (b) { texts.delete(key); texts.set(key, b); } // 최근에 쓴 순서로
-  else if (!document.fonts || document.fonts.check(font, s)) {
+  else if (!document.fonts || (asciiOK && /^[\x20-\x7e]*$/.test(s)) || document.fonts.check(font, s)) {
+    if (!asciiOK && /^[\x20-\x7e]+$/.test(s)) asciiOK = true;
     // 테두리 글자는 비싸다: 같은 글자는 한 번만 그려 두고 그림처럼 찍는다
     let c: HTMLCanvasElement | null = null;
     if (texts.size >= 360) { const [k0, b0] = texts.entries().next().value!; texts.delete(k0); c = b0.c; }
@@ -3147,10 +3178,16 @@ function txt(s: string, x: number, y: number, size: number, col: string, stroke 
   ctx.fillStyle = col; ctx.fillText(s, x, y);
 }
 /** 글자 길이에 맞춘 안내 상자 (영어처럼 긴 말도 상자 밖으로 나가지 않게 글자를 줄인다) */
+const noteFit = new Map<string, [number, number]>();
 function note(s: string, y: number, h: number, size: number, col = 'rgba(30,15,40,0.82)'): void {
   const lim = VW - 24;
-  let z = size, tw = 0;
-  for (; z > 10; z--) { ctx.font = `${z}px Jua, sans-serif`; tw = ctx.measureText(s).width; if (tw + 36 <= lim) break; }
+  const key = `${s}|${size}|${lim}|${asciiOK}`;
+  let [z, tw] = noteFit.get(key) ?? [0, 0];
+  if (!z) {
+    for (z = size; z > 10; z--) { ctx.font = `${z}px Jua, sans-serif`; tw = ctx.measureText(s).width; if (tw + 36 <= lim) break; }
+    if (noteFit.size > 80) noteFit.clear();
+    if (!document.fonts || document.fonts.check(`${z}px Jua`, s)) noteFit.set(key, [z, tw]);
+  }
   const w = Math.min(lim, tw + 36);
   rr(VW / 2 - w / 2, y - h / 2, w, h, 14); ctx.fillStyle = col; ctx.fill();
   txt(s, VW / 2, y, z, '#fff');
@@ -3263,13 +3300,14 @@ function draw(now: number): void {
   }
   // 생선 (경험치)
   const fish = getWorld('decor-fish'), chest = getWorld('chest'), tuna = getWorld('tuna');
+  const gemPic = [1, 2, 3, 4].map((k) => { const im = surv(`gem${k}`), s = [0, 20, 24, 30, 40][k]; if (!im) return null; const h = (s * im.naturalHeight) / im.naturalWidth; return { c: fitPic(im, s, h), s, h }; });
   for (const g of gems) {
     if (g.x < cx - 30 || g.x > cx + VW + 30 || g.y < cy - 30 || g.y > cy + VH + 30) continue;
     const bob = Math.sin(now * 4 + g.x) * 2;
     if (g.kind === 'xp') {
       const tier = g.v >= 20 ? 4 : g.v >= 6 ? 3 : g.v >= 3 ? 2 : 1;
-      const gi = surv(`gem${tier}`);
-      if (gi) { const s = [0, 20, 24, 30, 40][tier]; ctx.drawImage(gi, g.x - s / 2, g.y - s / 2 + bob, s, (s * gi.naturalHeight) / gi.naturalWidth); continue; }
+      const gi = gemPic[tier - 1];
+      if (gi) { rawDraw(gi.c, g.x - gi.s / 2, g.y - gi.s / 2 + bob, gi.s, gi.h); continue; }
       const big = g.v >= 6, s = big ? 13 : 8;
       ctx.fillStyle = big ? '#ff9ad0' : g.v >= 3 ? '#7fd8ff' : '#a8f0a0';
       ctx.beginPath(); ctx.moveTo(g.x, g.y - s + bob); ctx.lineTo(g.x + s * 0.7, g.y + bob); ctx.lineTo(g.x, g.y + s + bob); ctx.lineTo(g.x - s * 0.7, g.y + bob); ctx.closePath(); ctx.fill();
@@ -3290,13 +3328,14 @@ function draw(now: number): void {
   const actors: { y: number; f: () => void }[] = [];
   for (const m of mobs) {
     if (m.x < cx - 80 || m.x > cx + VW + 80 || m.y < cy - 80 || m.y > cy + VH + 80) continue;
+    if (!m.burrowed) drawEnemyShadow(ctx, m, m.champ ? 1.7 : 1);
     actors.push({ y: m.y, f: () => {
       ctx.save();
       if (m.vx < 0) { ctx.translate(m.x * 2, 0); ctx.scale(-1, 1); }
       if (m.flee) drawHalo(m, '#ffd84d', 1);
       if (m.champ) { ctx.translate(m.x, m.y); ctx.scale(1.7, 1.7); ctx.translate(-m.x, -m.y); drawHalo(m, '#c03cff', 1); }
       if (m.tele) { const q = 1 - m.tele.t / 0.9; ctx.translate(Math.sin(now * 70) * 3 * q, 0); drawHalo(m, '#ff3b2f', 0.35 + 0.65 * q); }
-      drawEnemy(ctx, m);
+      drawEnemy(ctx, m, false);
       ctx.restore();
       if (!m.dead) drawStatus(m, now);
       if (!m.dead && isRanged(m.def) && m.attacking) { const al = getWorld('fx-alert'); if (al) ctx.drawImage(al, m.x - 11, m.y - m.def.size - 34, 22, 22); else txt('!', m.x, m.y - m.def.size - 22, 18, '#ff4a4a'); }
@@ -3316,7 +3355,7 @@ function draw(now: number): void {
     for (let i = 0; i < n; i++) {
       const a = p.ang + (i / n) * Math.PI * 2;
       // 지나온 길에 옅어지는 잔상을 남긴다 (물건은 세운 채로 살짝만 기운다)
-      for (let q = 6; q >= 0; q--) {
+      for (let q = 6; q >= 0; q -= lite ? 2 : 1) {
         const b = a - q * 0.085, g = 1 - q * 0.09;
         ctx.save(); ctx.translate(px + Math.cos(b) * r, py + Math.sin(b) * r); ctx.rotate(-Math.sin(b) * 0.3 + Math.sin(now * 9 + i * 2) * 0.06);
         ctx.globalAlpha = q ? 0.42 * (1 - q / 7) : 1; ctx.drawImage(q ? tr : img, (-w * g) / 2, (-h * g) / 2, w * g, h * g); ctx.restore();
@@ -3414,7 +3453,7 @@ function draw(now: number): void {
     ctx.restore();
   }
   const star = getWorld('fx-spark');
-  if (star) for (const s of sparks) { ctx.globalAlpha = 1 - s.t / s.life; const z = s.size * 3.4; ctx.drawImage(tintCat(star, s.color), s.x - z / 2, s.y - z / 2, z, z); }
+  if (star) for (let si = 0; si < sparks.length; si += lite + 1) { const s = sparks[si]; ctx.globalAlpha = 1 - s.t / s.life; const z = s.size * 3.4; ctx.drawImage(tintCat(star, s.color), s.x - z / 2, s.y - z / 2, z, z); }
   for (const o of pops) {
     const im = o.img ?? surv(o.name); if (!im) continue;
     if (o.t < 0) continue;
@@ -3495,8 +3534,16 @@ function drawStatus(m: Mob, now: number): void {
   }
   if ((m.burnT ?? 0) > 0) {
     // 몸에 붙은 불꽃이 따로따로 너울거린다
-    const im = surv('fx4-fire'), n = mobs.length > 70 && !m.boss && !m.champ ? 2 : 3;
-    for (let i = 0; i < n; i++) { const e = now * 11 + m.uid * 1.7 + i * 2.1, ox = n === 2 ? (i ? 0.5 : -0.5) : (i - 1) * 0.66, mid = i === 1 && n === 3; stand(im, m.x + ox * s + Math.sin(e * 0.6) * 1.5, m.y + s * (mid ? 1.05 : 0.9), s * (mid ? 0.72 : 0.58), 1 + 0.22 * Math.sin(e), 0.92, (m.uid + i) % 2 === 0); }
+    const im = surv('fx4-fire'), n = !m.boss && !m.champ && mobs.length > 70 ? 2 : 3;
+    if (n < 3 && im) {
+      // 떼로 불탈 땐 불꽃 한 쌍을 흔들림 단계별로 구워 두고 한 번에 찍는다
+      const N = 12, K = dpr * scale, ph = Math.floor((((now * 11 + m.uid * 1.7) / (Math.PI * 2)) % 1) * N), w = s * 0.58, r0 = im.naturalHeight / im.naturalWidth, W = s * 1.7 + 6, H = w * r0 * 1.25 + 4;
+      const c = bakeKey(`burn|${s}|${ph}|${K}`, W * K, H * K, (g) => {
+        g.scale(K, K); g.globalAlpha = 0.92;
+        for (const sd of [-1, 1]) { const e = (ph / N) * Math.PI * 2 + (sd > 0 ? 2.1 : 0), h = w * r0 * (1 + 0.22 * Math.sin(e)); g.save(); g.translate(W / 2 + sd * s * 0.5 + Math.sin(e) * 1.5, H); g.scale(sd, 1); g.drawImage(im, -w / 2, -h, w, h); g.restore(); }
+      });
+      rawDraw(c, m.x - W / 2, m.y + s * 0.9 - H, W, H);
+    } else for (let i = 0; i < n; i++) { const e = now * 11 + m.uid * 1.7 + i * 2.1, ox = n === 2 ? (i ? 0.5 : -0.5) : (i - 1) * 0.66, mid = i === 1 && n === 3; stand(im, m.x + ox * s + Math.sin(e * 0.6) * 1.5, m.y + s * (mid ? 1.05 : 0.9), s * (mid ? 0.72 : 0.58), 1 + 0.22 * Math.sin(e), 0.92, (m.uid + i) % 2 === 0); }
     ctx.globalAlpha = 1;
   }
   // 적이 아주 많을 땐 작은 표시를 줄여 화면이 덜 어지럽게
@@ -3829,6 +3876,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   // 120Hz·90Hz 화면(갤럭시 등)에서는 초당 60장으로 고르게 맞춘다: 두 배로 그리느라 뜨거워지고 들쭉날쭉해지던 것을 막는다
   const gap = now - rafAt; rafAt = now;
+  if (state === 'play') tickLite(gap, now);
   if (gap > 0 && gap < 100) rafGap += (gap - rafGap) * 0.05;
   if (rafGap < 14) { if (now < due - 1.5) return; due = Math.max(due + 1000 / 60, now - 1000 / 60); }
   const dt = Math.min(0.05, (now - last) / 1000 || 0);
