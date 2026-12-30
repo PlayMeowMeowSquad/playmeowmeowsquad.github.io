@@ -330,6 +330,7 @@ const mod = { ...MOD0 };
 let relicMode = false;
 let nextChamp = 50, stopT = 0, lastStop = 0, flashT = 0, nextQuest = 55, nextPath = Infinity, pathMode = false, synKeys = '';
 let quest: { kind: 'kill' | 'nohit' | 'combo'; goal: number; base: number; life: number; max: number } | null = null;
+let dayRule = ''; // 이번 판에 걸린 '오늘의 도전' 규칙 이름
 const isDaily = () => stage.id === 'daily';
 let state: 'lobby' | 'play' | 'pick' | 'pause' | 'over' | 'chest' | 'revive' | 'more' = 'lobby';
 /** 10분을 버틴 뒤 계속하는 연장전 */
@@ -1106,7 +1107,7 @@ function start(id: string, st?: Stage): void {
   bossAt = isEndless() ? S.bossAt : S.bossAt.filter((b) => b < stage.len - 40);
   buffEl = null; buffT = 0; clearT = 0; finalOut = false; tiredSaid = false; lastRush = false; lim = {}; treeMode = false;
   runDiff = st ? 1 : diffOpen(stage, diffSel) ? diffSel : 1;
-  Object.assign(mod, MOD0); if (st) Object.assign(mod, dailyInfo().rule.m);
+  Object.assign(mod, MOD0); dayRule = st ? dailyInfo().rule.name : ''; if (st) Object.assign(mod, dailyInfo().rule.m);
   nextChamp = 50; stopT = 0; flashT = 0; quest = null; nextQuest = 55; pathMode = false; synKeys = '';
   nextPath = isEndless() ? 180 : Math.round(stage.len * 0.5);
   resetPlay();
@@ -1124,7 +1125,7 @@ function start(id: string, st?: Stage): void {
   cards = []; pendingLv = 0; spawnAcc = 0; nextRing = S.eventFirst; hazards = []; lanes = []; stomps = []; ultHit = 0; booms = []; rushT = 0; lastEvent = ''; eshots = []; webT = 0; shake = 0; nextGold = S.goldEvery; bossIdx = 0; result = null;
   nextGold = S.goldEvery * mod.gold;
   banner = { text: isEndless() ? `🐾 ${CAT_BY_ID[id].name} 출동! 10분을 버텨요` : `🐾 ${stage.name} 탈환 작전! ${stage.len / 60}분 버티면 방의 주인이 나와요`, t: 3.2 };
-  if (st) banner = { text: `📅 오늘의 도전 · ${dailyInfo().rule.name}`, t: 3.2 };
+  if (st) banner = { text: `${dailyInfo().rule.name}: ${dailyInfo().rule.desc}`, t: 5 };
   const dbg = new URLSearchParams(location.search).get('t');
   if (dbg) t = +dbg;
   lobby.hidden = true; canvas.hidden = false;
@@ -3542,7 +3543,7 @@ function drawHud(now: number): void {
   else if (isEndless()) txt(clock(Math.max(0, S.winAt - t)), VW / 2, 36, 26, t >= S.winAt - 60 ? '#ffd84d' : '#fff');
   else if (t < stage.len) txt(clock(stage.len - t), VW / 2, 36, 26, stage.len - t < 30 ? '#ffd84d' : '#fff');
   else txt('👑 보스전!', VW / 2, 36, 24, '#ff8a8a');
-  if (!lowPick) txt(VW < 390 ? `🐭 ${kills}` : `${isEndless() ? '10분 생존' : stage.name} · 🐭 ${kills}`, VW / 2, 62, 14, '#ffe0c0');
+  if (!lowPick) txt(VW < 390 ? `🐭 ${kills}` : `${isEndless() ? '10분 생존' : dayRule || stage.name} · 🐭 ${kills}`, VW / 2, 62, 14, '#ffe0c0');
   // 좁은 화면: 보스 체력 막대·깜짝 임무 칸과 겹치지 않게 아래로 내린다
   const bossOn = mobs.some((m) => m.boss && !m.dead), top = VW > 760 ? 86 : quest ? (bossOn ? 158 : 126) : bossOn ? 112 : 86;
   if (buffT > 0 && buffEl) {
@@ -3606,7 +3607,7 @@ function drawHud(now: number): void {
   }
   // 일시정지 버튼
   rr(VW - 48, 22, 36, 30, 8); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(); txt('Ⅱ', VW - 30, 37, 16, '#fff');
-  if (banner.t > 0) { ctx.globalAlpha = Math.min(1, banner.t * 2); note(banner.text, fuseShow ? fuseY() + (fuseShow.first ? 150 : 116) : Math.max(VH * 0.22, (VW > 760 ? midBottom() : hudBottom) + 26), 40, 17); ctx.globalAlpha = 1; }
+  if (banner.t > 0 && state !== 'pick') { ctx.globalAlpha = Math.min(1, banner.t * 2); note(banner.text, fuseShow ? fuseY() + (fuseShow.first ? 150 : 116) : Math.max(VH * 0.22, (VW > 760 ? midBottom() : hudBottom) + 26), 40, 17); ctx.globalAlpha = 1; }
   // 조이스틱
   if (stick && state === 'play') {
     ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(stick.bx, stick.by, 48, 0, Math.PI * 2); ctx.fill();
@@ -3662,6 +3663,11 @@ function drawCards(_now: number): void {
   const rs = cardRects();
   if (!rs.length) return;
   txt(relicMode ? '💎 보스의 보물! 하나만 가져가요' : pathMode ? '🛤️ 갈림길! 어느 길로 갈까요?' : treeMode ? `🌳 ${CAT_BY_ID[cards[0].id.split('|')[0]].name} 스킬 트리! 하나를 골라요` : `⭐ 레벨 ${level}! 하나를 골라요`, VW / 2, rs[0].y - 26, 22, '#ffd84d');
+  // 친구 카드가 안 나오는 판이면 까닭을 알려 준다 (낮은 화면은 위에 자리가 없어 왼쪽 위 구석에)
+  if (!relicMode && !pathMode && !treeMode && (mod.solo || rel.solo)) {
+    const why = mod.solo ? '🐱 외톨이의 날이라 친구 카드가 안 나와요' : '🐱 단짝 약속 때문에 친구 카드가 안 나와요';
+    if (rs[0].y >= 76) txt(why, VW / 2, rs[0].y - 54, 15, '#ffe0c0'); else txt(why, 14, 26, 12, '#ffe0c0', undefined, 'left');
+  }
   const pop = Math.max(0, Math.min(1, (performance.now() - cardsAt) / 200));
   const bt = cardButtons();
   if (!treeMode) {
