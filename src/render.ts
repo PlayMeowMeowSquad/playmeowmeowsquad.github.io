@@ -977,7 +977,7 @@ export function setSpriteScale(pxPerUnit: number): void {
   if (k !== spriteK) { spriteK = k; for (const sp of enemySprites.values()) releaseCanvas(sp.c); enemySprites.clear(); }
   if (k !== textK) {
     textK = k;
-    clearTextCache(); releaseAll(faceCache); releaseAll(shadowCache);
+    clearTextCache(); releaseAll(faceCache); releaseAll(shadowCache); releaseAll(markCache);
     for (const m of scaledCache.values()) releaseAll(m);
     scaledCache.clear();
   }
@@ -1219,7 +1219,41 @@ function shadowSprite(s: number): HTMLCanvasElement {
   return c;
 }
 
-export function drawEnemy(ctx: Ctx, e: Enemy): void {
+/** 적 그림자만 그린다. 떼로 나올 때 그림자를 먼저 한꺼번에 깔면 그래픽 장치가 그림을 덜 바꿔 끼워 훨씬 빠르다 (서바이버) */
+export function drawEnemyShadow(ctx: Ctx, e: Enemy, k = 1): void {
+  const s = e.def.size * k * (e.def.boss ? 1 : Math.min(1.3, Math.pow(e.worth ?? 1, 0.2)));
+  ctx.drawImage(shadowSprite(e.def.size), e.x + (e.def.flying ? 6 * k : 0) - s * 0.9, e.y + (e.def.flying ? s * 1.4 : s * 0.4) - s * 0.45, s * 1.8, s * 0.9);
+}
+/** 적 상태 표시(기절 별 · 느려짐 고리와 하트): 움직임을 몇 단계로 나눠 한 장씩 구워 둔다. 떼로 나올 때 적마다 여러 번 그리던 것을 한 번으로 줄인다 */
+const markCache = new Map<string, HTMLCanvasElement>();
+const MARK_N = 12;
+function markSprite(kind: 'stun' | 'slow', s: number, i: number): HTMLCanvasElement | null {
+  const key = `${kind}:${s}:${i}:${textK}`;
+  let c = markCache.get(key);
+  if (c) return c;
+  const font = `bold 10px ${FONT}`;
+  if (kind === 'stun' && document.fonts && !document.fonts.check(font)) return null;
+  c = document.createElement('canvas');
+  c.width = Math.ceil((s * 2.4 + 30) * textK); c.height = Math.ceil((s * 3.2 + 30) * textK);
+  const g = get2d(c), p = (i / MARK_N) * Math.PI * 2;
+  g.scale(textK, textK); g.translate(s * 1.2 + 15, s * 2 + 15);
+  if (kind === 'stun') {
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffe14d';
+    for (let k = 0; k < 3; k++) { const a = p / 3 + (k * Math.PI * 2) / 3; g.fillText('★', Math.cos(a) * s * 0.9, -s * 1.2 + Math.sin(a) * 4); }
+  } else {
+    g.globalAlpha = 0.55; g.strokeStyle = '#9fe3ff'; g.lineWidth = 2.5;
+    g.beginPath(); g.ellipse(0, s * 0.4, s * 1.1, s * 0.4, 0, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = 1; heart(g, Math.sin(p) * s * 0.6, -s * 1.5, 9);
+  }
+  markCache.set(key, c);
+  return c;
+}
+function drawMark(ctx: Ctx, kind: 'stun' | 'slow', e: Enemy, turn: number): void {
+  const s = e.def.size, k = turn / (Math.PI * 2), c = markSprite(kind, s, Math.floor((k - Math.floor(k)) * MARK_N) % MARK_N);
+  if (c) ctx.drawImage(c, e.x - s * 1.2 - 15, e.y - s * 2 - 15, c.width / textK, c.height / textK);
+}
+
+export function drawEnemy(ctx: Ctx, e: Enemy, shadow = true): void {
   const d = e.def;
   const s = d.size;
   const t = e.animT;
@@ -1229,8 +1263,7 @@ export function drawEnemy(ctx: Ctx, e: Enemy): void {
   // 여러 마리 몫을 담은 적은 조금 더 크게 (최대 1.3배)
   const big = d.boss ? 1 : Math.min(1.3, Math.pow(e.worth ?? 1, 0.2));
   if (big > 1.01) ctx.scale(big, big);
-  const sh = shadowSprite(s);
-  ctx.drawImage(sh, (d.flying ? 6 : 0) - s * 0.9, (d.flying ? s * 1.4 : s * 0.4) - s * 0.45, s * 1.8, s * 0.9);
+  if (shadow) ctx.drawImage(shadowSprite(s), (d.flying ? 6 : 0) - s * 0.9, (d.flying ? s * 1.4 : s * 0.4) - s * 0.45, s * 1.8, s * 0.9);
   if (e.dead) {
     // 쓰러짐: 하얗게 번쩍 → 톡 부풀었다가 납작해지며 사라짐
     const k = e.deathT / 0.45;
@@ -1303,19 +1336,10 @@ export function drawEnemy(ctx: Ctx, e: Enemy): void {
   }
 
   if (!e.dead) {
-    if (e.stunT > 0) for (let i = 0; i < 3; i++) {
-      const a = e.animT * 5 + (i * Math.PI * 2) / 3;
-      text(ctx, '★', e.x + Math.cos(a) * s * 0.9, e.y - s * 1.2 + Math.sin(a) * 4, 10, '#ffe14d', 'center', false);
-    }
+    if (e.stunT > 0) drawMark(ctx, 'stun', e, e.animT * 15); // 별 셋이 120도마다 같은 모양이라 3배로 센다
     if (e.slowT > 0) {
       // 느려짐: 발밑 얼음빛 고리 + 하트
-      ctx.save();
-      ctx.globalAlpha = 0.55;
-      ctx.strokeStyle = '#9fe3ff';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.4, s * 1.1, s * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-      heart(ctx, e.x + Math.sin(e.animT * 4) * s * 0.6, e.y - s * 1.5, 9);
+      drawMark(ctx, 'slow', e, e.animT * 4);
     }
     if (e.sleepT && e.sleepT > 0) {
       const k = (e.animT * 0.8) % 1;
