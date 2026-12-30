@@ -410,15 +410,18 @@
       .home2 .ev .ea { width: 66px; height: 66px; object-fit: contain; flex: none; } .home2 .ev.unk .ea { filter: brightness(0) opacity(.3); }
       .home2 .ev div { min-width: 0; } .home2 .ev b { display: block; font-weight: normal; font-size: 17px; color: #c0541a; } .home2 .ev span { display: block; font-size: 12px; } .home2 .ev small { display: block; font-size: 12px; color: #8a5a20; margin: 2px 0; }
       .home2 .ev .ec { display: flex; align-items: center; gap: 2px; } .home2 .ev .ec img { width: 22px; height: 22px; border-radius: 50%; } .home2 .ev .ec .no { filter: grayscale(1) opacity(.45); } .home2 .ev .ec i { font-style: normal; font-size: 11px; }
+      .home2 .dly .nextr { display: flex; gap: 10px; align-items: center; margin-top: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255,246,234,.96); color: #3a2230; text-align: left; }
+      .home2 .dly .nextr img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex: none; } .home2 .dly .nextr b { display: block; font-weight: normal; font-size: 16px; } .home2 .dly .nextr span { font-size: 13px; }
       #sv-wait { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; font-size: 20px; background: rgba(43,29,46,.85); color: #fff; }
-      #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #2b1d2e; }
+      #load { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; font-size: 18px; color: #fff; background: #2b1d2e; }
+      #load img { height: min(34vh, 220px); } #load b { font-weight: normal; font-size: 30px; color: #ffd84d; } #load div { width: min(60vw, 260px); height: 12px; border-radius: 6px; background: rgba(255,255,255,.18); overflow: hidden; } #load i { display: block; width: 6%; height: 100%; border-radius: 6px; background: #ffb84a; transition: width .2s; }
     </style>
   </head>
   <body>
     <canvas id="game" hidden></canvas>
     <div id="lobby" hidden></div>
-    <div id="load">고양이들이 출동 준비 중…</div>
-    <script>if (!window.__ko) document.getElementById('load').textContent = 'The cats are getting ready…';</script>
+    <div id="load"><img src="art/world/front/cheese.webp" alt=""><b>냥냥 서바이버</b><div><i></i></div><span>고양이들이 출동 준비 중…</span></div>
+    <script>if (!window.__ko) { document.querySelector('#load b').textContent = 'Meow Meow Survivors'; document.querySelector('#load span').textContent = 'The cats are getting ready…'; }</script>
     <script type="module" src="/survivor/entry.ts"></script>
   </body>
 </html>
