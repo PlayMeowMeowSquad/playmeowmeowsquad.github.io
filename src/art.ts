@@ -203,14 +203,22 @@ for (const id of ICON_IDS) WORLD_FILES[id] = `icons/${id}.webp`;
 
 const world = new Map<string, HTMLImageElement>();
 
+const loadWorldFile = (id: string, file: string): Promise<void> => new Promise<void>((ok) => {
+  const img = new Image();
+  img.onload = () => { world.set(id, img); ok(); };
+  img.onerror = () => ok();
+  img.src = `art/world/${file}?v=${ART_V}`;
+});
+/** loadWorldFirst 로 이미 받은 그림 (loadWorldArt 가 다시 받지 않게) */
+const worldFirst = new Set<string>();
+/** 이 그림들만 먼저 받는다 (서바이버 첫 판: 첫 1분에 보이는 것만 받고 바로 시작) */
+export async function loadWorldFirst(ids: string[]): Promise<void> {
+  await Promise.all(ids.filter((id) => WORLD_FILES[id] && !worldFirst.has(id)).map((id) => { worldFirst.add(id); return track(loadWorldFile(id, WORLD_FILES[id])); }));
+}
 export async function loadWorldArt(): Promise<void> {
-  const load = (id: string, file: string): Promise<void> => new Promise<void>((ok) => {
-    const img = new Image();
-    img.onload = () => { world.set(id, img); ok(); };
-    img.onerror = () => ok();
-    img.src = `art/world/${file}?v=${ART_V}`;
-  });
+  const load = loadWorldFile;
   const now = Object.entries(WORLD_FILES).filter(([id, file]) => {
+    if (worldFirst.has(id)) return false;
     if (!isLaterWorld(id) || laterStarted) return true;
     let started = false;
     const go = (): void => { if (!started) { started = true; void load(id, file); } };
