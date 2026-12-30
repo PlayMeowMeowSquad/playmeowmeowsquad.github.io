@@ -686,6 +686,7 @@
   "⌨️ WASD나 방향키로 움직여요 · 공격은 저절로!": "⌨️ Move with WASD or arrow keys · attacks are automatic!",
   "👆 화면을 끌어서 움직여요 · 공격은 저절로!": "👆 Drag the screen to move · attacks are automatic!",
   "⚡ Space로 피하고 · 게이지가 차면 🐾 Q로 필살기!": "⚡ Space to dash · when the gauge fills, 🐾 Q for your ultimate!",
-  "쥐 황제가 우리 집을 통째로 점령했어요!": "The Rat Emperor has taken over our whole house!",
-  "“냥냥 방위대, 현관부터 되찾자냥!”": "“Meow Meow Squad, let’s take back the Entrance!”"
+  "📅 내일의 대장: {0}": "📅 Tomorrow's leader: {0}",
+  "🐾 필살기 준비 끝! Q를 눌러요": "🐾 Ultimate ready! Press Q",
+  "🐾 필살기 준비 끝! 버튼을 눌러요": "🐾 Ultimate ready! Tap the button"
 }

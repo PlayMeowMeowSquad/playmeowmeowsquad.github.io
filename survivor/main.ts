@@ -1,6 +1,6 @@
 // 냥냥 서바이버 (시제품): 대장 고양이를 직접 움직이고, 공격은 자동.
 // 사방에서 몰려오는 쥐 떼를 버티며 레벨업 카드로 고양이를 모으고 스킬을 키운다. 10분 버티면 승리.
-import { loadArt, loadWorldArt, loadDeferredArt, loadCatKindsNow, getArt, getWorld, drawFaceArtCircle, ART_V } from '../src/art';
+import { loadArt, loadWorldArt, loadWorldFirst, artProgress, loadDeferredArt, loadCatKindsNow, getArt, getWorld, drawFaceArtCircle, ART_V } from '../src/art';
 import { sound } from '../src/audio';
 import { store } from '../src/store';
 import { onPortal, cgGameplay, cgLoading, cgFollowMute, cgAd, cgRunEnd, cgBetweenRuns, cgHappy } from './cg';
@@ -289,7 +289,8 @@ const ORB_COL: Record<string, string> = { scratchpost: '#fff3d6', cushion: '#ff9
 const orbImg = (c: CatDef) => (c.weapon.fx === 'scratchpost' ? surv('fx2-shield') : c.weapon.fx === 'cushion' ? surv('fx2-cushion') : fxImg(c));
 /** 오른쪽을 보고 그려진 그림은 덜 돌린다 (나머지는 위를 보고 그려짐) */
 const SHOT_ROT: Record<string, number> = { bigpaw: 0.25, jelly: 0.25, bell: 0.4, mouse: 0, pounce: 0.2 };
-const fxImg = (c: CatDef) => getWorld(`fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`);
+const fxId = (c: CatDef) => `fx-${FX_IMG[c.weapon.fx] ?? 'spark'}`;
+const fxImg = (c: CatDef) => getWorld(fxId(c));
 
 // ── 상태 ──
 interface Mob extends Enemy { clean?: boolean; dotBy?: string; burnT?: number; burnD?: number; psnT?: number; psnD?: number; iceN?: number; frz?: number; ccT?: number; ccN?: number; dotAcc?: number; final?: boolean; patT?: number; tele?: { a: number; t: number }; vx: number; vy: number; touch: number; flee?: boolean; boss?: boolean; champ?: boolean; rushv?: { vx: number; vy: number; life: number }; hitCd: Map<number, number>; fearT?: number; weakT?: number; markT?: number; shredT?: number; zzz?: boolean; bubT?: number; bubD?: number; bubBy?: Pal }
@@ -330,6 +331,9 @@ const mod = { ...MOD0 };
 let relicMode = false;
 let nextChamp = 50, stopT = 0, lastStop = 0, flashT = 0, nextQuest = 55, nextPath = Infinity, pathMode = false, synKeys = '';
 let quest: { kind: 'kill' | 'nohit' | 'combo'; goal: number; base: number; life: number; max: number } | null = null;
+/** 태어나서 첫 판: 안내를 줄이고, 움직이기 전에는 다치지 않고, 필살기를 일찍 써 본다 */
+const firstRun = () => !AUTO && !simOn && !benchOn && (meta.runs ?? 0) === 0;
+let movedT = 0, ultUsed = false;
 let dayRule = ''; // 이번 판에 걸린 '오늘의 도전' 규칙 이름
 const isDaily = () => stage.id === 'daily';
 let state: 'lobby' | 'play' | 'pick' | 'pause' | 'over' | 'chest' | 'revive' | 'more' = 'lobby';
@@ -371,7 +375,7 @@ const META_UP: Record<string, { name: string; icon: string; desc: string; max: n
   revive: { name: '아홉 목숨', icon: '💖', desc: '쓰러지면 한 번 다시 일어나요', max: 1, cost: 250 },
 };
 type Prog = { key: string; s: Record<string, number>; got: string[] };
-type Meta = { coins: number; up: Record<string, number>; st: Record<string, number>; seen?: boolean; cats?: string[]; dex?: Record<string, number>; dexTotal?: number; day?: Prog; week?: Prog; daily?: { key: string; best: number; n: number }; lead?: string; diff?: number; runs?: number; train?: Record<string, number>; snack?: Record<string, boolean>; life?: Record<string, number>; ach?: Record<string, number>; evo?: Record<string, number>; relic?: Record<string, number>; fuse?: Record<string, number> };
+type Meta = { coins: number; up: Record<string, number>; st: Record<string, number>; seen?: boolean; intro?: string[]; cats?: string[]; dex?: Record<string, number>; dexTotal?: number; day?: Prog; week?: Prog; daily?: { key: string; best: number; n: number }; lead?: string; diff?: number; runs?: number; train?: Record<string, number>; snack?: Record<string, boolean>; life?: Record<string, number>; ach?: Record<string, number>; evo?: Record<string, number>; relic?: Record<string, number>; fuse?: Record<string, number> };
 function loadMeta(): Meta { try { const m = JSON.parse(store.getItem('nyang-surv-meta') ?? '') as Meta; if (m && typeof m.coins === 'number') return { ...m, up: m.up ?? {}, st: m.st ?? {} }; } catch { /* 처음 */ } return { coins: 0, up: {}, st: {} }; }
 const meta = loadMeta();
 const saveMeta = () => { try { store.setItem('nyang-surv-meta', JSON.stringify(meta)); } catch { /* 저장 불가 */ } };
@@ -627,11 +631,16 @@ window.addEventListener('keydown', (e) => {
   if (lobby.hidden && (k.startsWith('arrow') || k === ' ')) e.preventDefault();
   if (state === 'pick' && ['1', '2', '3'].includes(e.key)) pickCard(+e.key - 1);
   if (state === 'pick' && k === 'r') reroll();
-  if (state === 'pick' && k === 'x' && banishes > 0) banMode = !banMode;
+  if (state === 'pick' && k === 'x' && banishes > 0 && !plainCards()) banMode = !banMode;
   if (state === 'chest' && (e.key === ' ' || e.key === 'Enter')) closeChest();
   if (state === 'revive' && e.key === 'Enter') void adRevive();
   if (state === 'revive' && e.key === 'Escape') giveUp();
   if (e.key === 'Escape' || k === 'p') { if (state === 'play') { pauseGame(); return; } if (state === 'pause') { resumeGame(); return; } }
+  // PC: 결과·이야기·홈에서 Enter나 Space로 바로 이어서 (쓰러지며 누르던 키로 넘어가지 않게 잠깐 기다린다)
+  if (!lobby.hidden && !e.repeat && (e.key === 'Enter' || e.key === ' ') && performance.now() - lobbyAt > 700) {
+    const go = lobby.querySelector<HTMLElement>('.story') ?? shell?.querySelector<HTMLElement>('.modal .big') ?? (shell?.querySelector('.modal') ? null : shell?.querySelector<HTMLElement>('#b-go'));
+    if (go) { e.preventDefault(); go.click(); return; }
+  }
   if (e.key === 'Escape' && !lobby.hidden && shell?.querySelector('.modal[data-close]')) { renderOver(); return; }
   if (state === 'play' && (e.key === ' ' || e.key === 'Shift')) { e.preventDefault(); doDash(); }
   if (state === 'play' && ['q', 'e'].includes(k)) doUlt();
@@ -647,8 +656,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = toView(e);
   if (state === 'pick') {
     const b = cardButtons();
-    if (!treeMode && inRect(b.reroll, p.x, p.y)) { reroll(); return; }
-    if (!treeMode && inRect(b.ban, p.x, p.y)) { if (banishes > 0) { banMode = !banMode; sound.play('click'); } return; }
+    if (!treeMode && !plainCards() && inRect(b.reroll, p.x, p.y)) { reroll(); return; }
+    if (!treeMode && !plainCards() && inRect(b.ban, p.x, p.y)) { if (banishes > 0) { banMode = !banMode; sound.play('click'); } return; }
     const i = cardAt(p.x, p.y); if (i >= 0) pickCard(i); return;
   }
   if (state === 'chest') { closeChest(); return; }
@@ -1114,6 +1123,7 @@ function start(id: string, st?: Stage): void {
   dashT = 0; dashCd = 0; ult = 0; combo = 0; comboT = 0; comboBest = 0;
   for (const k of Object.keys(runStat)) delete runStat[k];
   overT = false; quitRun = false; dealt = {}; creditId = ''; slowMo = 0; evoSnd = 0; critSnd = 0; earlyN = 0; gims = []; nextGim = 40; lastGim = ''; gimSeen.clear(); gimRoom = st ? dailyInfo().room.id : stage.id; closeMenu(); window.clearTimeout(overTimer); if (!simOn && !benchOn) feat0 = featKeys();
+  movedT = 0; ultUsed = false; if (firstRun() && !st) ult = ULT_NEED * 0.5;
   t = 0; clawCd = 0.4; heat = 0; calmT = 0; kills = 0; level = 1; xp = 0; px = 0; py = 0; face = 1; hurtT = 0; terReset(); lastFire = null;
   pas = {};
   hpMax = Math.round((S.playerHp + Math.round(CAT_BY_ID[id].hp / 20) + 12 * mu('hp')) * mod.hpMax); hp = hpMax;
@@ -1161,7 +1171,9 @@ function pool(): EnemyKind[] {
     if (next !== undefined && T > next + 60) return;
     out.push(...ks);
   });
-  return out;
+  // 아직 그림을 받는 중인 적은 조금 뒤에 나온다
+  const got = out.filter((k) => getWorld(`enemy-${ENEMIES[k].look ?? k}`));
+  return got.length ? got : out;
 }
 const BOSSES: EnemyKind[] = (Object.values(ENEMIES) as EnemyDef[]).filter((d) => d.boss && d.hp > 1000).sort((a, b) => a.hp - b.hp).map((d) => d.id);
 
@@ -1577,6 +1589,7 @@ function updateMobs(dt: number): void {
 
 function hurtPlayer(d: number): void {
   if (state !== 'play' || shieldT > 0 || dashT > 0) return;
+  if (movedT < 0.3 && t < 40 && firstRun()) return;
   if (rel.glass) {
     if (bubble) { bubble = false; bubbleT = 0; shieldT = 1; pop('fx3-hit-blue', 0, -30, 110, 0.4, 0.4, true); sound.play('shield'); return; }
     d = 1e9;
@@ -2464,8 +2477,10 @@ const FUSES: Record<string, Fuse> = {
 };
 const fuseOf = (x: Arche, y: Arche): string | null => Object.keys(FUSES).find((k) => (FUSES[k].a === x && FUSES[k].b === y) || (FUSES[k].a === y && FUSES[k].b === x)) ?? null;
 /** 카드에 붙는 한마디: 이 고양이를 넣으면(키우면) 합체기가 될 수 있다 */
+/** 첫 판 처음 카드 몇 장은 용어·버튼 없이 고르기만 하게 한다 */
+const plainCards = () => firstRun() && level <= 5;
 function fuseHint(ar: Arche, me?: Pal): string {
-  if (!NEWB.fuse) return '';
+  if (!NEWB.fuse || plainCards()) return '';
   const ks = team.filter((p) => p !== me && (!me || p.lv >= FUSE_LV)).map((p) => fuseOf(ar, AR(p.cat))).filter((k): k is string => !!k && fuseCd[k] === undefined);
   if (!ks.length) return '';
   const k = ks.find((x) => !meta.fuse?.[x]) ?? ks[0];
@@ -2566,7 +2581,7 @@ const ultHurt = (m: Mob, mul: number, k: number, kn = 10): void => hurtMob(m, m.
 let style: { k: Style; t: number; n: number } | null = null;
 function doUlt(): void {
   if (state !== 'play' || ult < ULT_NEED) return;
-  ult = 0; const k = styleOf();
+  ultUsed = true; ult = 0; const k = styleOf();
   for (const p of team) p.cd = 0;
   shieldT = Math.max(shieldT, k === 'guard' ? 4 : 1.5);
   banner = { text: `🐾 ${STYLES[k].ult}!`, t: 1.6 };
@@ -2720,9 +2735,9 @@ const DAILY_RULES: { name: string; desc: string; m: Partial<typeof MOD0> }[] = [
   { name: '🌟 황금의 날', desc: '황금 쥐가 3배 자주 나와요. 상자 잔치!', m: { gold: 1 / 3 } },
   { name: '🐱 외톨이의 날', desc: '친구 합류 불가! 대신 대장 스킬 피해 2.5배', m: { solo: true } },
 ];
-function dailyInfo(): { rule: (typeof DAILY_RULES)[number]; cat: CatDef; room: Stage; stage: Stage } {
+function dailyInfo(off = 0): { rule: (typeof DAILY_RULES)[number]; cat: CatDef; room: Stage; stage: Stage } {
   let h = 7;
-  for (const ch of dayKey()) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  for (const ch of dayKey(off)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0;
   const rule = DAILY_RULES[h % DAILY_RULES.length], cat = CATS[(h >>> 4) % CATS.length], room = STAGES[(h >>> 12) % STAGES.length];
   return { rule, cat, room, stage: { ...room, id: 'daily', name: '오늘의 도전', len: 300, diff: 2, intro: rule.desc } };
@@ -2810,7 +2825,7 @@ function makeCards(): Card[] {
       const c = pool.find((c) => (r -= w(c)) <= 0) ?? pool[0];
       picks.push(c); pool.splice(pool.indexOf(c), 1);
     }
-    for (const c of picks) if (!banned.has(`new:${c.id}`)) opts.push({ kind: 'new', id: c.id, title: c.name, desc: `${c.skillName} · ${skillDesc(c)}${synAr(AR(c)) >= 1 ? ` · 🔗 ${SYN_NAME[AR(c)]} 시너지!` : ''}${fuseHint(AR(c))}`, tag: 'NEW', color: RARITY_COLOR[c.rarity] });
+    for (const c of picks) if (!banned.has(`new:${c.id}`)) opts.push({ kind: 'new', id: c.id, title: c.name, desc: `${c.skillName} · ${skillDesc(c)}${synAr(AR(c)) >= 1 && !plainCards() ? ` · 🔗 ${SYN_NAME[AR(c)]} 시너지!` : ''}${fuseHint(AR(c))}`, tag: 'NEW', color: RARITY_COLOR[c.rarity] });
   }
   for (const p of team) if (p.lv < S.maxLv) {
     const nx = p.lv + 1;
@@ -2835,7 +2850,7 @@ function makeCards(): Card[] {
   return out;
 }
 function reroll(): void {
-  if (rerolls <= 0 || state !== 'pick' || treeMode) return;
+  if (rerolls <= 0 || state !== 'pick' || treeMode || plainCards()) return;
   rerolls--; banMode = false;
   cards = makeCards(); cardsAt = performance.now();
   sound.play('card');
@@ -2889,6 +2904,7 @@ function update(dt: number): void {
   t += dt;
   const dir = moveDir();
   moving = !!(dir.x || dir.y);
+  if (moving) movedT += dt;
   const tsp = terSpd(px, py, false);
   if (gimRoom === 'bathroom') {
     // 욕실: 바닥이 미끄러워 출발도 멈춤도 한 박자 늦다
@@ -3600,9 +3616,17 @@ function drawHud(now: number): void {
     hudBottom = Math.max(hudBottom, cy + 32 * big + 6);
     ctx.globalAlpha = 1;
   }
-  if ((meta.runs ?? 0) < 2 && t < 14 && state === 'play') {
-    ctx.globalAlpha = Math.min(1, (14 - t) / 2);
-    note(t < 7 ? (MOUSE ? '⌨️ WASD나 방향키로 움직여요 · 공격은 저절로!' : '👆 화면을 끌어서 움직여요 · 공격은 저절로!') : MOUSE ? '⚡ Space로 피하고 · 게이지가 차면 🐾 Q로 필살기!' : '⚡ 대시로 피하고 · 게이지가 차면 🐾 필살기!', VH - 172, 50, 15, 'rgba(20,10,30,0.78)');
+  // 움직여 볼 때까지는 움직이는 법을 크게 보여 주고, 그다음에 대시·필살기를 알려 준다
+  const hintA = movedT < 0.5 && t < 40, hintOn = (meta.runs ?? 0) < 2 && state === 'play' && !finalOut && (hintA || t < 18);
+  if (hintOn) {
+    ctx.globalAlpha = hintA ? 0.86 + 0.14 * Math.sin(now * 6) : Math.min(1, (18 - t) / 2);
+    note(hintA ? (MOUSE ? '⌨️ WASD나 방향키로 움직여요 · 공격은 저절로!' : '👆 화면을 끌어서 움직여요 · 공격은 저절로!') : MOUSE ? '⚡ Space로 피하고 · 게이지가 차면 🐾 Q로 필살기!' : '⚡ 대시로 피하고 · 게이지가 차면 🐾 필살기!', VH - 172, hintA ? 58 : 50, hintA ? 19 : 15, 'rgba(20,10,30,0.82)');
+    ctx.globalAlpha = 1;
+  }
+  // 첫 필살기: 게이지가 찼는데 아직 안 써 봤으면 알려 준다
+  if (!hintOn && !ultUsed && ult >= ULT_NEED && (meta.runs ?? 0) < 2 && state === 'play' && !AUTO) {
+    ctx.globalAlpha = 0.86 + 0.14 * Math.sin(now * 8);
+    note(MOUSE ? '🐾 필살기 준비 끝! Q를 눌러요' : '🐾 필살기 준비 끝! 버튼을 눌러요', VH - 172, 54, 19, 'rgba(20,10,30,0.82)');
     ctx.globalAlpha = 1;
   }
   // 일시정지 버튼
@@ -3670,7 +3694,7 @@ function drawCards(_now: number): void {
   }
   const pop = Math.max(0, Math.min(1, (performance.now() - cardsAt) / 200));
   const bt = cardButtons();
-  if (!treeMode) {
+  if (!treeMode && !plainCards()) {
     drawButton(bt.reroll, `🔄 새로 뽑기 ${rerolls}`, rerolls > 0);
     drawButton(bt.ban, banMode ? '빼낼 카드를 눌러요' : `🚫 빼기 ${banishes}`, banishes > 0, banMode);
   }
@@ -3831,9 +3855,6 @@ requestAnimationFrame(frame);
 // ── 홈 화면 ──
 const faceSrc = (id: string) => `art/cats/${id}-face.jpg?v=${ART_V}`;
 const A = (p: string) => `art/world/${p}?v=${ART_V}`;
-const PROLOGUE = [
-  { img: 'story/3', text: '쥐 황제가 우리 집을 통째로 점령했어요!<br>“냥냥 방위대, 현관부터 되찾자냥!”' },
-];
 const PROLOGUE_FULL = [
   { img: 'story/1', text: '집사와 고양이들은 작은 집에서 평화롭게 살고 있었어요.' },
   { img: 'story/2', text: '그런데 어느 밤… 벽 구멍마다 반짝이는 눈들이 나타났어요.' },
@@ -3889,7 +3910,8 @@ function goNow(): void {
   const st = allStages()[stageSel];
   if (!st) return;
   sound.play('click');
-  if (AUTO || anyClear(st.id) || st.id === 'endless') { start(leader); return; }
+  if (AUTO || anyClear(st.id) || st.id === 'endless' || meta.intro?.includes(st.id)) { start(leader); return; }
+  meta.intro = [...(meta.intro ?? []), st.id]; saveMeta();
   playStory([{ img: st.img, text: `<b>${stageLabel(st)}</b><br>${st.intro}<br><span class="goal">🎯 ${st.len / 60}분 버티면 방의 주인 <b>${ENEMIES[st.boss].name}</b> 등장! 쓰러뜨리면 탈환</span>${ROOM_GIM[st.id] ? `<br><span class="goal">${gimLine(st)}: ${GIM[ROOM_GIM[st.id]].desc}</span>` : ''}` }], () => start(leader));
 }
 const gimLine = (st: Stage) => { const g = ROOM_GIM[st.id]; return g ? `${GIM[g].icon} ${GIM[g].name}` : st.id === 'endless' ? '🎲 모든 방의 장치가 번갈아 나와요' : ''; };
@@ -3898,7 +3920,7 @@ const stageLabel = (st: Stage) => (st.id === 'endless' ? '♾️ 무한 모드' 
 
 // ── 진행도: 미션·도감 ──
 const pad = (n: number) => String(n).padStart(2, '0');
-const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const dayKey = (off = 0) => { const d = new Date(); d.setDate(d.getDate() + off); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const weekKey = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `w${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 function prog(kind: 'day' | 'week'): Prog {
   const key = kind === 'day' ? dayKey() : weekKey();
@@ -4057,7 +4079,9 @@ function updateTop(): void {
   const st = allStages()[stageSel] ?? STAGES[0];
   ($<HTMLDivElement>('.bgimg')).style.backgroundImage = `url(${A(`bg/${st.bg}.jpg`)})`;
 }
+let lobbyAt = 0;
 function showLobby(): void {
+  lobbyAt = performance.now();
   state = 'lobby';
   canvas.hidden = true;
   lobby.hidden = false;
@@ -4238,6 +4262,11 @@ function resultHtml(): string {
     <div class="row">${next ? `<button class="big" data-act="next">다음 방으로 ▶</button>` : `<button class="big" data-act="again">🔁 다시 도전</button>`}<button class="sub" data-act="ok">홈으로</button></div>
   </div></div>`;
 }
+/** 내일 다시 올 까닭: 내일의 규칙과 빌려 쓸 대장을 미리 보여 준다 */
+function tomorrowHtml(): string {
+  const n = dailyInfo(1);
+  return `<div class="nextr"><img src="${faceSrc(n.cat.id)}"><div><b>${`📅 내일의 대장: ${n.cat.name}`}</b><span>${n.rule.name} · ${n.rule.desc}</span></div></div>`;
+}
 function dailyHtml(): string {
   const di = dailyInfo(), c = di.cat, dd = meta.daily?.key === dayKey() ? meta.daily : null;
   return `<div class="ptitle">📅 오늘의 도전 <small>매일 자정에 바뀌어요</small></div>
@@ -4248,6 +4277,7 @@ function dailyHtml(): string {
     <div class="dscore"><div><small>오늘 내 최고 점수</small><b>${dd ? dd.best.toLocaleString() : '-'}</b></div><div><small>점수 계산</small><span>쥐 1마리 1점 · 1초 2점<br>성공하면 +500점</span></div></div>
     <p class="hint">${dd ? `오늘 ${dd.n}번 도전했어요. 기록을 깨 봐요!` : '🎁 오늘 처음 도전하면 코인 +100'}</p>
     <button class="start" data-act="daily"><span>도전!</span><small>${di.rule.name}</small></button>
+    ${tomorrowHtml()}
   </div>`;
 }
 function dailyResultHtml(r: NonNullable<typeof lastRes>): string {
@@ -4260,6 +4290,7 @@ function dailyResultHtml(r: NonNullable<typeof lastRes>): string {
     ${foundHtml(r)}
     ${dealtHtml(r.dealt)}
     ${featToast(r.feats)}
+    ${tomorrowHtml()}
     <div class="row"><button class="big" data-act="daily">🔁 다시 도전</button><button class="sub" data-act="ok">홈으로</button></div>
   </div></div>`;
 }
@@ -4419,23 +4450,37 @@ function onClick(e: MouseEvent): void {
   }
 }
 
+/** 첫 1분에 화면에 나오는 그림 */
+const FIRST_ART = [...['ant', 'fly', 'flea', 'mouse'].flatMap((k) => [`enemy-${k}`, `enemy-${k}-b`, `enemy-${k}-ko`, `enemy-${k}-atk`]), 'front-cheese', 'atk-cheese', 'fx-claw', 'fx-spark', 'fx-poof', 'fx-jelly', 'fx-boom', 'fx-flash', fxId(CAT_BY_ID.cheese)];
+const FIRST_SURV = ['surv/floor-entrance', 'front-b/cheese', 'surv/gem1', 'surv/pawshot', 'surv/fx-levelup', 'surv/fx2-hit', 'surv/fx2-paw', 'surv/ter-box', 'surv/ter-puddle'];
 void (async () => {
   cgLoading(true); cgFollowMute();
   // 첫 화면까지는 대장 고양이 그림만 기다린다. 전투 그림은 홈·이야기를 보는 동안 받는다
   const lead0 = meta.lead && CAT_BY_ID[meta.lead] ? meta.lead : leader;
+  const params = new URLSearchParams(location.search);
+  // 처음 온 사람: 첫 1분에 보이는 그림만 받고 홈·이야기 없이 바로 첫 방에서 시작한다
+  const fresh = (meta.runs ?? 0) === 0 && !anyClear('entrance') && !AUTO && !params.has('stage') && !params.has('bench');
+  const bar = document.querySelector<HTMLElement>('#load i');
+  const barT = window.setInterval(() => { if (bar) bar.style.width = `${6 + 0.94 * Math.round((artProgress.done / Math.max(1, artProgress.total)) * 100)}%`; }, 100);
   await loadArt([lead0]);
-  artReady = loadWorldArt().then(() => { artOK = true; });
+  if (fresh) {
+    loadCatKindsNow(CATS.filter((c) => owned(c.id)).map((c) => c.id), ['face']);
+    await Promise.all([loadWorldFirst(FIRST_ART), ...FIRST_SURV.map((n) => { const im = sImg(n) ?? SIMG.get(n)!; return im.decode().catch(() => {}); })]);
+    artReady = Promise.resolve(); artOK = true;
+  }
+  const rest = loadWorldArt().then(() => { artOK = true; });
+  if (!fresh) artReady = rest;
   loadCatKindsNow(CATS.map((c) => c.id), ['face']);
+  window.clearInterval(barT);
   cgLoading(false);
-  void artReady.then(() => loadDeferredArt());
+  void rest.then(() => loadDeferredArt());
   document.getElementById('load')?.remove();
   const q = new URLSearchParams(location.search).get('stage');
   if (meta.lead && CAT_BY_ID[meta.lead] && owned(meta.lead)) leader = meta.lead;
   diffSel = meta.diff ?? 1;
   stageSel = q !== null ? +q : defaultStage();
+  if (fresh) { meta.seen = true; meta.intro = ['entrance']; saveMeta(); stageSel = 0; diffSel = 1; window.focus(); start(leader); return; }
   showLobby();
-  // 처음 온 사람: 이야기 한 장 → 바로 첫 방 (한 번만 누르면 싸움 시작)
-  if (!meta.seen && !AUTO) playStory(PROLOGUE, () => { meta.seen = true; saveMeta(); stageSel = 0; diffSel = 1; start(leader); });
 })();
 /** 시험용: 콘솔에서 상자 열기·진화 준비 */
 if (import.meta.env.VITE_PORTAL !== 'crazygames') (window as unknown as { __dbg: unknown }).__dbg = {
